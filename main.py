@@ -22,6 +22,7 @@ from database import (
     register_user,
     validate_auth_token_config,
 )
+from admin_api import app as admin_api_app
 
 logger = logging.getLogger(__name__)
 
@@ -448,3 +449,10 @@ async def predict_skin(file: UploadFile = File(...), mode: str = Form("condition
 frontend_path = Path(__file__).resolve().parent / "frontend"
 if frontend_path.is_dir():
     app.mount("/frontend", StaticFiles(directory=str(frontend_path)), name="frontend")
+
+# Keep dashboard APIs on the same origin as the frontend so the local app only
+# needs the single `uvicorn main:app` server to serve every workspace.
+for route in admin_api_app.routes:
+    route_path = getattr(route, "path", "")
+    if route_path.startswith(("/api/admin/", "/api/moderator/")):
+        app.router.routes.append(route)

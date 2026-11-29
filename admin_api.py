@@ -262,6 +262,7 @@ class ProductCreate(BaseModel):
     brand: str | None = Field(default=None, max_length=100)
     category: str | None = Field(default=None, max_length=100)
     description: str | None = None
+    ingredients: str | None = Field(default=None, max_length=4000)
     price: Decimal | None = Field(default=None, ge=0)
     currency: str = Field(default="USD", min_length=3, max_length=3)
     image_path: str | None = Field(default=None, max_length=500)
@@ -272,6 +273,7 @@ class ProductUpdate(BaseModel):
     brand: str | None = Field(default=None, max_length=100)
     category: str | None = Field(default=None, max_length=100)
     description: str | None = None
+    ingredients: str | None = Field(default=None, max_length=4000)
     price: Decimal | None = Field(default=None, ge=0)
     currency: str | None = Field(default=None, min_length=3, max_length=3)
     image_path: str | None = Field(default=None, max_length=500)
@@ -382,9 +384,9 @@ def fetch_admin_overview() -> dict:
     with database_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
-                "SELECT COUNT(*) AS total_users, "
-                "COALESCE(SUM(account_status = 'active'), 0) AS active_users, "
-                "COALESCE(SUM(account_status = 'suspended'), 0) AS suspended_users, "
+                "SELECT COALESCE(SUM(role = 'user'), 0) AS total_users, "
+                "COALESCE(SUM(role = 'user' AND account_status = 'active'), 0) AS active_users, "
+                "COALESCE(SUM(role = 'user' AND account_status = 'suspended'), 0) AS suspended_users, "
                 "COALESCE(SUM(role = 'moderator'), 0) AS moderators "
                 "FROM users"
             )
@@ -495,6 +497,7 @@ def fetch_admin_users() -> list[dict]:
                 "SELECT u.user_id, u.full_name, u.email, u.role, u.account_status, "
                 "u.created_at, COUNT(a.analysis_id) AS scan_count "
                 "FROM users u LEFT JOIN skin_analyses a ON a.user_id = u.user_id "
+                "WHERE u.role = 'user' "
                 "GROUP BY u.user_id, u.full_name, u.email, u.role, u.account_status, "
                 "u.created_at ORDER BY u.created_at DESC, u.user_id DESC"
             )
@@ -562,12 +565,12 @@ def fetch_admin_products() -> list[dict]:
     with database_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
-                "SELECT p.product_id, p.product_name, p.brand, p.category, p.description, "
+                "SELECT p.product_id, p.product_name, p.brand, p.category, p.description, p.ingredients, "
                 "p.price, p.currency, p.image_path, p.is_active, p.created_at, "
                 "COUNT(r.review_id) AS review_count "
                 "FROM products p LEFT JOIN product_reviews r "
                 "ON r.product_id = p.product_id AND r.status <> 'hidden' "
-                "GROUP BY p.product_id, p.product_name, p.brand, p.category, p.description, "
+                "GROUP BY p.product_id, p.product_name, p.brand, p.category, p.description, p.ingredients, "
                 "p.price, p.currency, p.image_path, p.is_active, p.created_at "
                 "ORDER BY p.created_at DESC, p.product_id DESC"
             )
@@ -774,13 +777,14 @@ def admin_create_product(product: ProductCreate, admin: dict = Depends(require_a
             with connection.cursor() as cursor:
                 cursor.execute(
                     "INSERT INTO products "
-                    "(product_name, brand, category, description, price, currency, image_path) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                    "(product_name, brand, category, description, ingredients, price, currency, image_path) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
                     (
                         product_name,
                         product.brand,
                         product.category,
                         product.description,
+                        product.ingredients,
                         product.price,
                         product.currency.upper(),
                         image_path,
@@ -806,7 +810,7 @@ def admin_update_product(
     changes = update.model_dump(exclude_unset=True)
     if not changes:
         raise HTTPException(status_code=422, detail="Provide at least one product field to update.")
-    if any(changes.get(field) is None for field in ("product_name", "currency", "is_active")):
+    if any(field in changes and changes[field] is None for field in ("product_name", "currency", "is_active")):
         raise HTTPException(status_code=422, detail="Product name, currency, and active status cannot be null.")
     if "product_name" in changes and changes["product_name"] is not None:
         changes["product_name"] = changes["product_name"].strip()
@@ -817,7 +821,7 @@ def admin_update_product(
     if "image_path" in changes:
         changes["image_path"] = validate_product_image_path(changes["image_path"])
     allowed_fields = {
-        "product_name", "brand", "category", "description", "price",
+        "product_name", "brand", "category", "description", "ingredients", "price",
         "currency", "image_path", "is_active",
     }
     if not set(changes).issubset(allowed_fields):

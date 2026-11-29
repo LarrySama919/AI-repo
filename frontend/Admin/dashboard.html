@@ -3,20 +3,25 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#f7f6f0" />
+  <meta name="theme-color" content="#e9eee4" />
+  <script>(function(){try{var t=localStorage.getItem('skinwise-theme');document.documentElement.dataset.theme=t==='dark'||t==='light'?t:(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){document.documentElement.dataset.theme='light'}})();</script>
   <title>Skinwise — Admin Console</title>
   <link rel="icon" type="image/png" href="../assets/skinwise-mark.png?v=3" />
   <link rel="apple-touch-icon" href="../assets/skinwise-mark-180.png?v=3" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link rel="stylesheet" href="../User/dashboard.css" />
-  <link rel="stylesheet" href="admin.css" />
+  <link rel="stylesheet" href="admin.css?v=20261129-sidebar-v3" />
   <link rel="stylesheet" href="ui-extras.css" />
-  <link rel="stylesheet" href="../brand.css?v=3" />
-  <script src="../brand.js?v=1" defer></script>
-  <script src="admin.js" defer></script>
-  <script src="ui-extras.js" defer></script>
+  <link rel="stylesheet" href="../shared/doctors.css?v=20261126-card-badge-layout" />
+  <link rel="stylesheet" href="admin-pro.css?v=20261129-doctor-cards-v1" />
+  <script>window.CURRENT_USER_ROLE = "Admin";</script>
+  <script src="../shared/doctors-data.js?v=20261129-admin-doctor-actions-v1" defer></script>
+  <script src="admin.js?v=20261129-sidebar-v3" defer></script>
+  <script src="ui-extras.js?v=20261126-glass-v3" defer></script>
+  <script src="../shared/pro-shell.js?v=20261127-glass-theme" defer></script>
   <!-- <script src="datasets.js" defer></script> -->
 </head>
 <body>
@@ -24,37 +29,44 @@
   <div class="app" id="app" data-profile-role="admin">
     <aside class="sidebar" id="sidebar">
       <a class="brand skinwise-brand" aria-label="SkinWise overview" href="#overview"><span class="skinwise-mark" aria-hidden="true"><img class="skinwise-wordmark" src="../assets/skinwise-logo.gif?v=4" alt="" /></span></a>
-      <button class="collapse-btn" id="collapse-btn" type="button" aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m14 6-6 6 6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="collapse-btn" id="collapse-btn" type="button" aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3" stroke="currentColor" stroke-width="1.7"/><path d="M9 5v14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path class="collapse-arrow-collapse" d="m16 9-3 3 3 3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path class="collapse-arrow-expand" d="m13 9 3 3-3 3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <nav class="side-nav" aria-label="Admin dashboard navigation">
         <p class="side-label">Workspace</p>
-        <button class="side-item is-active" data-view="overview"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#i-home"/></svg></span><span>Overview</span></button>
+        <button class="side-item is-active" data-view="overview" title="Overview"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#i-home"/></svg></span><span>Overview</span></button>
         <p class="side-label">Management</p>
-        <button class="side-item" data-view="users"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg></span><span>User management</span></button>
-        <button class="side-item" data-view="moderators"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#i-shield"/></svg></span><span>Moderators</span></button>
-        <button class="side-item" data-view="products"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#i-box"/></svg></span><span>Products</span></button>
+        <button class="side-item" data-view="users" title="User management"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg></span><span>User management</span></button>
+        <button class="side-item" data-view="moderators" title="Moderators"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#i-shield"/></svg></span><span>Moderators</span></button>
+        <button class="side-item" data-view="products" title="Products"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#i-box"/></svg></span><span>Products</span></button>
+        <button class="side-item" data-view="doctors" title="Dermatologists"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#i-user-edit"/></svg></span><span>Dermatologists</span></button>
         <!-- <button class="side-item" data-view="datasets"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#i-database"/></svg></span><span>Datasets</span></button> -->
-        <button class="side-item" data-view="ai-overview"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#i-sparkle"/></svg></span><span>AI analysis</span></button>
+        <button class="side-item" data-view="ai-overview" title="AI analysis"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#i-sparkle"/></svg></span><span>AI analysis</span></button>
         <p class="side-label">Reports &amp; oversight</p>
-        <button class="side-item" data-view="usage-reports"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#i-chart"/></svg></span><span>Usage reports</span></button>
-        <button class="side-item" data-view="user-reports"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#i-flag"/></svg></span><span>User reports</span></button>
-        <button class="side-item" data-view="reviews"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#i-star"/></svg></span><span>Product reviews</span></button>
-        <button class="side-item" data-view="logs"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#i-clipboard"/></svg></span><span>System logs</span></button>
-        <button class="side-item" data-view="settings"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg></span><span>Profile settings</span></button>
+        <button class="side-item" data-view="usage-reports" title="Usage reports"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#i-chart"/></svg></span><span>Usage reports</span></button>
+        <button class="side-item" data-view="user-reports" title="User reports"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#i-flag"/></svg></span><span>User reports</span></button>
+        <button class="side-item" data-view="reviews" title="Product reviews"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#i-star"/></svg></span><span>Product reviews</span></button>
+        <button class="side-item" data-view="logs" title="System logs"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#i-clipboard"/></svg></span><span>System logs</span></button>
+        <button class="side-item" data-view="settings" title="Profile settings"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg></span><span>Profile settings</span></button>
       </nav>
-      <button class="side-logout" type="button" data-action="logout"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#i-logout"/></svg></span><span>Logout</span></button>
+      <button class="sidebar-profile" type="button" data-go="settings" aria-label="Open profile settings" title="Open profile settings">
+        <span class="avatar avatar-sm" data-profile-avatar><span data-profile-initials>AD</span><img data-profile-photo alt="" hidden /></span>
+        <span class="sidebar-profile-meta"><strong data-profile-name>Skinwise Admin</strong><small>Administrator</small></span>
+        <span class="sidebar-role">ADMIN</span>
+      </button>
+      <button class="side-logout" type="button" data-action="logout" title="Logout"><span class="nav-icon"><svg class="ico" aria-hidden="true"><use href="#i-logout"/></svg></span><span>Logout</span></button>
     </aside>
 
     <main class="main">
       <header class="topbar">
         <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Toggle menu"><span></span><span></span></button>
         <label class="search"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><input id="global-search" type="search" placeholder="Search the current view…" /></label>
-        <div class="topbar-actions"><span class="demo-label">ADMIN CONSOLE</span><button class="avatar-btn admin-profile" type="button" data-go="settings" aria-label="Open profile settings"><span class="avatar" data-profile-avatar><span data-profile-initials>AD</span><img data-profile-photo alt="" hidden /></span><span class="avatar-meta"><strong data-profile-name>Skinwise Admin</strong><small>Administrator</small></span></button></div>
+        <div class="topbar-actions"><button class="glass-theme-toggle" type="button" aria-label="Switch to dark mode" aria-pressed="false" title="Switch to dark mode"><svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"></path></svg><svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.6 8.6 0 1 0 20.2 15.4Z"></path></svg></button><span class="demo-label">ADMIN CONSOLE</span><button class="avatar-btn admin-profile" type="button" data-go="settings" aria-label="Open profile settings"><span class="avatar" data-profile-avatar><span data-profile-initials>AD</span><img data-profile-photo alt="" hidden /></span><span class="avatar-meta"><strong data-profile-name>Skinwise Admin</strong><small>Administrator</small></span></button></div>
       </header>
       <div class="views">
         <section class="view is-active" id="view-overview" data-title="Admin overview">
           <div class="view-head"><div><div class="eyebrow"><span class="eyebrow-dot"></span> Admin workspace</div><h1>Welcome, <em>Admin.</em></h1><p class="lede">A clear view of platform activity, data quality, and AI health.</p></div><span class="date-stamp">SYSTEM STATUS <b><i class="status-dot"></i> Connecting to database</b></span></div>
           <div class="bento admin-stats">
             <article class="card stat"><span class="stat-icon stat-icon-sage"><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg></span><strong class="stat-num">Loading</strong><p>Registered users</p></article>
+            <article class="card stat"><span class="stat-icon stat-icon-sage"><svg class="ico" aria-hidden="true"><use href="#i-shield"/></svg></span><strong class="stat-num">Loading</strong><p>Moderators</p></article>
             <article class="card stat"><span class="stat-icon stat-icon-flame"><svg class="ico" aria-hidden="true"><use href="#i-box"/></svg></span><strong class="stat-num">Loading</strong><p>Product listings</p></article>
             <article class="card stat"><span class="stat-icon stat-icon-drop"><svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg></span><strong class="stat-num">Loading</strong><p>Scans this month</p></article>
             <article class="card stat"><span class="stat-icon stat-icon-sage"><svg class="ico" aria-hidden="true"><use href="#i-pulse"/></svg></span><strong class="stat-num">Loading</strong><p>Analysis completion</p></article>
@@ -68,18 +80,28 @@
 
         <section class="view" id="view-users" data-title="User management">
           <div class="view-head"><div><div class="eyebrow"><span class="eyebrow-dot"></span> Management / user database</div><h1>User <em>management.</em></h1><p class="lede">Inspect accounts, review details, and manage account access and moderator roles.</p></div><button class="btn-ghost" data-action="export">Export list</button></div>
-          <div class="bento admin-stats compact-stats"><article class="card stat"><strong class="stat-num">Loading</strong><p>Total users</p></article><article class="card stat"><strong class="stat-num">Loading</strong><p>Active</p></article><article class="card stat"><strong class="stat-num">Loading</strong><p>Moderators</p></article><article class="card stat"><strong class="stat-num">Loading</strong><p>Restricted</p></article></div>
-          <article class="card table-card"><div class="table-toolbar"><div><h3>All users</h3><p class="muted">Select an account to inspect or update access.</p></div><select class="table-filter" aria-label="Filter users"><option value="all">All accounts</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="moderator">Moderators</option></select></div><div class="table-wrap"><table class="data-table"><thead><tr><th>User</th><th>Joined</th><th>Scans</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead><tbody></tbody></table></div></article>
+          <div class="bento admin-stats compact-stats user-summary-stats"><article class="card stat"><strong class="stat-num">Loading</strong><p>Total users</p></article><article class="card stat"><strong class="stat-num">Loading</strong><p>Active</p></article><article class="card stat"><strong class="stat-num">Loading</strong><p>Suspended</p></article></div>
+          <article class="card table-card management-catalog-card">
+            <div class="table-toolbar"><div><h3>All users</h3><p class="muted">Select an account to inspect or update access.</p></div><select class="table-filter" aria-label="Filter users"><option value="all">All users</option><option value="active">Active</option><option value="suspended">Suspended</option></select></div>
+            <div class="management-card-grid" id="user-management-grid" role="list" aria-label="User accounts"></div>
+            <nav class="card-pagination" id="user-management-pagination" aria-label="User account pages"></nav>
+            <div class="table-wrap management-data-source" hidden aria-hidden="true"><table class="data-table"><thead><tr><th>User</th><th>Joined</th><th>Scans</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
+          </article>
         </section>
 
         <section class="view" id="view-moderators" data-title="Moderator management">
           <div class="view-head"><div><div class="eyebrow"><span class="eyebrow-dot"></span> Management / elevated access</div><h1>Moderator <em>management.</em></h1><p class="lede">Review moderator accounts and adjust role assignments.</p></div></div>
-          <article class="card table-card"><div class="table-toolbar"><div><h3>Moderators</h3><p class="muted">Role changes are recorded in the system log.</p></div><button class="btn-ghost" data-go="users">Manage all users</button></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Moderator</th><th>Assigned</th><th>Reviews handled</th><th>Account status</th><th>Action</th></tr></thead><tbody></tbody></table></div></article>
+          <article class="card table-card management-catalog-card">
+            <div class="table-toolbar"><div><h3>Moderators</h3><p class="muted">Role changes are recorded in the system log.</p></div><button class="btn-ghost" data-go="users">Manage all users</button></div>
+            <div class="management-card-grid" id="moderator-management-grid" role="list" aria-label="Moderator accounts"></div>
+            <nav class="card-pagination" id="moderator-management-pagination" aria-label="Moderator account pages"></nav>
+            <div class="table-wrap management-data-source" hidden aria-hidden="true"><table class="data-table"><thead><tr><th>Moderator</th><th>Assigned</th><th>Reviews handled</th><th>Account status</th><th>Action</th></tr></thead><tbody></tbody></table></div>
+          </article>
         </section>
 
         <section class="view" id="view-products" data-title="Product management">
           <div class="view-head"><div><div class="eyebrow"><span class="eyebrow-dot"></span> Management / product database</div><h1>Product <em>management.</em></h1><p class="lede">Select a product to see its details, then edit it, check its reviews, or remove it.</p></div><button class="btn-primary" data-action="add-product"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>Add product</button></div>
-          <article class="card table-card"><div class="table-toolbar"><div><h3>Product catalog</h3><p class="muted">Product records loaded from the database.</p></div><select class="table-filter" aria-label="Filter products"><option value="all">All products</option><option value="active">Active</option><option value="archived">Archived</option></select></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Image</th><th>Product</th><th>Category</th><th>Price</th><th>Reviews</th><th>Status</th><th>Actions</th></tr></thead><tbody></tbody></table></div></article>
+          <article class="card table-card product-catalog-card"><div class="table-toolbar"><div><h3>Product catalog</h3><p class="muted">Product records loaded from the database.</p></div><select class="table-filter" aria-label="Filter products"><option value="all">All products</option><option value="active">Active</option><option value="archived">Inactive</option></select></div><div class="product-card-grid" id="product-card-grid" aria-label="Product catalog"></div><nav class="card-pagination" id="product-card-pagination" aria-label="Product pages"></nav><div class="table-wrap product-table-data" hidden aria-hidden="true"><table class="data-table"><thead><tr><th>Image</th><th>Product</th><th>Category</th><th>Price</th><th>Reviews</th><th>Status</th><th>Actions</th></tr></thead><tbody></tbody></table></div></article>
         </section>
 
         <!-- <section class="view" id="view-datasets" data-title="Dataset management">
@@ -102,6 +124,76 @@
             <article class="card ds-detail" id="ds-detail"></article>
           </div>
         </section> -->
+
+        <section class="view" id="dermatologist-management-section" data-dashboard-view="doctors" data-title="Dermatologist management" aria-labelledby="doctor-management-title">
+          <div class="container-fluid px-0 doctor-management">
+            <header class="doctor-management-header">
+              <div>
+                <div class="eyebrow"><span class="eyebrow-dot"></span> Management / clinician directory</div>
+                <h1 id="doctor-management-title">Dermatologist <em>management.</em></h1>
+                <p class="lede">Manage verified specialists and the skin conditions they can treat.</p>
+              </div>
+              <div class="doctor-header-actions">
+                <button class="btn btn-primary" type="button" id="doctor-add-button">Add dermatologist</button>
+              </div>
+            </header>
+            <div class="row g-3 mb-4" aria-label="Doctor summary metrics">
+              <div class="col-12 col-md-4"><article class="card doctor-metric"><div class="card-body"><strong id="doctor-total-count">0</strong><span>Total doctors</span></div></article></div>
+              <div class="col-12 col-md-4"><article class="card doctor-metric"><div class="card-body"><strong id="doctor-active-count">0</strong><span>Active &amp; approved</span></div></article></div>
+              <div class="col-12 col-md-4"><article class="card doctor-metric"><div class="card-body"><strong id="doctor-pending-count">0</strong><span>Pending approval</span></div></article></div>
+            </div>
+            <p class="small text-secondary mb-3" id="doctor-role-note"></p>
+            <div class="doctor-listing-panel glass-card">
+              <div class="doctor-filter-row mb-4">
+                <input class="form-control doctor-search" id="doctor-search" type="search" placeholder="Search name, license, clinic, or phone..." aria-label="Search doctors" />
+                <select class="form-select" id="doctor-township-filter" aria-label="Filter by township"><option value="">All townships</option></select>
+                <select class="form-select" id="doctor-condition-filter" aria-label="Filter by treatable skin condition"><option value="">All skin conditions</option><option>Acne</option><option>Eczema</option><option>Fungal Infection</option><option>Psoriasis</option><option>Melasma</option><option>Rosacea</option><option>Vitiligo</option><option>Contact Dermatitis</option><option>Atopic Dermatitis</option><option>Hair Loss</option></select>
+                <select class="form-select" id="doctor-status-filter" aria-label="Filter by status"><option value="">All statuses</option><option>Approved</option><option>Pending</option><option>Rejected</option></select>
+              </div>
+              <div class="row g-3 doctor-card-grid" id="doctor-card-grid"></div>
+              <nav class="doctor-pagination" id="doctor-pagination" aria-label="Dermatologist pages">
+                <span id="doctor-page-summary" aria-live="polite"></span>
+                <div class="doctor-pagination-controls">
+                  <button class="btn btn-sm btn-outline-secondary" type="button" id="doctor-prev-page">Previous</button>
+                  <span id="doctor-page-current" aria-label="Current page"></span>
+                  <button class="btn btn-sm btn-outline-secondary" type="button" id="doctor-next-page">Next</button>
+                </div>
+              </nav>
+              <div class="doctor-empty-state" id="doctor-empty-state" hidden>No dermatologists match these filters.</div>
+              <p class="doctor-form-error" id="doctor-feedback" role="status" aria-live="polite" hidden></p>
+            </div>
+          </div>
+          <dialog class="doctor-modal" id="doctor-form-dialog" aria-labelledby="doctor-form-title">
+            <div class="modal-dialog modal-dialog-scrollable m-0">
+              <div class="modal-content">
+                <form id="doctor-form">
+                  <div class="modal-header">
+                    <div><h2 class="modal-title fs-5" id="doctor-form-title">Add dermatologist</h2><p class="small text-secondary mb-0">All changes remain in memory for this dashboard session.</p></div>
+                    <button class="btn-close" id="doctor-form-close" type="button" aria-label="Close"></button>
+                  </div>
+                  <div class="modal-body">
+                    <div class="row g-3">
+                      <div class="col-12 col-md-6"><label class="form-label" for="doctor-full-name">Full name</label><input class="form-control" id="doctor-full-name" name="fullName" maxlength="100" required /></div>
+                      <div class="col-12 col-md-6"><label class="form-label" for="doctor-avatar-url">Avatar URL</label><input class="form-control" id="doctor-avatar-url" name="avatarUrl" type="url" placeholder="https://example.com/avatar.jpg" /></div>
+                      <div class="col-12 col-md-6"><label class="form-label" for="doctor-qualifications">Qualifications</label><input class="form-control" id="doctor-qualifications" name="qualifications" maxlength="120" required /></div>
+                      <div class="col-12 col-md-6"><label class="form-label" for="doctor-license-number">License number</label><input class="form-control" id="doctor-license-number" name="licenseNumber" maxlength="60" required /></div>
+                      <div class="col-12 col-md-6"><label class="form-label" for="doctor-experience">Years of experience</label><input class="form-control" id="doctor-experience" name="experienceYears" type="number" min="0" max="70" required /></div>
+                      <div class="col-12 col-md-6"><label class="form-label" for="doctor-phone">Phone number</label><input class="form-control" id="doctor-phone" name="phoneNumber" type="tel" maxlength="40" required /></div>
+                      <div class="col-12"><label class="form-label">Treatable skin conditions</label><div class="doctor-condition-options" id="doctor-condition-options"></div></div>
+                      <div class="col-12"><label class="form-label" for="doctor-bio">Short bio</label><textarea class="form-control" id="doctor-bio" name="bio" rows="2" maxlength="400" required></textarea></div>
+                      <div class="col-12 col-md-6"><label class="form-label" for="doctor-clinic">Clinic name</label><input class="form-control" id="doctor-clinic" name="clinicName" maxlength="120" required /></div>
+                      <div class="col-12 col-md-6"><label class="form-label" for="doctor-township">Township</label><input class="form-control" id="doctor-township" name="township" maxlength="80" required /></div>
+                      <div class="col-12"><label class="form-label" for="doctor-address">Clinic address</label><input class="form-control" id="doctor-address" name="clinicAddress" maxlength="200" required /></div>
+                      <div class="col-12"><label class="form-label" for="doctor-hours">Consultation hours</label><input class="form-control" id="doctor-hours" name="consultationHours" maxlength="100" placeholder="Mon-Fri, 09:00-17:00" required /></div>
+                    </div>
+                    <p class="doctor-form-error mt-3 mb-0" id="doctor-form-error" role="alert"></p>
+                  </div>
+                  <div class="modal-footer"><button class="btn btn-secondary" id="doctor-form-cancel" type="button">Cancel</button><button class="btn btn-primary" id="doctor-form-submit" type="submit">Add doctor</button></div>
+                </form>
+              </div>
+            </div>
+          </dialog>
+        </section>
 
         <section class="view" id="view-ai-overview" data-title="AI analysis">
           <div class="view-head"><div><div class="eyebrow"><span class="eyebrow-dot"></span> AI workspace</div><h1>AI <em>analysis.</em></h1><p class="lede">A simple starting point for scan activity, results, and system health.</p></div><span class="date-stamp">AI ANALYSIS DATA <b><i class="status-dot"></i> Loading</b></span></div>
@@ -194,9 +286,31 @@
         </section>
       </div>
     </main>
+    <dialog class="detail-dialog product-details-dialog" id="product-details-dialog" aria-labelledby="product-details-title"><button class="dialog-close" type="button" data-close-product-details aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button><span class="eyebrow"><span class="eyebrow-dot"></span> Product details</span><div id="product-details-content"></div><div class="product-details-actions" id="product-details-actions"></div></dialog>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <dialog class="detail-dialog" id="detail-dialog"><form><button class="dialog-close" type="button" data-close-dialog aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button></form><span class="eyebrow"><span class="eyebrow-dot"></span> Record details</span><h2 id="dialog-title">Details</h2><p id="dialog-copy" class="muted"></p><button class="btn-primary" type="button" data-close-dialog>Done</button></dialog>
-  <dialog class="detail-dialog product-dialog" id="product-dialog" aria-labelledby="product-dialog-title"><form id="product-form" novalidate><button class="dialog-close" type="button" data-close-product aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button><span class="eyebrow"><span class="eyebrow-dot"></span> Product catalog</span><h2 id="product-dialog-title">Add a product</h2><p class="muted">Enter the details customers will see in the product guide.</p><div class="product-form-grid"><label class="form-field form-field-wide">Product name<input name="name" type="text" maxlength="100" required /></label><label class="form-field form-field-wide">Description<textarea name="description" rows="3" maxlength="500" required></textarea></label><label class="form-field">Category<input name="category" type="text" maxlength="60" placeholder="e.g. Moisturizer" required /></label><label class="form-field">Price<input name="price" type="number" min="0" step="0.01" placeholder="0.00" required /></label><label class="form-field form-field-wide">Suitable for skin concerns<input name="skinConditions" type="text" maxlength="120" placeholder="e.g. dry, sensitive, or acne-prone skin" /><small>Describe the intended skin type or concern; avoid medical treatment claims.</small></label><label class="form-field form-field-wide">Product photo<input name="imageFile" type="file" accept="image/png,image/jpeg,image/webp" /><small>Choose a JPG, PNG, or WebP image from your device · 5 MB max</small></label><label class="form-field form-field-wide">Or use an image URL (optional)<input name="imageUrl" type="text" inputmode="url" placeholder="https://example.com/product.jpg" /></label><div class="product-image-preview form-field-wide" id="product-image-preview" hidden><img alt="Product image preview" /><span>Image preview</span></div></div><p class="form-error" id="product-form-error" role="alert"></p><div class="action-row"><button class="btn-primary" type="submit">Save product</button><button class="btn-ghost" type="button" data-close-product>Cancel</button></div></form></dialog>
+  <dialog class="detail-dialog product-dialog" id="product-dialog" aria-labelledby="product-dialog-title">
+    <form id="product-form" novalidate>
+      <button class="dialog-close" type="button" data-close-product aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
+      <span class="eyebrow"><span class="eyebrow-dot"></span> Product catalog</span>
+      <h2 id="product-dialog-title">Add a product</h2>
+      <p class="muted">Enter the details customers will see in the product guide.</p>
+      <div class="product-form-grid">
+        <label class="form-field form-field-wide">Product name<input name="name" type="text" maxlength="100" required /></label>
+        <label class="form-field form-field-wide">Description<textarea name="description" rows="3" maxlength="500" required></textarea></label>
+        <label class="form-field form-field-wide">Ingredients<textarea name="ingredients" rows="3" maxlength="4000" placeholder="Enter the ingredients listed on the product label"></textarea></label>
+        <label class="form-field">Category<input name="category" type="text" maxlength="60" placeholder="e.g. Moisturizer" required /></label>
+        <label class="form-field">Price<input name="price" type="number" min="0" step="0.01" placeholder="0.00" required /></label>
+        <label class="form-field form-field-wide">Product status<select name="status"><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
+        <label class="form-field form-field-wide">Suitable for skin concerns<input name="skinConditions" type="text" maxlength="120" placeholder="e.g. dry, sensitive, or acne-prone skin" /><small>Describe the intended skin type or concern; avoid medical treatment claims.</small></label>
+        <label class="form-field form-field-wide">Product photo<input name="imageFile" type="file" accept="image/png,image/jpeg,image/webp" /><small>Choose a JPG, PNG, or WebP image from your device · 5 MB max</small></label>
+        <label class="form-field form-field-wide">Or use an image URL (optional)<input name="imageUrl" type="text" inputmode="url" placeholder="https://example.com/product.jpg" /></label>
+        <div class="product-image-preview form-field-wide" id="product-image-preview" hidden><img alt="Product image preview" /><span>Image preview</span></div>
+      </div>
+      <p class="form-error" id="product-form-error" role="alert"></p>
+      <div class="action-row"><button class="btn-primary" type="submit">Save product</button><button class="btn-ghost" type="button" data-close-product>Cancel</button></div>
+    </form>
+  </dialog>
 </body>
 </html>
