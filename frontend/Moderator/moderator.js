@@ -1,4 +1,5 @@
-(() => {
+(async () => {
+  if (!await window.skinwiseSession.open("moderator")) return;
   const app = document.querySelector("#app");
   const sidebar = document.querySelector("#sidebar");
   const toastEl = document.querySelector("#toast");
@@ -332,7 +333,7 @@
       notify("CSV export downloaded.");
       return;
     }
-    if (action === "logout") notify("Logout is not connected in this frontend prototype.");
+    if (action === "logout") window.skinwiseSession.logout();
   });
 
   document.querySelectorAll("[data-close-dialog]").forEach((button) => button.addEventListener("click", () => closeAnimatedDialog(dialog)));

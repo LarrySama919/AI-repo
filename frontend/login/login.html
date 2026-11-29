@@ -86,6 +86,22 @@
             <p class="form-message" id="form-message" role="status" aria-live="polite"></p>
           </form>
 
+          <form class="auth-form" id="otp-form" hidden>
+            <div class="field-group">
+              <label for="otp-code">6-digit code</label>
+              <input id="otp-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required />
+            </div>
+            <div class="field-group" id="new-password-group" hidden>
+              <label for="new-password">New password (12 or more characters)</label>
+              <input id="new-password" type="password" autocomplete="new-password" minlength="12" maxlength="128" />
+            </div>
+            <p id="otp-timer" role="timer"></p>
+            <button class="submit-button" id="verify-code" type="submit">Verify and sign in</button>
+            <button class="forgot-link" id="resend-code" type="button">Send a new code</button>
+            <p class="form-message" id="otp-status" role="status"></p>
+            <a href="login.html" id="back-to-login">Back to sign in</a>
+          </form>
+
           <p class="auth-switch" id="auth-switch">New to Skinwise? <a href="login.html?mode=signup">Create an account</a></p>
           <div class="auth-footnote">Private by design <i></i> Informational, not a diagnosis</div>
         </div>
@@ -116,7 +132,7 @@
             <button class="reset-submit" type="submit">Continue <span aria-hidden="true">→</span></button>
           </div>
         </form>
-        <p class="reset-note">Password recovery is not connected yet. This form will not send or store your email.</p>
+
       </div>
     </dialog>
   </body>

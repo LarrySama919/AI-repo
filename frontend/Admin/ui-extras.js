@@ -182,14 +182,7 @@
   /* ---------- Logout and switch account (flowchart: Logout > End) ---------- */
   async function logout() {
     if (!(await ask({ title: "Log out of Skinwise?", copy: "You'll need to sign in again to continue.", ok: "Log out", mark: "logout", danger: true }))) return;
-    for (const storage of [sessionStorage, localStorage]) {
-      storage.removeItem("skinwise.access_token");
-      storage.removeItem("skinwise.user");
-    }
-    const screen = $("#sw-signout");
-    screen.classList.add("show");
-    screen.setAttribute("aria-hidden", "false");
-    $("#sw-signin").focus();
+    await window.skinwiseSession.logout();
   }
   $("#sw-signin").addEventListener("click", () => {
     window.location.assign("../login/login.html");

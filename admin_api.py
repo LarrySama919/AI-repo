@@ -67,7 +67,11 @@ def verify_access_token(token: str) -> dict | None:
             return None
         if not isinstance(payload, dict) or not isinstance(payload.get("sub"), str):
             return None
-        if not payload["sub"].isdecimal() or type(payload.get("exp")) is not int:
+        if not payload["sub"].isdecimal():
+            return None
+        if payload.get("session_bound") is True and payload.get("role") in ("admin", "moderator"):
+            return payload  # Both staff dependencies enforce expiry against the stored token hash.
+        if type(payload.get("exp")) is not int:
             return None
         if payload["exp"] <= int(time.time()):
             return None
@@ -90,8 +94,10 @@ def require_admin(
             with connection.cursor() as cursor:
                 cursor.execute(
                     "SELECT user_id, full_name, email, role, account_status "
-                    "FROM users WHERE user_id = %s LIMIT 1",
-                    (user_id,),
+                    "FROM users WHERE user_id = %s AND role = %s AND EXISTS (SELECT 1 FROM user_sessions s "
+                    "WHERE s.user_id=users.user_id AND s.token_hash=%s AND s.revoked_at IS NULL "
+                    "AND s.expires_at>UTC_TIMESTAMP()) LIMIT 1",
+                    (user_id, claims.get("role"), hashlib.sha256(credentials.credentials.encode()).digest()),
                 )
                 user = cursor.fetchone()
     except HTTPException:
@@ -118,8 +124,10 @@ def require_moderator(
             with connection.cursor() as cursor:
                 cursor.execute(
                     "SELECT user_id, full_name, email, role, account_status "
-                    "FROM users WHERE user_id = %s LIMIT 1",
-                    (user_id,),
+                    "FROM users WHERE user_id = %s AND role = %s AND EXISTS (SELECT 1 FROM user_sessions s "
+                    "WHERE s.user_id=users.user_id AND s.token_hash=%s AND s.revoked_at IS NULL "
+                    "AND s.expires_at>UTC_TIMESTAMP()) LIMIT 1",
+                    (user_id, claims.get("role"), hashlib.sha256(credentials.credentials.encode()).digest()),
                 )
                 user = cursor.fetchone()
     except HTTPException:

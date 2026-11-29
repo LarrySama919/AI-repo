@@ -63,13 +63,16 @@ def connection_options():
 
 
 @contextmanager
-def database_connection():
+def database_connection(*, read_timeout=None):
     """One connection per operation. Explicitly commit writes; otherwise roll back.
 
     Call from synchronous FastAPI routes/dependencies (or a worker thread).
     Never share this connection between requests.
     """
-    connection = pymysql.connect(**connection_options())
+    options = connection_options()
+    if read_timeout is not None:
+        options["read_timeout"] = read_timeout
+    connection = pymysql.connect(**options)
     try:
         # Refuse a plaintext connection even with older driver/server behavior.
         with connection.cursor() as cursor:
@@ -141,12 +144,12 @@ def _b64url(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
 
 
-def create_access_token(user: dict) -> str:
+def create_access_token(user: dict, lifetime_seconds: int | None = 1800) -> str:
     now = int(time.time())
     header = _b64url(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode())
     payload = _b64url(json.dumps({
         "sub": str(user["user_id"]), "role": user["role"],
-        "iat": now, "exp": now + 1800,
+        "iat": now, **({"exp": now + lifetime_seconds} if lifetime_seconds is not None else {"session_bound": True}), "jti": secrets.token_urlsafe(24),
     }, separators=(",", ":")).encode())
     signing_input = f"{header}.{payload}"
     signature = _b64url(hmac.new(_auth_token_secret(), signing_input.encode("ascii"), hashlib.sha256).digest())

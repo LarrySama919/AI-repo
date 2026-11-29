@@ -1,0 +1,346 @@
+"""Transactional email challenges for registration, sign-in and password recovery."""
+import io
+import hashlib
+import hmac
+import os
+import re
+import secrets
+import smtplib
+import ssl
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
+from functools import lru_cache
+from pathlib import Path
+
+from PIL import Image
+
+import pymysql
+from fastapi import APIRouter, Header, HTTPException
+from pydantic import BaseModel, Field
+
+from database import create_access_token, database_connection, hash_password, verify_password
+
+router = APIRouter(prefix="/api/auth")
+USER_FIELDS = "user_id, full_name, email, password_hash, role, email_verified, account_status"
+MINUTE = timedelta(minutes=1)
+WINDOW = timedelta(minutes=15)
+TITLES = {"registration": "Verify your email", "login": "Your sign-in code",
+          "reset_password": "Reset your password"}
+
+
+class EmailInput(BaseModel):
+    email: str = Field(min_length=3, max_length=255)
+
+
+class LoginInput(EmailInput):
+    password: str = Field(min_length=1, max_length=128)
+
+
+class RegisterInput(LoginInput):
+    full_name: str = Field(min_length=1, max_length=100)
+    password: str = Field(min_length=12, max_length=128)
+
+
+class ChallengeInput(BaseModel):
+    challenge: str = Field(max_length=160)
+
+
+class VerifyInput(ChallengeInput):
+    remember_me: bool = False
+    code: str = Field(pattern=r"^[0-9]{6}$")
+    new_password: str | None = Field(default=None, min_length=12, max_length=128)
+
+
+def now():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def iso(value):
+    return value.isoformat() + "Z"
+
+
+def normalize(value):
+    email = value.strip().casefold()
+    if (len(email) > 255 or any(ord(c) < 32 or ord(c) == 127 for c in value)
+            or not re.fullmatch(r"[^\s@<>,;:]+@[^\s@<>,;:]+\.[^\s@<>,;:]+", email)):
+        raise HTTPException(422, "Enter a valid email address.")
+    return email
+
+
+@contextmanager
+def transaction():
+    try:
+        with database_connection() as db, db.cursor() as cur:
+            # Serialize challenges and login attempts for each account.
+            cur.execute("SET SESSION tidb_txn_mode = 'pessimistic'")
+            db.begin()
+            yield db, cur
+            db.commit()
+    except pymysql.err.IntegrityError as exc:
+        if exc.args[0] == 1062:
+            raise HTTPException(409, "This email is registered. Sign in or reset your password.") from None
+        raise HTTPException(503, "Authentication is temporarily unavailable.") from None
+    except (pymysql.MySQLError, OSError, smtplib.SMTPException, ValueError) as exc:
+        raise HTTPException(503, "Authentication is temporarily unavailable. Please try again.") from None
+
+
+def otp_key():
+    key = os.getenv("OTP_SECRET", "").encode()
+    if len(key) < 32:
+        raise ValueError("Configure OTP_SECRET")
+    return key
+
+
+def digest(text):
+    return hmac.new(otp_key(), text.encode(), hashlib.sha256).hexdigest()
+
+
+@lru_cache(maxsize=1)
+def logo_png():
+    path = Path(__file__).parent / "frontend/User/assets/skinwise-scan-logo.png"
+    with Image.open(path) as logo, io.BytesIO() as stream:
+        logo.thumbnail((96, 96))
+        logo.save(stream, format="PNG")
+        return stream.getvalue()
+
+
+def send_code(email, purpose, code):
+    sender = os.getenv("GMAIL_ADDRESS")
+    password = os.getenv("GMAIL_APP_PASSWORD")
+    if not sender or not password:
+        raise ValueError("Configure Gmail")
+    title = TITLES[purpose]
+    msg = EmailMessage()
+    msg["Subject"] = "Your Skinwise sign-in code" if purpose == "login" else f"Skinwise: {title}"
+    msg["From"] = f"Skinwise <{sender}>"
+    msg["To"] = email
+    msg.set_content(f"{title}: {code}\nThis code expires in 1 minute.")
+    msg.add_alternative(f"""<html><body style="margin:0;color:#203829;font-family:Arial,sans-serif">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#e4ece4"
+    style="background-image:repeating-radial-gradient(circle at top left,transparent 0 22px,#cbdccf 23px 24px,transparent 25px 40px),linear-gradient(135deg,#e1eee4,#ece5f4)">
+    <tr><td align="center" style="padding:32px 14px">
+    <table role="presentation" width="100%" bgcolor="#ffffff" style="max-width:440px;border-radius:18px">
+    <tr><td align="center" style="padding:36px 18px"><img src="cid:skinwise-logo" width="42" alt="" style="display:block;margin:0 auto 6px"><strong style="color:#42634c">skinwise.</strong>
+    <h1 style="font-size:24px">{title}</h1>
+    <p style="font-size:38px;letter-spacing:6px;font-weight:bold;margin:18px 0">{code}</p>
+    <p>This code expires in 1 minute.</p></td></tr></table></td></tr></table></body></html>""", subtype="html")
+    msg.get_payload()[-1].add_related(logo_png(), maintype="image", subtype="png", cid="<skinwise-logo>", disposition="inline")
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=10, context=ssl.create_default_context()) as smtp:
+        smtp.login(sender, password.replace(" ", ""))
+        smtp.send_message(msg)
+
+
+def account(cur, column, value):
+    # column is supplied only by the two internal call sites.
+    cur.execute(f"SELECT {USER_FIELDS} FROM users WHERE {column}=%s FOR UPDATE", (value,))
+    return cur.fetchone()
+
+
+def log(cur, uid, reason=None):
+    cur.execute("INSERT INTO login_logs (user_id,result,failure_reason) VALUES (%s,%s,%s)",
+                (uid, "failure" if reason else "success", reason))
+
+
+def recent_attempts(cur, uid):
+    cur.execute("""SELECT result,failure_reason,created_at FROM login_logs
+        WHERE user_id=%s AND created_at > UTC_TIMESTAMP() - INTERVAL 15 MINUTE
+        AND (result='success' OR failure_reason IN ('invalid_credentials','invalid_otp','locked_invalid_otp','locked_invalid_credentials'))
+        ORDER BY created_at DESC,log_id DESC LIMIT 3 FOR UPDATE""", (uid,))
+    failures = 0
+    for row in cur.fetchall():
+        if row["result"] == "success":
+            break
+        if row["failure_reason"].startswith("locked_"):
+            locked(row["created_at"] + WINDOW)
+        failures += 1
+    return failures
+
+
+def locked(until):
+    raise HTTPException(429, {"message": "Too many failed attempts.", "locked_until": iso(until)})
+
+
+def fail_login(db, cur, uid, reason, failures):
+    if uid and failures >= 2:
+        log(cur, uid, "locked_" + reason)
+        db.commit()
+        locked(now().replace(microsecond=0) + WINDOW)
+    log(cur, uid, reason)
+    db.commit()
+    raise HTTPException(401, "Incorrect code." if reason == "invalid_otp" else "Invalid email or password.")
+
+
+def response(challenge, expires):
+    return {"challenge": challenge, "expires_at": iso(expires)}
+
+
+def issue(cur, user, purpose):
+    uid = user["user_id"]
+    cur.execute("""SELECT created_at FROM otps WHERE user_id=%s AND action_type=%s
+        AND created_at > UTC_TIMESTAMP() - INTERVAL 15 MINUTE ORDER BY created_at DESC LIMIT 4 FOR UPDATE""",
+                (uid, purpose))
+    rows = cur.fetchall()
+    start = now().replace(microsecond=0)
+    if rows and rows[0]["created_at"] + MINUTE > start:
+        raise HTTPException(429, "A code was recently sent. Try again after one minute.")
+    if len(rows) >= 4:
+        raise HTTPException(429, "Email limit reached. Try again in 15 minutes.")
+    expires = start + MINUTE
+    nonce = secrets.token_urlsafe(32)
+    code = f"{secrets.randbelow(1000000):06d}"
+    stored = digest(nonce) + "." + digest(f"{purpose}:{nonce}:{code}")
+    cur.execute("UPDATE otps SET is_used=1 WHERE user_id=%s AND action_type=%s AND is_used=0", (uid, purpose))
+    cur.execute("""INSERT INTO otps (user_id,email,otp_hash,action_type,created_at,expires_at,resend_count)
+        VALUES (%s,%s,%s,%s,%s,%s,%s)""", (uid, user["email"], stored, purpose, start, expires, len(rows)))
+    challenge = f"{uid}.{cur.lastrowid}.{nonce}"
+    send_code(user["email"], purpose, code)
+    return response(challenge, expires)
+
+
+@router.post("/register", status_code=201)
+def register(req: RegisterInput):
+    email = normalize(req.email)
+    name = req.full_name.strip()
+    if not name or any(ord(c) < 32 for c in name):
+        raise HTTPException(422, "Enter a valid full name.")
+    with transaction() as (_, cur):
+        cur.execute("INSERT INTO users (full_name,email,password_hash) VALUES (%s,%s,%s)",
+                    (name, email, hash_password(req.password)))
+        return issue(cur, {"user_id": cur.lastrowid, "email": email}, "registration")
+
+
+@router.post("/login")
+def login(req: LoginInput):
+    with transaction() as (db, cur):
+        user = account(cur, "email", normalize(req.email))
+        uid = user["user_id"] if user else None
+        failures = recent_attempts(cur, uid) if uid else 0
+        if not user or not verify_password(req.password, user["password_hash"]):
+            fail_login(db, cur, uid, "invalid_credentials", failures)
+        if user["account_status"] != "active":
+            log(cur, uid, "account_suspended")
+            db.commit()
+            raise HTTPException(401, "Invalid email or password.")
+        return issue(cur, user, "login")
+
+
+@router.post("/forgot-password")
+def forgot(req: EmailInput):
+    with transaction() as (_, cur):
+        user = account(cur, "email", normalize(req.email))
+        if user and user["account_status"] == "active":
+            try:
+                return issue(cur, user, "reset_password")
+            except HTTPException as exc:
+                if exc.status_code != 429:
+                    raise
+        return response(f"0.0.{secrets.token_urlsafe(32)}", now() + MINUTE)
+
+
+def challenge_row(cur, challenge):
+    match = re.fullmatch(r"([0-9]{1,19})\.([0-9]{1,19})\.([A-Za-z0-9_-]{43})", challenge)
+    if match:
+        uid, oid, nonce = match.groups()
+        uid, oid = int(uid), int(oid)
+        user = account(cur, "user_id", uid)
+        cur.execute("SELECT * FROM otps WHERE otp_id=%s AND user_id=%s FOR UPDATE", (oid, uid))
+        row = cur.fetchone()
+        if user and user["account_status"] == "active" and row and not row["is_used"]:
+            if hmac.compare_digest(row["otp_hash"].split(".")[0], digest(nonce)):
+                return user, row, nonce
+    raise HTTPException(400, "This request is no longer active. Start again.")
+
+
+@router.post("/resend")
+def resend(req: ChallengeInput):
+    with transaction() as (_, cur):
+        user, row, _ = challenge_row(cur, req.challenge)
+        if row["created_at"] + WINDOW <= now():
+            raise HTTPException(400, "Start again to request a code.")
+        if row["action_type"] == "login":
+            recent_attempts(cur, user["user_id"])
+        return issue(cur, user, row["action_type"])
+
+
+@router.post("/verify")
+def verify(req: VerifyInput, user_agent: str = Header(default="")):
+    with transaction() as (db, cur):
+        user, row, nonce = challenge_row(cur, req.challenge)
+        uid, purpose = user["user_id"], row["action_type"]
+        failures = recent_attempts(cur, uid) if purpose == "login" else 0
+        if row["expires_at"] <= now():
+            if purpose == "login":
+                log(cur, uid, "expired_otp")
+                db.commit()
+            raise HTTPException(400, "Code expired. Request a new code.")
+        if not hmac.compare_digest(row["otp_hash"].split(".")[1], digest(f"{purpose}:{nonce}:{req.code}")):
+            cur.execute("UPDATE otps SET attempt_count=attempt_count+1 WHERE otp_id=%s", (row["otp_id"],))
+            if row["attempt_count"] >= 2:
+                cur.execute("UPDATE otps SET is_used=1 WHERE otp_id=%s", (row["otp_id"],))
+            if purpose == "login":
+                fail_login(db, cur, uid, "invalid_otp", failures)
+            db.commit()
+            raise HTTPException(400, "Incorrect code. Start again after three attempts.")
+        if purpose == "reset_password":
+            if not req.new_password:
+                raise HTTPException(422, "Enter a new password of at least 12 characters.")
+            cur.execute("UPDATE users SET password_hash=%s WHERE user_id=%s", (hash_password(req.new_password), uid))
+            cur.execute("UPDATE user_sessions SET revoked_at=%s WHERE user_id=%s AND revoked_at IS NULL", (now(), uid))
+            cur.execute("UPDATE otps SET is_used=1 WHERE user_id=%s AND is_used=0", (uid,))
+        else:
+            cur.execute("UPDATE otps SET is_used=1 WHERE otp_id=%s", (row["otp_id"],))
+        cur.execute("UPDATE users SET email_verified=1 WHERE user_id=%s", (uid,))
+        if purpose == "login":
+            log(cur, uid)
+            user.pop("password_hash")
+            user["email_verified"] = True
+            remember = req.remember_me and user["role"] == "user"
+            lifetime = timedelta(days=7) if remember else timedelta(minutes=30)
+            staff = user["role"] in ("admin", "moderator")
+            token = create_access_token(user, None if staff else int(lifetime.total_seconds()))
+            started = now()
+            cur.execute(
+                "INSERT INTO user_sessions (user_id, token_hash, device_label, remember_me, "
+                "created_at, last_active_at, expires_at) VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                (uid, hashlib.sha256(token.encode()).digest(), user_agent[:120] or "Unknown browser",
+                 remember, started, started, started + lifetime))
+            return {"access_token": token, "token_type": "bearer", "expires_in": int(lifetime.total_seconds()),
+                    "remember_me": remember, "user": user}
+        return {"verified": True, "purpose": purpose}
+
+
+def session_hash(authorization):
+    match = re.fullmatch(r"Bearer ([\w.-]{1,2048})", authorization, re.ASCII | re.IGNORECASE)
+    if not match:
+        raise HTTPException(401, "Please sign in again.")
+    return hashlib.sha256(match[1].encode()).digest()
+
+
+@router.get("/session")
+def current_session(authorization: str = Header(default="")):
+    key = session_hash(authorization)
+    with transaction() as (_, cur):
+        cur.execute("SELECT u.user_id, u.full_name, u.email, u.role, s.expires_at FROM user_sessions s "
+                    "JOIN users u ON u.user_id=s.user_id WHERE s.token_hash=%s AND s.revoked_at IS NULL "
+                    "AND s.expires_at>%s AND u.account_status='active' FOR UPDATE", (key, now()))
+        user = cur.fetchone()
+        if not user:
+            raise HTTPException(401, "Please sign in again.")
+        active_at = now()
+        expiry = user.pop("expires_at")
+        if expiry <= active_at:
+            raise HTTPException(401, "Please sign in again.")
+        if user["role"] in ("admin", "moderator"):
+            expiry = active_at + timedelta(minutes=30)
+        cur.execute("UPDATE user_sessions SET last_active_at=%s, expires_at=%s WHERE token_hash=%s",
+                    (active_at, expiry, key))
+        return {"expires_at": iso(expiry), "user": user}
+
+
+@router.post("/logout")
+def logout(authorization: str = Header(default="")):
+    with transaction() as (_, cur):
+        cur.execute("UPDATE user_sessions SET revoked_at=%s WHERE token_hash=%s AND revoked_at IS NULL",
+                    (now(), session_hash(authorization)))
+    return {"signed_out": True}
