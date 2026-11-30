@@ -16,6 +16,10 @@ python -m uvicorn main:app --reload
 
 Open the dashboard at <http://127.0.0.1:8000/frontend/User/dashboard.html>. The API status is at <http://127.0.0.1:8000/>. The root-level model files `skin_disease_model.keras` and `skin_cosmetic_model.keras` are loaded separately by the API.
 
+The same `main:app` server also serves the Admin and Moderator dashboard APIs.
+Start only this server; the dashboards use the same origin and do not require a
+second API process or a separate port.
+
 ## TiDB database connection
 
 The password in the credential screenshot should be considered exposed. Ask the
@@ -77,6 +81,12 @@ changed automatically. Prediction history, login and reviews are not yet wired
 to database persistence. Before comparison writes are added, validate that the
 before/after analyses differ and belong to the requesting user; the TiDB schema
 does not have `chk_comparison_different`.
+
+### Product ingredients column
+
+Before deploying the admin product ingredients feature, run
+[`migrations/20261127_add_product_ingredients.sql`](./migrations/20261127_add_product_ingredients.sql)
+once against the TiDB database. The API does not change the schema automatically.
 
 ## Datasets and models
 

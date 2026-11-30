@@ -136,6 +136,56 @@ class AdminApiTests(unittest.TestCase):
             self.assertEqual(admin_api.fetch_moderator_users(), [])
         self.assertIn("WHERE u.role = 'user'", cursor.execute.call_args.args[0])
 
+    def test_admin_user_list_excludes_admins_and_moderators(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchall.return_value = []
+        context = MagicMock()
+        context.__enter__.return_value = connection
+        with patch.object(admin_api, "database_connection", return_value=context):
+            self.assertEqual(admin_api.fetch_admin_users(), [])
+        self.assertIn("WHERE u.role = 'user'", cursor.execute.call_args.args[0])
+
+    def test_admin_moderator_list_excludes_users_and_admins(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchall.return_value = []
+        context = MagicMock()
+        context.__enter__.return_value = connection
+        with patch.object(admin_api, "database_connection", return_value=context):
+            self.assertEqual(admin_api.fetch_admin_moderators(), [])
+        self.assertIn("WHERE u.role = 'moderator'", cursor.execute.call_args.args[0])
+
+    def test_admin_overview_counts_users_and_moderators_separately(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchone.side_effect = [
+            {"total_users": 4, "active_users": 3, "suspended_users": 1, "moderators": 2},
+            {"total_products": 0, "active_products": 0},
+            {"total_scans": 0, "scans_this_month": 0, "scans_last_month": 0,
+             "completed_scans": 0, "failed_scans": 0, "average_processing_seconds": None},
+            {"monthly_active_users": 0},
+            {"pending_reports": 0},
+            {"pending_review_reports": 0},
+            {"open_issues": 0},
+        ]
+        cursor.fetchall.return_value = []
+        context = MagicMock()
+        context.__enter__.return_value = connection
+        with patch.object(admin_api, "database_connection", return_value=context), \
+             patch.object(admin_api, "_week_activity", return_value=[]):
+            overview = admin_api.fetch_admin_overview()
+
+        self.assertEqual(overview["users"], {
+            "total_users": 4,
+            "active_users": 3,
+            "suspended_users": 1,
+            "moderators": 2,
+        })
+        user_query = cursor.execute.call_args_list[0].args[0]
+        self.assertIn("SUM(role = 'user')", user_query)
+        self.assertIn("SUM(role = 'moderator')", user_query)
+
     def test_reviews_use_inclusive_dates_and_newest_first_order(self):
         connection = MagicMock()
         cursor = connection.cursor.return_value.__enter__.return_value
@@ -274,6 +324,28 @@ class AdminApiTests(unittest.TestCase):
             filename = response["image_path"].rsplit("/", 1)[-1]
             self.assertTrue(response["image_path"].startswith("/frontend/Admin/uploads/"))
             self.assertEqual((Path(directory) / filename).read_bytes(), image_data)
+
+    def test_product_active_status_can_be_changed_with_a_partial_update(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.rowcount = 1
+        context = MagicMock()
+        context.__enter__.return_value = connection
+        with patch.object(admin_api, "database_connection", return_value=context), \
+             patch.object(admin_api, "write_audit_log") as write_audit_log:
+            result = admin_api.admin_update_product(
+                admin_api.ProductUpdate(is_active=False),
+                product_id=15,
+                admin={"user_id": 42},
+            )
+
+        self.assertEqual(result, {"product_id": 15})
+        cursor.execute.assert_called_once_with(
+            "UPDATE products SET is_active = %s WHERE product_id = %s",
+            [False, 15],
+        )
+        write_audit_log.assert_called_once()
+        connection.commit.assert_called_once()
 
 
 if __name__ == "__main__":
