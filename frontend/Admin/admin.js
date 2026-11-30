@@ -1,4 +1,5 @@
-(() => {
+(async () => {
+  if (!await window.skinwiseSession.open("admin")) return;
   const authStorage = sessionStorage.getItem("skinwise.access_token") ? sessionStorage : localStorage;
   const accessToken = authStorage.getItem("skinwise.access_token");
   const adminApiBase = (window.SKINWISE_ADMIN_API_BASE
@@ -2373,9 +2374,7 @@
       return;
     }
     if (action === "logout") {
-      authStorage.removeItem("skinwise.access_token");
-      authStorage.removeItem("skinwise.user");
-      window.location.replace("../login/login.html");
+      window.skinwiseSession.logout();
     }
   });
 

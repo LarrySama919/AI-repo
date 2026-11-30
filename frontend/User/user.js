@@ -1,5 +1,6 @@
 /* Skinwise user dashboard */
 (async () => {
+  if (!await window.skinwiseSession.open("user")) return;
   const $ = (s, c = document) => c.querySelector(s);
   const $$ = (s, c = document) => [...c.querySelectorAll(s)];
   const noAnimation = { kill() {}, progress() { return this; } };
@@ -383,17 +384,7 @@
   if (nameInput) nameInput.value = displayName;
   if (emailInput) emailInput.value = displayEmail;
 
-  function logout() {
-    for (const storageName of ["localStorage", "sessionStorage"]) {
-      try {
-        window[storageName].removeItem("skinwise.access_token");
-        window[storageName].removeItem("skinwise.user");
-      } catch {
-        // Still leave the dashboard after logout if browser storage is unavailable.
-      }
-    }
-    window.location.replace("../login/login.html");
-  }
+  const logout = window.skinwiseSession.logout;
   $(".side-logout")?.addEventListener("click", logout);
 
   /* ---------------- toast ---------------- */
@@ -1545,6 +1536,22 @@
       card.className = "analysis-product";
       const imageFrame = document.createElement("div");
       imageFrame.className = "analysis-product-image";
+      const image = document.createElement("img");
+      image.alt = "";
+      image.loading = "lazy";
+      image.decoding = "async";
+      const fallbackImage = "/frontend/assets/products/default-product.svg";
+      const imagePath = typeof product.image === "string" &&
+        (product.image.startsWith("/frontend/assets/products/") ||
+          product.image.startsWith("https://res.cloudinary.com/goufbrfu/image/upload/")) &&
+        !product.image.split("/").includes("..") && !product.image.includes("\\")
+        ? product.image : fallbackImage;
+      image.onerror = () => {
+        image.onerror = null;
+        image.src = fallbackImage;
+      };
+      image.src = imagePath;
+      imageFrame.append(image);
       appendProductImage(imageFrame, product);
       const content = document.createElement("div");
       content.className = "analysis-product-content";

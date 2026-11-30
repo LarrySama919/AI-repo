@@ -262,3 +262,16 @@ button { font: inherit; }
 .reset-note { margin: 18px 0 0; padding-top: 13px; border-top: 1px solid rgba(36,57,50,.1); color: #879187; font-size: 9px; line-height: 1.6; }
 @media (max-width: 420px) { .reset-dialog { width: calc(100% - 24px); } .reset-actions { justify-content: stretch; } .reset-actions button { flex: 1 1 auto; } }
 @media (prefers-reduced-motion: reduce) { .reset-dialog[open] { animation: none; } }
+
+.auth-panel [hidden] { display: none !important; }
+#otp-code, #new-password {
+  box-sizing: border-box;
+  width: 100%;
+  padding: .85rem 1rem;
+  border: 1px solid #aac0b0;
+  border-radius: .75rem;
+  font: inherit;
+}
+#otp-code { font-size: 1.5rem; letter-spacing: .3em; }
+#otp-timer { margin: 0; font-variant-numeric: tabular-nums; }
+#otp-form button:disabled { opacity: .55; cursor: default; }

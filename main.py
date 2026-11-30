@@ -8,7 +8,7 @@ import re
 from urllib.parse import urlparse
 import numpy as np
 import pymysql
-from pydantic import BaseModel, Field
+from auth_api import router as auth_router
 from fastapi import FastAPI, File, Form, Request, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -16,11 +16,9 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from starlette.concurrency import run_in_threadpool
 import tensorflow as tf
 from database import (
-    authenticate_user,
+    database_connection,
+    DatabaseConfigurationError,
     check_database,
-    create_access_token,
-    register_user,
-    validate_auth_token_config,
 )
 from admin_api import app as admin_api_app
 
@@ -64,60 +62,7 @@ app.add_middleware(
 )
 
 
-class RegisterRequest(BaseModel):
-    full_name: str = Field(min_length=1, max_length=100)
-    email: str = Field(min_length=3, max_length=255)
-    password: str = Field(min_length=12, max_length=128)
-
-
-class LoginRequest(BaseModel):
-    email: str = Field(min_length=3, max_length=255)
-    password: str = Field(min_length=1, max_length=128)
-
-
-def _clean_email(value: str) -> str:
-    email = value.strip().casefold()
-    if len(email) > 255 or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
-        raise HTTPException(status_code=422, detail="Enter a valid email address.")
-    return email
-
-
-@app.post("/api/auth/register", status_code=201)
-def auth_register(request: RegisterRequest):
-    full_name = request.full_name.strip()
-    if not full_name or any(ord(char) < 32 for char in full_name):
-        raise HTTPException(status_code=422, detail="Enter a valid full name.")
-    email = _clean_email(request.email)
-    try:
-        validate_auth_token_config()
-        user = register_user(full_name, email, request.password)
-        token = create_access_token(user)
-    except pymysql.err.IntegrityError as error:
-        if error.args and error.args[0] == 1062:
-            raise HTTPException(status_code=409, detail="An account with this email already exists.") from None
-        logger.error("Database rejected user registration.")
-        raise HTTPException(status_code=503, detail="Registration is temporarily unavailable.") from None
-    except Exception:
-        logger.error("User registration failed.")
-        raise HTTPException(status_code=503, detail="Registration is temporarily unavailable.") from None
-    return {"access_token": token, "token_type": "bearer", "expires_in": 1800, "user": user}
-
-
-@app.post("/api/auth/login")
-def auth_login(request: LoginRequest):
-    email = _clean_email(request.email)
-    try:
-        validate_auth_token_config()
-        user = authenticate_user(email, request.password)
-        if user is None:
-            raise HTTPException(status_code=401, detail="Invalid email or password.")
-        token = create_access_token(user)
-    except HTTPException:
-        raise
-    except Exception:
-        logger.error("User login failed.")
-        raise HTTPException(status_code=503, detail="Login is temporarily unavailable.") from None
-    return {"access_token": token, "token_type": "bearer", "expires_in": 1800, "user": user}
+app.include_router(auth_router)
 
 # Define class names (Update these if your HAM10000 classes differ)
 CLASS_NAMES = ['akiec', 'bcc', 'bkl', 'df', 'mel', 'nv', 'vasc']
@@ -293,6 +238,20 @@ def _products_for_label(label: str) -> dict:
     )
     if not concern:
         return {"concern": None, "matched_label": label, "products": []}
+    try:
+        with database_connection() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT p.product_id AS id, p.product_name AS name, p.category, "
+                "p.description, p.image_path AS image FROM product_concerns c "
+                "JOIN products p ON p.product_id=c.product_id "
+                "WHERE c.concern=%s AND p.is_active=1 ORDER BY p.product_id",
+                (concern,),
+            )
+            matches = cursor.fetchall()
+        if matches:
+            return {"concern": concern, "matched_label": label, "products": matches}
+    except (pymysql.MySQLError, DatabaseConfigurationError):
+        logger.warning("Database product lookup unavailable; using the sample catalog.")
     image_prefix = "/frontend/assets/products/"
     fallback_image = image_prefix + "default-product.svg"
     products = []
@@ -361,7 +320,7 @@ async def analyze_skin(file: UploadFile = File(...), mode: str = Form("skincare"
     can_recommend = mode == "skincare" and cosmetic_result["is_known"] and not clinician_review
     tips = _skincare_tips(cosmetic_result["candidate_label"]) if can_recommend else []
     product_recommendations = (
-        _products_for_label(cosmetic_result["candidate_label"])
+        await run_in_threadpool(_products_for_label, cosmetic_result["candidate_label"])
         if can_recommend
         else {"concern": None, "matched_label": cosmetic_result["candidate_label"], "products": []}
     )

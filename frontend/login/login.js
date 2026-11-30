@@ -185,12 +185,6 @@ if (authForm) {
 
   resetDialog.addEventListener("close", () => forgotPassword.focus());
 
-  resetForm.addEventListener("submit", (event) => {
-    event.preventDefault();
-    resetStatus.hidden = false;
-    resetStatus.textContent = "Password recovery is not available yet, so no email was sent.";
-  });
-
   resetEmail.addEventListener("input", () => {
     resetStatus.hidden = true;
     resetStatus.textContent = "";
@@ -202,6 +196,28 @@ if (authForm) {
     return "../User/dashboard.html";
   }
 
+  async function resumeRememberedLogin() {
+    const token = localStorage.getItem("skinwise.access_token");
+    if (!token || isSignUp || params.size || sessionStorage.getItem("skinwise.pendingOtp")) return;
+    try {
+      const result = await fetch("/api/auth/session", {
+        headers: {Authorization: "Bearer " + token}, cache: "no-store",
+      });
+      if (token !== localStorage.getItem("skinwise.access_token")) return;
+      if (result.ok) {
+        const session = await result.json();
+        localStorage.setItem("skinwise.user", JSON.stringify(session.user));
+        window.location.replace(dashboardForRole(session.user.role));
+      } else if (result.status === 401) {
+        localStorage.removeItem("skinwise.access_token");
+        localStorage.removeItem("skinwise.user");
+      }
+    } catch {
+      // Keep the sign-in form available when the session check is offline.
+    }
+  }
+  resumeRememberedLogin();
+
   function apiErrorMessage(payload, status) {
     if (typeof payload?.detail === "string") return payload.detail;
     if (Array.isArray(payload?.detail)) {
@@ -212,66 +228,159 @@ if (authForm) {
     return "The request could not be completed. Please try again.";
   }
 
+  const otpForm = document.querySelector("#otp-form");
+  const code = document.querySelector("#otp-code");
+  const verifyButton = document.querySelector("#verify-code");
+  const resendButton = document.querySelector("#resend-code");
+  const otpStatus = document.querySelector("#otp-status");
+  const newPassword = document.querySelector("#new-password");
+  const pendingKey = "skinwise.pendingOtp";
+  let pending;
+  let timer;
+  let busy = false;
+
+  async function post(path, body) {
+    const response = await fetch("/api/auth/" + path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      if (payload.detail?.locked_until) {
+        const time = new Date(payload.detail.locked_until).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+        throw new Error("Too many failed attempts. You can try again at " + time + ".");
+      }
+      throw new Error(apiErrorMessage(payload, response.status));
+    }
+    return payload;
+  }
+
+  function tick() {
+    const left = Math.max(0, Math.ceil((Date.parse(pending.expires_at) - Date.now()) / 1000));
+    document.querySelector("#otp-timer").textContent = left
+      ? "Code expires in " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0")
+      : "Your code expired. Request a new code.";
+    verifyButton.disabled = busy || !left;
+    resendButton.disabled = busy || left > 0;
+  }
+
+  function showChallenge(payload, purpose, email, remember) {
+    pending = {challenge: payload.challenge, expires_at: payload.expires_at, purpose, email, remember};
+    sessionStorage.setItem(pendingKey, JSON.stringify(pending));
+    authForm.hidden = true;
+    forgotTab.hidden = true;
+    switchText.hidden = true;
+    otpForm.hidden = false;
+    title.textContent = "Check your email";
+    const at = email.lastIndexOf("@");
+    const masked = email.slice(0, 1) + "***" + email.slice(at);
+    intro.textContent = purpose === "reset_password"
+      ? "If an account exists for " + masked + ", check your email for a code."
+      : "Enter the 6-digit code sent to " + masked + ".";
+    verifyButton.textContent = {login: "Verify and sign in", registration: "Verify email", reset_password: "Reset password"}[purpose];
+    newPassword.required = purpose === "reset_password";
+    document.querySelector("#new-password-group").hidden = !newPassword.required;
+    code.value = "";
+    code.focus();
+    clearInterval(timer);
+    tick();
+    timer = setInterval(tick, 500);
+  }
+
+  function finishLogin(payload) {
+    const storage = payload.remember_me ? localStorage : sessionStorage;
+    const other = payload.remember_me ? sessionStorage : localStorage;
+    other.removeItem("skinwise.access_token");
+    other.removeItem("skinwise.user");
+    storage.setItem("skinwise.access_token", payload.access_token);
+    storage.setItem("skinwise.user", JSON.stringify(payload.user));
+    window.location.assign(dashboardForRole(payload.user.role));
+  }
+
   authForm.addEventListener("submit", async (event) => {
     event.preventDefault();
-
     if (isSignUp && password.value !== confirmPassword.value) {
-      showMessage("Those passwords do not match. Please check and try again.", "error");
-      confirmPassword.focus();
+      showMessage("Those passwords do not match.", "error");
       return;
     }
-
-    const submitButton = authForm.querySelector(".submit-button");
-    const submitLabel = document.querySelector("#submit-label");
-    const originalLabel = submitLabel.textContent;
-    submitButton.disabled = true;
-    submitLabel.textContent = isSignUp ? "Creating account…" : "Signing in…";
-    showMessage("");
-
-    const formData = new FormData(authForm);
-    const endpoint = isSignUp ? "/api/auth/register" : "/api/auth/login";
-    const body = isSignUp
-      ? {
-          full_name: String(formData.get("name") || "").trim(),
-          email: String(formData.get("email") || "").trim(),
-          password: String(formData.get("password") || ""),
-        }
-      : {
-          email: String(formData.get("email") || "").trim(),
-          password: String(formData.get("password") || ""),
-        };
-
+    const button = authForm.querySelector(".submit-button");
+    button.disabled = true;
+    const data = new FormData(authForm);
+    const body = {email: data.get("email").trim(), password: password.value};
+    if (isSignUp) body.full_name = data.get("name").trim();
     try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify(body),
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        showMessage(apiErrorMessage(payload, response.status), "error");
-        return;
-      }
-      if (!payload.access_token || !payload.user) {
-        showMessage("The server returned an incomplete sign-in response. Please try again.", "error");
-        return;
-      }
-
-      const storage = !isSignUp && formData.get("remember") ? localStorage : sessionStorage;
-      const otherStorage = storage === localStorage ? sessionStorage : localStorage;
-      otherStorage.removeItem("skinwise.access_token");
-      otherStorage.removeItem("skinwise.user");
-      storage.setItem("skinwise.access_token", payload.access_token);
-      storage.setItem("skinwise.user", JSON.stringify(payload.user));
-      window.location.assign(dashboardForRole(payload.user.role));
-    } catch {
-      showMessage(
-        "Could not reach Skinwise. Start the FastAPI server and open this page through http://127.0.0.1:8000/frontend/.",
-        "error",
-      );
+      showMessage("Sending your code…");
+      const result = await post(isSignUp ? "register" : "login", body);
+      showChallenge(result, isSignUp ? "registration" : "login", body.email, !!data.get("remember"));
+      password.value = confirmPassword.value = "";
+    } catch (error) {
+      showMessage(error.message, "error");
     } finally {
-      submitButton.disabled = false;
-      submitLabel.textContent = originalLabel;
+      button.disabled = false;
     }
   });
+
+  resetForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = resetForm.querySelector("[type=submit]");
+    button.disabled = true;
+    try {
+      const email = resetEmail.value.trim();
+      const result = await post("forgot-password", {email});
+      resetDialog.close();
+      showChallenge(result, "reset_password", email, false);
+    } catch (error) {
+      resetStatus.hidden = false;
+      resetStatus.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  async function submitChallenge(resend) {
+    if (busy) return;
+    busy = true;
+    tick();
+    try {
+      if (resend) {
+        const result = await post("resend", {challenge: pending.challenge});
+        showChallenge(result, pending.purpose, pending.email, pending.remember);
+        otpStatus.textContent = "We sent a new code. Use the latest email.";
+      } else {
+        const body = {challenge: pending.challenge, code: code.value};
+        if (pending.purpose === "login") body.remember_me = Boolean(pending.remember);
+        if (newPassword.required) body.new_password = newPassword.value;
+        const result = await post("verify", body);
+        sessionStorage.removeItem(pendingKey);
+        if (result.access_token) finishLogin(result);
+        else window.location.assign("login.html?verified=" + encodeURIComponent(result.purpose));
+      }
+    } catch (error) {
+      otpStatus.textContent = error.message;
+    } finally {
+      busy = false;
+      tick();
+    }
+  }
+
+  otpForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitChallenge(false);
+  });
+  resendButton.addEventListener("click", () => submitChallenge(true));
+  document.querySelector("#back-to-login").addEventListener("click", () => sessionStorage.removeItem(pendingKey));
+  const saved = sessionStorage.getItem(pendingKey);
+  if (saved) {
+    try {
+      const previous = JSON.parse(saved);
+      showChallenge(previous, previous.purpose, previous.email, previous.remember);
+    } catch {
+      sessionStorage.removeItem(pendingKey);
+    }
+  } else if (params.get("verified") === "registration") {
+    showMessage("Email verified. Sign in to continue.");
+  } else if (params.get("verified") === "reset_password") {
+    showMessage("Password updated. Sign in with your new password.");
+  }
 }
