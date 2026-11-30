@@ -11,6 +11,7 @@ import pymysql
 from auth_api import router as auth_router
 from fastapi import FastAPI, File, Form, Request, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps, UnidentifiedImageError
 from starlette.concurrency import run_in_threadpool
@@ -406,6 +407,17 @@ async def predict_skin(file: UploadFile = File(...), mode: str = Form("condition
 
 # Optional: Serve frontend static files directly if needed
 frontend_path = Path(__file__).resolve().parent / "frontend"
+favicon_path = frontend_path / "assets" / "Cute_SkinWise_Skincare_Mascot_Tube-1.svg"
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon():
+    """Serve the project favicon for browsers that request /favicon.ico implicitly."""
+    if not favicon_path.is_file():
+        raise HTTPException(status_code=404, detail="Favicon asset not found")
+    return FileResponse(favicon_path, media_type="image/svg+xml")
+
+
 if frontend_path.is_dir():
     app.mount("/frontend", StaticFiles(directory=str(frontend_path)), name="frontend")
 
