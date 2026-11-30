@@ -1,8 +1,209 @@
 (() => {
   const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const root = document.documentElement;
+
+  if (root.classList.contains("landing-intro-pending")) {
+    const intro = document.querySelector("#landing-intro");
+    const mark = document.querySelector("#landing-intro-mark");
+    const logo = document.querySelector("#landing-intro-logo");
+    const headerLogo = document.querySelector(".site-header .skinwise-wordmark");
+    const skipButton = document.querySelector("#landing-intro-skip");
+    const animatedLogoUrl = new URL("../assets/skinwise-logo.gif?v=4", document.baseURI).href;
+    const logoLoopDuration = 5200;
+    const handoffLeadTime = 420;
+    let logoAnimation = null;
+    let loopTimeout = 0;
+    let handoffTimeout = 0;
+    let logoPlaybackStartedAt = 0;
+    let isLanding = false;
+    let isFinished = false;
+
+    const finishIntro = () => {
+      if (isFinished) return;
+      isFinished = true;
+      window.clearTimeout(loopTimeout);
+      window.clearTimeout(handoffTimeout);
+      root.classList.add("landing-page-revealing");
+      root.classList.remove("landing-intro-handoff");
+      root.classList.remove("landing-intro-pending");
+      intro?.classList.add("is-landed");
+      if (intro) {
+        const removeIntro = (event) => {
+          if (event.target !== intro || event.animationName !== "landing-intro-exit") return;
+          intro.removeEventListener("animationend", removeIntro);
+          intro.remove();
+        };
+        intro.addEventListener("animationend", removeIntro);
+      }
+    };
+
+    const beginHandoff = () => {
+      if (isFinished) return;
+      root.classList.add("landing-intro-handoff");
+      root.classList.add("landing-page-revealing");
+      intro?.classList.add("is-handoff");
+    };
+
+    const landLogo = (duration = 1320) => {
+      if (isLanding || isFinished) return;
+      isLanding = true;
+      window.clearTimeout(loopTimeout);
+
+      if (!mark || !logo || !headerLogo || typeof mark.animate !== "function") {
+        finishIntro();
+        return;
+      }
+
+      const start = mark.getBoundingClientRect();
+      if (logoAnimation) {
+        logoAnimation.onfinish = null;
+        logoAnimation.cancel();
+        logoAnimation = null;
+      }
+      mark.style.left = `${start.left}px`;
+      mark.style.top = `${start.top}px`;
+      mark.style.width = `${start.width}px`;
+      mark.style.height = `${start.height}px`;
+      mark.style.transform = "none";
+
+      const target = headerLogo.getBoundingClientRect();
+      const arc = Math.min(110, window.innerHeight * 0.14);
+      const midpoint = 0.62;
+      logoAnimation = mark.animate(
+        [
+          {
+            left: `${start.left}px`,
+            top: `${start.top}px`,
+            width: `${start.width}px`,
+            height: `${start.height}px`,
+            transform: "rotate(0deg)",
+            offset: 0,
+          },
+          {
+            left: `${start.left + (target.left - start.left) * midpoint}px`,
+            top: `${start.top + (target.top - start.top) * midpoint - arc}px`,
+            width: `${start.width + (target.width - start.width) * midpoint}px`,
+            height: `${start.height + (target.height - start.height) * midpoint}px`,
+            transform: "rotate(-7deg)",
+            offset: midpoint,
+          },
+          {
+            left: `${target.left}px`,
+            top: `${target.top}px`,
+            width: `${target.width}px`,
+            height: `${target.height}px`,
+            transform: "rotate(0deg)",
+            offset: 1,
+          },
+        ],
+        { duration, easing: "cubic-bezier(.16,1,.3,1)", fill: "forwards" }
+      );
+      handoffTimeout = window.setTimeout(
+        beginHandoff,
+        Math.max(0, duration - handoffLeadTime)
+      );
+      logoAnimation.onfinish = () => {
+        mark.style.left = `${target.left}px`;
+        mark.style.top = `${target.top}px`;
+        mark.style.width = `${target.width}px`;
+        mark.style.height = `${target.height}px`;
+        mark.style.transform = "none";
+        logoAnimation.cancel();
+        logoAnimation = null;
+        logo.classList.add("skinwise-wordmark");
+        logo.removeAttribute("id");
+        headerLogo.replaceWith(logo);
+        mark.remove();
+        finishIntro();
+      };
+    };
+
+    if (intro && mark && logo && headerLogo) {
+      logoPlaybackStartedAt = performance.now();
+      logo.src = animatedLogoUrl;
+      logo.onload = () => { logoPlaybackStartedAt = performance.now(); };
+      logo.onerror = () => finishIntro();
+      skipButton?.addEventListener("click", () => landLogo(680), { once: true });
+
+      logo.decode().then(() => {
+        if (isLanding || isFinished) return;
+        if (typeof mark.animate !== "function") {
+          finishIntro();
+          return;
+        }
+        logoAnimation = mark.animate(
+          [
+            { transform: "translate(-50%, -50%) scale(.72) rotate(-8deg)", opacity: 0 },
+            { transform: "translate(-50%, -50%) scale(1.035) rotate(2deg)", opacity: 1, offset: .78 },
+            { transform: "translate(-50%, -50%) scale(1) rotate(0deg)", opacity: 1 },
+          ],
+          { duration: 920, easing: "cubic-bezier(.16,1,.3,1)", fill: "forwards" }
+        );
+        logoAnimation.onfinish = () => {
+          if (!isLanding && !isFinished) {
+            const remainingLoopTime = Math.max(0, logoLoopDuration - (performance.now() - logoPlaybackStartedAt));
+            loopTimeout = window.setTimeout(() => landLogo(), remainingLoopTime);
+          }
+        };
+      }).catch((error) => {
+        console.error("Could not load the landing logo animation.", error);
+        finishIntro();
+      });
+    } else {
+      finishIntro();
+    }
+  }
+
+  const scrollOrbit = document.querySelector(".scroll-orbit");
+  if (scrollOrbit) {
+    const scrollPercent = scrollOrbit.querySelector(".scroll-orbit-percent");
+    const scrollArrow = scrollOrbit.querySelector(".scroll-orbit-arrow");
+    const scrollLabel = scrollOrbit.querySelector(".scroll-orbit-label");
+    const scrollHint = scrollOrbit.querySelector(".scroll-orbit-hint");
+    const scrollStops = [...scrollOrbit.querySelectorAll(".scroll-orbit-stop")];
+    let progressFrame = 0;
+
+    const updateScrollOrbit = () => {
+      progressFrame = 0;
+      const scrollableHeight = document.documentElement.scrollHeight - window.innerHeight;
+      const progress = scrollableHeight > 0
+        ? Math.min(1, Math.max(0, window.scrollY / scrollableHeight))
+        : 0;
+      const isAtBottom = progress >= 0.995;
+
+      scrollOrbit.style.setProperty("--scroll-progress", `${progress * 100}%`);
+      scrollOrbit.style.setProperty("--leaf-angle", `${-28 + progress * 23}deg`);
+      scrollOrbit.classList.toggle("is-at-bottom", isAtBottom);
+      scrollOrbit.setAttribute("aria-label", isAtBottom ? "Back to top" : "Scroll down");
+      if (scrollPercent) scrollPercent.textContent = String(Math.round(progress * 100)).padStart(2, "0");
+      if (scrollArrow) scrollArrow.textContent = isAtBottom ? "↑" : "↓";
+      if (scrollLabel) scrollLabel.textContent = isAtBottom ? "RETURN" : "SCROLL";
+      if (scrollHint) scrollHint.textContent = isAtBottom ? "BACK TO TOP" : "EXPLORE";
+      scrollStops.forEach((stop) => {
+        stop.classList.toggle("is-passed", progress * 100 >= Number(stop.dataset.progress));
+      });
+    };
+
+    const scheduleScrollOrbitUpdate = () => {
+      if (progressFrame) return;
+      progressFrame = window.requestAnimationFrame(updateScrollOrbit);
+    };
+
+    scrollOrbit.addEventListener("click", () => {
+      const scrollableHeight = document.documentElement.scrollHeight - window.innerHeight;
+      const isAtBottom = window.scrollY >= scrollableHeight - 2;
+      window.scrollTo({
+        top: isAtBottom ? 0 : Math.min(window.scrollY + window.innerHeight * 0.78, scrollableHeight),
+        behavior: motionQuery.matches ? "auto" : "smooth",
+      });
+    });
+    window.addEventListener("scroll", scheduleScrollOrbitUpdate, { passive: true });
+    window.addEventListener("resize", scheduleScrollOrbitUpdate);
+    updateScrollOrbit();
+  }
+
   if (motionQuery.matches) return;
 
-  const root = document.documentElement;
   root.classList.add("motion-ready");
 
   const splitWords = (el) => {
