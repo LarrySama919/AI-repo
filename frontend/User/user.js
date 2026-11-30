@@ -999,6 +999,107 @@
   let imagePreviewUrl = null;
   let uploadController = null;
   let activeHistoryEntryId = null;
+  const analysisProductCarousel = $("#analysis-product-carousel");
+  const analysisProductTrack = $("#analysis-products");
+  const analysisProductPagination = $("#analysis-products-pagination");
+  const previousProductButton = $("#analysis-products-previous");
+  const nextProductButton = $("#analysis-products-next");
+  const getAnalysisProductsPerPage = () => window.matchMedia("(max-width: 520px)").matches
+    ? 1
+    : window.matchMedia("(max-width: 900px)").matches ? 2 : 3;
+  let analysisProductsPerPage = getAnalysisProductsPerPage();
+  let activeProductPage = 0;
+
+  function getAnalysisProductPageStarts(productCount) {
+    const pageCount = Math.ceil(productCount / analysisProductsPerPage);
+    const lastPageStart = Math.max(0, productCount - analysisProductsPerPage);
+    return Array.from({ length: pageCount }, (_, page) =>
+      Math.min(page * analysisProductsPerPage, lastPageStart)
+    );
+  }
+
+  function updateAnalysisProductControls() {
+    const cards = $$(".analysis-product", analysisProductTrack);
+    if (!cards.length) {
+      activeProductPage = 0;
+      previousProductButton.disabled = true;
+      nextProductButton.disabled = true;
+      return;
+    }
+
+    const trackLeft = analysisProductTrack.getBoundingClientRect().left;
+    const pageStarts = getAnalysisProductPageStarts(cards.length);
+    activeProductPage = pageStarts.reduce((nearestPage, startIndex, page) => {
+      const nearestCard = cards[pageStarts[nearestPage]];
+      const card = cards[startIndex];
+      return Math.abs(card.getBoundingClientRect().left - trackLeft) <
+        Math.abs(nearestCard.getBoundingClientRect().left - trackLeft)
+        ? page
+        : nearestPage;
+    }, 0);
+    const pageCount = pageStarts.length;
+
+    previousProductButton.disabled = activeProductPage === 0;
+    nextProductButton.disabled = activeProductPage === pageCount - 1;
+    $$(".analysis-carousel-dot", analysisProductPagination).forEach((dot, index) => {
+      dot.setAttribute("aria-current", String(index === activeProductPage));
+    });
+  }
+
+  function goToAnalysisProductPage(page) {
+    const cards = $$(".analysis-product", analysisProductTrack);
+    const pageStarts = getAnalysisProductPageStarts(cards.length);
+    const pageCount = pageStarts.length;
+    if (page < 0 || page >= pageCount) return;
+
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const trackLeft = analysisProductTrack.getBoundingClientRect().left;
+    const cardLeft = cards[pageStarts[page]].getBoundingClientRect().left;
+    analysisProductTrack.scrollTo({
+      left: analysisProductTrack.scrollLeft + cardLeft - trackLeft,
+      behavior: reducedMotion ? "auto" : "smooth",
+    });
+  }
+
+  function refreshAnalysisProductCarousel() {
+    const cards = $$(".analysis-product", analysisProductTrack);
+    analysisProductsPerPage = getAnalysisProductsPerPage();
+    const pageStarts = getAnalysisProductPageStarts(cards.length);
+    const pageCount = pageStarts.length;
+    analysisProductCarousel.hidden = cards.length === 0;
+    analysisProductCarousel.classList.toggle("is-single", cards.length === 1);
+    analysisProductCarousel.classList.toggle("is-double", cards.length === 2);
+    analysisProductCarousel.classList.toggle("has-pages", pageCount > 1);
+    analysisProductPagination.replaceChildren();
+    analysisProductTrack.scrollLeft = 0;
+
+    cards.forEach((card, index) => {
+      const name = $("h4", card)?.textContent || "Product";
+      card.setAttribute("role", "group");
+      card.setAttribute("aria-roledescription", "slide");
+      card.setAttribute("aria-label", `${index + 1} of ${cards.length}: ${name}`);
+    });
+
+    for (let page = 0; page < pageCount; page += 1) {
+      const firstProduct = pageStarts[page] + 1;
+      const lastProduct = Math.min(firstProduct + analysisProductsPerPage - 1, cards.length);
+      const dot = document.createElement("button");
+      dot.type = "button";
+      dot.className = "analysis-carousel-dot";
+      dot.setAttribute("aria-label", `Show products ${firstProduct} to ${lastProduct}`);
+      dot.setAttribute("aria-current", String(page === 0));
+      dot.addEventListener("click", () => goToAnalysisProductPage(page));
+      analysisProductPagination.append(dot);
+    }
+    updateAnalysisProductControls();
+  }
+
+  previousProductButton.addEventListener("click", () => goToAnalysisProductPage(activeProductPage - 1));
+  nextProductButton.addEventListener("click", () => goToAnalysisProductPage(activeProductPage + 1));
+  analysisProductTrack.addEventListener("scroll", updateAnalysisProductControls, { passive: true });
+  window.addEventListener("resize", () => {
+    if (analysisProductsPerPage !== getAnalysisProductsPerPage()) refreshAnalysisProductCarousel();
+  });
 
   function createScanId() {
     return `scan-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
@@ -1009,6 +1110,27 @@
     $("#result-progress-button").textContent = scan?.tracked
       ? "View in progress tracker →"
       : "Track progress →";
+  }
+
+  function updateResultWarning(highConcern, reportedWorsening, professionalReviewMessage = "") {
+    const showWarning = highConcern || reportedWorsening;
+    const warning = $("#result-worsening-warning");
+    const doctorButton = $("#result-doctor-button");
+    warning.hidden = !showWarning;
+    doctorButton.hidden = !showWarning;
+
+    if (highConcern) {
+      $("#result-warning-title").textContent = "Professional assessment recommended.";
+      const message = professionalReviewMessage ||
+        "This result should be reviewed by a qualified healthcare professional. It is not a diagnosis.";
+      $("#result-warning-message").textContent = reportedWorsening
+        ? `${message} You also reported that the concern is getting worse.`
+        : message;
+    } else if (reportedWorsening) {
+      $("#result-warning-title").textContent = "You reported that your skin concern is getting worse.";
+      $("#result-warning-message").textContent =
+        "This AI scan can’t determine the cause or urgency. Consider contacting a qualified dermatologist or healthcare professional.";
+    }
   }
 
   function setProgress() {
@@ -1111,8 +1233,8 @@
     $("#result-worsening-warning").hidden = true;
     $("#skincare-tips").replaceChildren();
     $("#skincare-tips").hidden = true;
-    $("#analysis-products").replaceChildren();
-    $("#analysis-products").hidden = true;
+    analysisProductTrack.replaceChildren();
+    refreshAnalysisProductCarousel();
     $("#product-results-title").hidden = true;
     $("#product-disclaimer").textContent = "";
     $("#product-disclaimer").hidden = true;
@@ -1514,7 +1636,11 @@
     $("#result-summary").textContent = `${modeTitle(scanMode)} · Results ready`;
     const symptomAnswers = collectSymptoms();
     const reportedWorsening = scanMode !== "hair" && symptomAnswers.change === "Getting worse";
-    $("#result-worsening-warning").hidden = !reportedWorsening;
+    updateResultWarning(
+      highConcern,
+      reportedWorsening,
+      predictionResult.safety?.message || ""
+    );
     renderSymptomSummary(symptomAnswers);
     const tipsList = $("#skincare-tips");
     tipsList.replaceChildren();
@@ -1527,6 +1653,7 @@
     });
     tipsList.hidden = skincareTips.length === 0;
     const productContainer = $("#analysis-products");
+    productContainer.replaceChildren();
     const productDisclaimer = $("#product-disclaimer");
     const recommendationData = dualResult ? predictionResult.product_recommendations : null;
     const recommendedProducts = scanMode === "skincare" && !isUnknown && !highConcern && Array.isArray(recommendationData?.products)
@@ -1565,7 +1692,7 @@
       card.append(imageFrame, content);
       productContainer.append(card);
     });
-    productContainer.hidden = recommendedProducts.length === 0;
+    refreshAnalysisProductCarousel();
     $("#product-results-title").hidden = recommendedProducts.length === 0;
     if (recommendedProducts.length) {
       const concernTitle = String(recommendationData.concern || "skin care").replace(/_/g, " ");
@@ -1591,8 +1718,6 @@
         ? "This dataset-label prediction is educational, not a diagnosis or treatment recommendation. A clinician can assess hair loss or scalp symptoms."
         : predictionResult.disclaimer || "General information only; these tips are not a diagnosis or treatment plan.";
     }
-    const doctorButton = $("#result-doctor-button");
-    if (doctorButton) doctorButton.hidden = !(highConcern || reportedWorsening);
     const historyLabel = dualResult
       ? (isUnknown ? "Unknown / uncertain" : displayLabel(selectedResult.label))
       : (isUnknown ? "Unknown / uncertain" : predictionResult ? displayLabel(predictionResult.predicted_class) : "No model result");
@@ -2023,9 +2148,11 @@
       ? "This saved result was flagged for professional assessment. It is not a diagnosis."
       : "Care ideas were not saved for this older analysis. This result is informational and is not a diagnosis.");
     const reportedWorsening = entry.mode !== "hair" && entry.symptoms?.change === "Getting worse";
-    $("#result-worsening-warning").hidden = !reportedWorsening;
-    const savedDoctorButton = $("#result-doctor-button");
-    if (savedDoctorButton) savedDoctorButton.hidden = !(entry.concern || reportedWorsening);
+    updateResultWarning(
+      Boolean(entry.concern),
+      reportedWorsening,
+      entry.guidanceNote || ""
+    );
     const tipsList = $("#skincare-tips");
     tipsList.replaceChildren();
     (Array.isArray(entry.skincareTips) ? entry.skincareTips : []).forEach((tip) => {
@@ -2055,7 +2182,7 @@
       card.append(imageFrame, content);
       productContainer.append(card);
     });
-    productContainer.hidden = products.length === 0;
+    refreshAnalysisProductCarousel();
     const productTitle = $("#product-results-title");
     productTitle.textContent = entry.productTitle || "Product ideas";
     productTitle.hidden = products.length === 0;
