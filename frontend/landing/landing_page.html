@@ -23,11 +23,11 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="styles.css?v=logo-intro-11" />
+    <link rel="stylesheet" href="styles.css?v=logo-intro-13" />
   <link rel="stylesheet" href="../brand.css?v=3" />
   <script src="../brand.js?v=1" defer></script>
     <script src="script.js?v=3d3" defer></script>
-    <script src="motion.js?v=logo-intro-8" defer></script>
+    <script src="motion.js?v=logo-intro-10" defer></script>
     <script type="importmap">
       { "imports": { "three": "./vendor/three.module.min.js" } }
     </script>
@@ -269,15 +269,25 @@
     </footer>
 
     <button class="scroll-orbit" type="button" aria-label="Scroll down">
-      <span class="scroll-orbit-halo" aria-hidden="true"></span>
-      <span class="scroll-orbit-track" aria-hidden="true"></span>
-      <span class="scroll-orbit-satellite" aria-hidden="true"></span>
-      <span class="scroll-orbit-core" aria-hidden="true">
+      <span class="scroll-orbit-heading" aria-hidden="true">
+        <span class="scroll-orbit-glyph">✳</span>
         <span class="scroll-orbit-label">SCROLL</span>
-        <span class="scroll-orbit-percent">00</span>
-        <span class="scroll-orbit-arrow">↓</span>
       </span>
-      <span class="scroll-orbit-hint" aria-hidden="true">SCROLL TO EXPLORE</span>
+      <span class="scroll-orbit-track" aria-hidden="true">
+        <span class="scroll-orbit-stop" data-progress="25"></span>
+        <span class="scroll-orbit-stop" data-progress="50"></span>
+        <span class="scroll-orbit-stop" data-progress="75"></span>
+        <span class="scroll-orbit-cap scroll-orbit-cap-start"></span>
+        <span class="scroll-orbit-cap scroll-orbit-cap-end"></span>
+        <span class="scroll-orbit-fill"></span>
+        <span class="scroll-orbit-leaf-wrap">
+          <span class="scroll-orbit-leaf-glow"></span>
+          <img class="scroll-orbit-leaf" src="../assets/skinwise-scroll-leaf.png?v=1" alt="" />
+        </span>
+      </span>
+      <span class="scroll-orbit-readout"><span class="scroll-orbit-percent">00</span><small>%</small></span>
+      <span class="scroll-orbit-arrow" aria-hidden="true">↓</span>
+      <span class="scroll-orbit-hint" aria-hidden="true">EXPLORE</span>
     </button>
 
     <div class="toast" id="sample-toast" role="status" aria-live="polite">This is an illustrative sample screen, not a live skin analysis.</div>

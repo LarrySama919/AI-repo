@@ -160,6 +160,7 @@
     const scrollArrow = scrollOrbit.querySelector(".scroll-orbit-arrow");
     const scrollLabel = scrollOrbit.querySelector(".scroll-orbit-label");
     const scrollHint = scrollOrbit.querySelector(".scroll-orbit-hint");
+    const scrollStops = [...scrollOrbit.querySelectorAll(".scroll-orbit-stop")];
     let progressFrame = 0;
 
     const updateScrollOrbit = () => {
@@ -171,13 +172,16 @@
       const isAtBottom = progress >= 0.995;
 
       scrollOrbit.style.setProperty("--scroll-progress", `${progress * 100}%`);
-      scrollOrbit.style.setProperty("--scroll-angle", `${progress * 360}deg`);
+      scrollOrbit.style.setProperty("--leaf-angle", `${-28 + progress * 23}deg`);
       scrollOrbit.classList.toggle("is-at-bottom", isAtBottom);
       scrollOrbit.setAttribute("aria-label", isAtBottom ? "Back to top" : "Scroll down");
       if (scrollPercent) scrollPercent.textContent = String(Math.round(progress * 100)).padStart(2, "0");
       if (scrollArrow) scrollArrow.textContent = isAtBottom ? "↑" : "↓";
       if (scrollLabel) scrollLabel.textContent = isAtBottom ? "RETURN" : "SCROLL";
-      if (scrollHint) scrollHint.textContent = isAtBottom ? "BACK TO TOP" : "SCROLL TO EXPLORE";
+      if (scrollHint) scrollHint.textContent = isAtBottom ? "BACK TO TOP" : "EXPLORE";
+      scrollStops.forEach((stop) => {
+        stop.classList.toggle("is-passed", progress * 100 >= Number(stop.dataset.progress));
+      });
     };
 
     const scheduleScrollOrbitUpdate = () => {
