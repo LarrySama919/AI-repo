@@ -162,34 +162,6 @@ if (authForm) {
     });
   });
 
-  const resetDialog = document.querySelector("#reset-dialog");
-  const resetForm = document.querySelector("#reset-form");
-  const resetEmail = document.querySelector("#reset-email");
-  const resetStatus = document.querySelector("#reset-status");
-
-  forgotPassword.addEventListener("click", () => {
-    resetEmail.value = document.querySelector("#email").value.trim();
-    resetStatus.hidden = true;
-    resetStatus.textContent = "";
-    resetDialog.showModal();
-    resetEmail.focus();
-  });
-
-  document.querySelectorAll("[data-reset-close]").forEach((button) => {
-    button.addEventListener("click", () => resetDialog.close());
-  });
-
-  resetDialog.addEventListener("click", (event) => {
-    if (event.target === resetDialog) resetDialog.close();
-  });
-
-  resetDialog.addEventListener("close", () => forgotPassword.focus());
-
-  resetEmail.addEventListener("input", () => {
-    resetStatus.hidden = true;
-    resetStatus.textContent = "";
-  });
-
   function dashboardForRole(role) {
     if (role === "admin") return "../Admin/dashboard.html";
     if (role === "moderator") return "../Moderator/dashboard.html";
@@ -198,12 +170,12 @@ if (authForm) {
 
   async function resumeRememberedLogin() {
     const token = localStorage.getItem("skinwise.access_token");
-    if (!token || isSignUp || params.size || sessionStorage.getItem("skinwise.pendingOtp")) return;
+    if (!token || isSignUp || params.size || pending) return;
     try {
       const result = await fetch("/api/auth/session", {
         headers: {Authorization: "Bearer " + token}, cache: "no-store",
       });
-      if (token !== localStorage.getItem("skinwise.access_token")) return;
+      if (token !== localStorage.getItem("skinwise.access_token") || resetDialog.open || authForm.hidden) return;
       if (result.ok) {
         const session = await result.json();
         localStorage.setItem("skinwise.user", JSON.stringify(session.user));
@@ -216,8 +188,6 @@ if (authForm) {
       // Keep the sign-in form available when the session check is offline.
     }
   }
-  resumeRememberedLogin();
-
   function apiErrorMessage(payload, status) {
     if (typeof payload?.detail === "string") return payload.detail;
     if (Array.isArray(payload?.detail)) {
@@ -230,62 +200,214 @@ if (authForm) {
 
   const otpForm = document.querySelector("#otp-form");
   const code = document.querySelector("#otp-code");
+  const otpSlots = [...document.querySelectorAll(".otp-slot")];
+  const otpSlotsGroup = document.querySelector(".otp-slots");
   const verifyButton = document.querySelector("#verify-code");
   const resendButton = document.querySelector("#resend-code");
   const otpStatus = document.querySelector("#otp-status");
+  const otpProgress = document.querySelector("#otp-progress");
+  const otpRestart = document.querySelector("#otp-restart");
+  const otpTimer = document.querySelector("#otp-timer");
+  const resetDialog = document.querySelector("#reset-dialog");
+  const resetForm = document.querySelector("#reset-form");
+  const resetEmail = document.querySelector("#reset-email");
+  const resetStatus = document.querySelector("#reset-status");
+  const resetProgress = document.querySelector("#reset-progress");
+  const sendCodeButton = resetForm.querySelector("[type=submit]");
+  const sendCodeLabel = document.querySelector("#send-code-label");
+  const newPasswordForm = document.querySelector("#new-password-form");
   const newPassword = document.querySelector("#new-password");
+  const newPasswordConfirm = document.querySelector("#new-password-confirm");
+  const newPasswordStatus = document.querySelector("#new-password-status");
+  const savePassword = document.querySelector("#save-password");
+  const passwordRestart = newPasswordForm.querySelector("[data-reset-restart]");
   const pendingKey = "skinwise.pendingOtp";
   let pending;
   let timer;
   let busy = false;
+  let resetRequest;
+  let verifiedReset;
+  let resetExpiryTimer;
 
   async function post(path, body) {
-    const response = await fetch("/api/auth/" + path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    let response;
+    try {
+      response = await fetch("/api/auth/" + path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    } catch {
+      throw new Error("Couldn’t connect. Check your connection and try again.");
+    }
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
       if (payload.detail?.locked_until) {
         const time = new Date(payload.detail.locked_until).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
         throw new Error("Too many failed attempts. You can try again at " + time + ".");
       }
-      throw new Error(apiErrorMessage(payload, response.status));
+      const error = new Error(apiErrorMessage(payload, response.status));
+      error.status = response.status;
+      throw error;
     }
     return payload;
   }
 
+  function showRecoveryStatus(element, text, isError = false) {
+    element.classList.toggle("is-error", isError);
+    element.textContent = text;
+  }
+
+  function showInputError(element, text, input) {
+    showRecoveryStatus(element, text, true);
+    input.setAttribute("aria-invalid", "true");
+    input.focus();
+  }
+
+  function renderOtpSlots() {
+    const focused = document.activeElement === code;
+    const start = code.selectionStart;
+    const end = code.selectionEnd;
+    const active = Math.min(start, otpSlots.length - 1);
+    otpSlots.forEach((slot, index) => {
+      slot.classList.toggle("is-active", focused && start === end && index === active);
+      slot.classList.toggle("is-selected", focused && index >= start && index < end);
+      const digit = code.value[index] || "";
+      if (slot.textContent === digit) return;
+      slot.textContent = digit;
+      if (digit) {
+        animateOnce(slot, [
+          { transform: "scale(.97)" },
+          { transform: "scale(1)" },
+        ], { duration: 120, easing: "ease-out" });
+      }
+    });
+  }
+
+  function updateOtpCode() {
+    const digits = code.value.replace(/\D/g, "").slice(0, otpSlots.length);
+    if (code.value !== digits) {
+      const position = code.value.slice(0, code.selectionStart).replace(/\D/g, "").length;
+      code.value = digits;
+      code.setSelectionRange(position, position);
+    }
+    code.removeAttribute("aria-invalid");
+    showRecoveryStatus(otpStatus, "");
+    renderOtpSlots();
+  }
+
+  function showOtpError(text) {
+    showInputError(otpStatus, text, code);
+    animateOnce(otpSlotsGroup, [
+      { transform: "translateX(0)" },
+      { transform: "translateX(-2px)" },
+      { transform: "translateX(2px)" },
+      { transform: "translateX(0)" },
+    ], { duration: 150, easing: "ease-out" });
+  }
+
+  for (const eventName of ["focus", "blur", "select", "selectionchange", "keyup"]) {
+    code.addEventListener(eventName, renderOtpSlots);
+  }
+  code.addEventListener("input", updateOtpCode);
+  code.addEventListener("paste", (event) => {
+    if (code.readOnly) return;
+    const text = event.clipboardData?.getData("text/plain");
+    if (!text) return;
+    event.preventDefault();
+    const digits = text.replace(/\D/g, "");
+    if (!digits) return;
+    const wholeCode = digits.length >= otpSlots.length;
+    const start = wholeCode ? 0 : code.selectionStart;
+    const end = wholeCode ? code.value.length : code.selectionEnd;
+    const space = otpSlots.length - (code.value.length - (end - start));
+    if (!space) return;
+    code.setRangeText(digits.slice(0, space), start, end, "end");
+    updateOtpCode();
+  });
+  code.addEventListener("click", (event) => {
+    if (event.detail !== 1 || code.selectionStart !== code.selectionEnd) return;
+    const index = otpSlots.findIndex((slot) => event.clientX < slot.getBoundingClientRect().right);
+    const start = index < 0 ? code.value.length : Math.min(index, code.value.length);
+    code.setSelectionRange(start, Math.min(start + 1, code.value.length));
+    renderOtpSlots();
+  });
+
   function tick() {
+    if (!pending) return;
     const left = Math.max(0, Math.ceil((Date.parse(pending.expires_at) - Date.now()) / 1000));
-    document.querySelector("#otp-timer").textContent = left
-      ? "Code expires in " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0")
-      : "Your code expired. Request a new code.";
+    const timerText = left
+      ? "Expires in " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0")
+      : "Code expired";
+    if (otpTimer.textContent !== timerText) otpTimer.textContent = timerText;
     verifyButton.disabled = busy || !left;
     resendButton.disabled = busy || left > 0;
+    otpRestart.disabled = busy;
   }
 
   function showChallenge(payload, purpose, email, remember) {
+    clearTimeout(resetExpiryTimer);
+    verifiedReset = undefined;
+    newPasswordForm.reset();
+    newPasswordForm.hidden = true;
     pending = {challenge: payload.challenge, expires_at: payload.expires_at, purpose, email, remember};
     sessionStorage.setItem(pendingKey, JSON.stringify(pending));
     authForm.hidden = true;
     forgotTab.hidden = true;
     switchText.hidden = true;
+    panel.classList.add("auth-panel--otp");
     otpForm.hidden = false;
     title.textContent = "Check your email";
     const at = email.lastIndexOf("@");
     const masked = email.slice(0, 1) + "***" + email.slice(at);
     intro.textContent = purpose === "reset_password"
-      ? "If an account exists for " + masked + ", check your email for a code."
-      : "Enter the 6-digit code sent to " + masked + ".";
-    verifyButton.textContent = {login: "Verify and sign in", registration: "Verify email", reset_password: "Reset password"}[purpose];
-    newPassword.required = purpose === "reset_password";
-    document.querySelector("#new-password-group").hidden = !newPassword.required;
+      ? "If " + masked + " is registered, you’ll get a reset code there."
+      : "We sent a code to " + masked + ".";
+    verifyButton.textContent = {login: "Verify and sign in", registration: "Verify email", reset_password: "Verify code"}[purpose];
+    otpRestart.hidden = purpose !== "reset_password";
+    showRecoveryStatus(otpStatus, "");
     code.value = "";
+    code.removeAttribute("aria-invalid");
     code.focus();
+    renderOtpSlots();
     clearInterval(timer);
     tick();
     timer = setInterval(tick, 500);
+  }
+
+  function expireVerifiedReset(message) {
+    clearTimeout(resetExpiryTimer);
+    verifiedReset = undefined;
+    newPasswordForm.reset();
+    savePassword.disabled = true;
+    showRecoveryStatus(newPasswordStatus, message, true);
+  }
+
+  function showNewPassword(result) {
+    const expires = Date.parse(result.expires_at);
+    if (!result.reset_token || !Number.isFinite(expires)) {
+      throw new Error("Couldn’t start the password reset. Request a new code and try again.");
+    }
+    resetEmail.value = pending.email;
+    clearInterval(timer);
+    pending = undefined;
+    sessionStorage.removeItem(pendingKey);
+    code.value = "";
+    renderOtpSlots();
+    otpForm.hidden = true;
+    panel.classList.remove("auth-panel--otp");
+    verifiedReset = result.reset_token;
+    title.textContent = "Choose a new password";
+    intro.textContent = "Code verified. Use 12 to 128 characters for your new password.";
+    showRecoveryStatus(newPasswordStatus, "");
+    newPassword.removeAttribute("aria-invalid");
+    newPasswordConfirm.removeAttribute("aria-invalid");
+    savePassword.disabled = false;
+    newPasswordForm.hidden = false;
+    newPassword.focus();
+    resetExpiryTimer = setTimeout(() => {
+      expireVerifiedReset("Your password reset expired. Request a new code.");
+    }, Math.max(0, expires - Date.now()));
   }
 
   function finishLogin(payload) {
@@ -306,6 +428,7 @@ if (authForm) {
     }
     const button = authForm.querySelector(".submit-button");
     button.disabled = true;
+    forgotPassword.disabled = true;
     const data = new FormData(authForm);
     const body = {email: data.get("email").trim(), password: password.value};
     if (isSignUp) body.full_name = data.get("name").trim();
@@ -318,48 +441,138 @@ if (authForm) {
       showMessage(error.message, "error");
     } finally {
       button.disabled = false;
+      forgotPassword.disabled = false;
     }
+  });
+
+  function setResetSending(sending) {
+    sendCodeButton.disabled = sending;
+    resetEmail.readOnly = sending;
+    sendCodeLabel.textContent = sending ? "Sending…" : "Send reset code";
+    if (sending) sendCodeButton.setAttribute("aria-busy", "true");
+    else sendCodeButton.removeAttribute("aria-busy");
+    resetProgress.textContent = sending ? "Sending a reset code." : "";
+  }
+
+  function openResetDialog(email) {
+    resetRequest = undefined;
+    setResetSending(false);
+    resetEmail.value = email;
+    resetEmail.removeAttribute("aria-invalid");
+    showRecoveryStatus(resetStatus, "");
+    resetDialog.showModal();
+    resetEmail.focus();
+  }
+
+  forgotPassword.addEventListener("click", () => {
+    const email = document.querySelector("#email").value.trim();
+    openResetDialog(email);
+    if (email) resetForm.requestSubmit();
+  });
+
+  document.querySelectorAll("[data-reset-close]").forEach((button) => {
+    button.addEventListener("click", () => resetDialog.close());
+  });
+
+  resetDialog.addEventListener("click", (event) => {
+    if (event.target === resetDialog) resetDialog.close();
+  });
+
+  for (const button of [otpRestart, passwordRestart]) {
+    button.addEventListener("click", () => openResetDialog(pending?.email ?? resetEmail.value));
+  }
+
+  [
+    [resetEmail, resetStatus],
+    [newPassword, newPasswordStatus],
+    [newPasswordConfirm, newPasswordStatus],
+  ].forEach(([input, status]) => {
+    input.addEventListener("input", () => {
+      input.removeAttribute("aria-invalid");
+      if (input === newPassword || input === newPasswordConfirm) {
+        newPasswordConfirm.removeAttribute("aria-invalid");
+        if (!verifiedReset) return;
+      }
+      showRecoveryStatus(status, "");
+    });
   });
 
   resetForm.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const button = resetForm.querySelector("[type=submit]");
-    button.disabled = true;
+    if (resetRequest) return;
+    const email = resetEmail.value.trim();
+    if (!resetEmail.validity.valid || email.length > 255) {
+      showInputError(resetStatus, "Enter a valid email address.", resetEmail);
+      return;
+    }
+    const request = Symbol();
+    resetRequest = request;
+    showRecoveryStatus(resetStatus, "");
+    setResetSending(true);
     try {
-      const email = resetEmail.value.trim();
       const result = await post("forgot-password", {email});
+      if (resetRequest !== request || !resetDialog.open) return;
       resetDialog.close();
       showChallenge(result, "reset_password", email, false);
     } catch (error) {
-      resetStatus.hidden = false;
-      resetStatus.textContent = error.message;
+      if (resetRequest === request && resetDialog.open) {
+        showRecoveryStatus(resetStatus, error.message, true);
+      }
     } finally {
-      button.disabled = false;
+      if (resetRequest === request) {
+        resetRequest = undefined;
+        setResetSending(false);
+      }
     }
   });
 
   async function submitChallenge(resend) {
-    if (busy) return;
+    if (busy || !pending || (resend ? resendButton.disabled : verifyButton.disabled)) return;
+    const enteredCode = code.value.trim();
+    if (!resend && !/^[0-9]{6}$/.test(enteredCode)) {
+      showOtpError("Enter the 6-digit code from your email.");
+      return;
+    }
+    const action = resend ? resendButton : verifyButton;
+    const actionLabel = action.textContent;
     busy = true;
+    code.readOnly = true;
+    action.textContent = resend ? "Sending…" : "Verifying…";
+    action.setAttribute("aria-busy", "true");
     tick();
+    showRecoveryStatus(otpStatus, "");
+    otpProgress.textContent = resend ? "Sending a new code." : "Verifying code.";
     try {
       if (resend) {
         const result = await post("resend", {challenge: pending.challenge});
         showChallenge(result, pending.purpose, pending.email, pending.remember);
-        otpStatus.textContent = "We sent a new code. Use the latest email.";
+        showRecoveryStatus(otpStatus, "New code sent. Check your email.");
       } else {
-        const body = {challenge: pending.challenge, code: code.value};
+        const body = {challenge: pending.challenge, code: enteredCode};
         if (pending.purpose === "login") body.remember_me = Boolean(pending.remember);
-        if (newPassword.required) body.new_password = newPassword.value;
         const result = await post("verify", body);
-        sessionStorage.removeItem(pendingKey);
-        if (result.access_token) finishLogin(result);
-        else window.location.assign("login.html?verified=" + encodeURIComponent(result.purpose));
+        if (pending.purpose === "reset_password") {
+          showNewPassword(result);
+        } else {
+          sessionStorage.removeItem(pendingKey);
+          if (result.access_token) finishLogin(result);
+          else window.location.assign("login.html?verified=" + encodeURIComponent(result.purpose));
+        }
       }
     } catch (error) {
-      otpStatus.textContent = error.message;
+      if (!resend && [400, 401].includes(error.status)) {
+        showOtpError(error.message);
+        code.select();
+        renderOtpSlots();
+      } else {
+        showRecoveryStatus(otpStatus, error.message, true);
+      }
     } finally {
       busy = false;
+      code.readOnly = false;
+      action.textContent = actionLabel;
+      action.removeAttribute("aria-busy");
+      otpProgress.textContent = "";
       tick();
     }
   }
@@ -370,6 +583,46 @@ if (authForm) {
   });
   resendButton.addEventListener("click", () => submitChallenge(true));
   document.querySelector("#back-to-login").addEventListener("click", () => sessionStorage.removeItem(pendingKey));
+
+  newPasswordForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!verifiedReset || savePassword.disabled) return;
+    const passwordLength = [...newPassword.value].length;
+    if (passwordLength < 12 || passwordLength > 128) {
+      showInputError(newPasswordStatus, "Enter a new password with 12 to 128 characters.", newPassword);
+      return;
+    }
+    if (!newPasswordConfirm.value) {
+      showInputError(newPasswordStatus, "Confirm your new password.", newPasswordConfirm);
+      return;
+    }
+    if (newPassword.value !== newPasswordConfirm.value) {
+      showInputError(newPasswordStatus, "Your passwords don’t match.", newPasswordConfirm);
+      return;
+    }
+    savePassword.disabled = true;
+    passwordRestart.disabled = true;
+    showRecoveryStatus(newPasswordStatus, "Updating your password…");
+    try {
+      const result = await post("reset-password", {
+        reset_token: verifiedReset,
+        new_password: newPassword.value,
+        confirm_password: newPasswordConfirm.value,
+      });
+      if (!result.verified) throw new Error("Couldn’t confirm that your password was updated. Please try again.");
+      clearTimeout(resetExpiryTimer);
+      verifiedReset = undefined;
+      newPasswordForm.reset();
+      window.location.assign("login.html?verified=reset_password");
+    } catch (error) {
+      if (error.status === 400) expireVerifiedReset(error.message);
+      else if (verifiedReset) showRecoveryStatus(newPasswordStatus, error.message, true);
+    } finally {
+      savePassword.disabled = !verifiedReset;
+      passwordRestart.disabled = false;
+    }
+  });
+
   const saved = sessionStorage.getItem(pendingKey);
   if (saved) {
     try {
@@ -383,4 +636,5 @@ if (authForm) {
   } else if (params.get("verified") === "reset_password") {
     showMessage("Password updated. Sign in with your new password.");
   }
+  resumeRememberedLogin();
 }

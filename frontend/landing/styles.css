@@ -30,8 +30,12 @@ button { font: inherit; }
 .main-nav a:hover, .footer-links a:hover { color: var(--orange); }
 .header-actions { display: flex; align-items: center; gap: 10px; margin-left: clamp(5px, 1.2vw, 17px); }
 .header-action { min-height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 11px; border: 0; border-radius: 22px; color: #52635a; background: transparent; font-size: 11px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: background .2s, color .2s, border-color .2s; }
+.header-action[hidden] { display: none; }
 .header-action svg { width: 17px; height: 17px; }
-.header-sign-in { border: 1px solid rgba(36,57,50,.2); }
+.header-sign-in, .header-profile { border: 1px solid rgba(36,57,50,.2); }
+.header-profile { padding-inline: 6px 13px; }
+.header-profile-avatar { display: grid; place-items: center; flex: 0 0 26px; height: 26px; border-radius: 50%; background: var(--sage); color: var(--green-deep); }
+.header-profile-name { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; }
 .header-action:hover { color: var(--ink); background: #ecefe7; }
 .header-cta { min-height: 42px; display: inline-flex; align-items: center; justify-content: center; padding: 0 19px; border-radius: 24px; color: white; background: var(--green); font-size: 11px; font-weight: 700; white-space: nowrap; transition: background .2s, transform .2s; }
 .header-cta:hover { background: var(--ink); color: white; transform: translateY(-1px); }

@@ -4,9 +4,11 @@ import sqlite3
 import unittest
 from contextlib import contextmanager
 from datetime import datetime, timedelta
+from io import BytesIO
 from unittest.mock import patch
 
 from fastapi import HTTPException
+from PIL import Image
 import auth_api as auth
 from auth_api import send_code as original_send_code
 
@@ -64,9 +66,17 @@ class AuthTests(unittest.TestCase):
         with self.db:
             yield self.db, Cursor(self.db)
 
-    def verify(self, challenge, code=None, password=None):
+    def verify(self, challenge, code=None):
         return auth.verify(auth.VerifyInput(challenge=challenge["challenge"],
-            code=code or self.mail.call_args.args[2], new_password=password), "Test browser")
+            code=code or self.mail.call_args.args[2]), "Test browser")
+
+    def reset_password(self, token, password="another password", confirmation="another password"):
+        return auth.reset_password(auth.ResetPasswordInput(reset_token=token,
+            new_password=password, confirm_password=confirmation))
+
+    def assert_password(self, password):
+        row = self.db.execute("SELECT password_hash FROM users").fetchone()
+        self.assertTrue(auth.verify_password(password, row[0]))
 
     def test_login_issues_token_once_after_verification(self):
         challenge = auth.login(self.req)
@@ -129,14 +139,91 @@ class AuthTests(unittest.TestCase):
         self.assertIn("access_token", self.verify(new))
         self.assertEqual([r[0] for r in self.db.execute("SELECT failure_reason FROM login_logs")], ["expired_otp",None])
 
-    def test_password_reset_invalidates_pending_login(self):
+    def test_only_saving_verified_password_revokes_sessions_and_pending_login(self):
+        session = self.verify(auth.login(self.req))
+        bearer = "Bearer " + session["access_token"]
+        self.clock += auth.MINUTE
         old = auth.login(self.req)
+        login_code = self.mail.call_args.args[2]
         reset = auth.forgot(self.req)
-        self.verify(reset,password="another password")
+        code = self.mail.call_args.args[2]
         with self.assertRaises(HTTPException):
-            self.verify(old)
-        row = self.db.execute("SELECT password_hash FROM users").fetchone()
-        self.assertTrue(auth.verify_password("another password",row[0]))
+            self.reset_password(reset["challenge"])
+
+        verified = self.verify(reset, code)
+        token = verified["reset_token"]
+        self.assertTrue(verified["verified"])
+        self.assertEqual(verified["purpose"], "reset_password")
+        self.assertEqual(verified["expires_at"], auth.iso(self.clock + timedelta(minutes=10)))
+        self.assert_password(self.req.password)
+        self.assertEqual(auth.current_session(bearer)["user"]["email"], self.req.email)
+
+        with self.assertRaises(HTTPException):
+            self.verify(reset, code)
+        with self.assertRaises(HTTPException):
+            self.verify({"challenge": token}, code)
+        with self.assertRaises(HTTPException):
+            auth.resend(auth.ChallengeInput(challenge=token))
+
+        self.assertEqual(self.reset_password(token), {"verified": True, "purpose": "reset_password"})
+        with self.assertRaises(HTTPException):
+            auth.current_session(bearer)
+        with self.assertRaises(HTTPException):
+            self.verify(old, login_code)
+        with self.assertRaises(HTTPException):
+            self.reset_password(token, "different password", "different password")
+        self.assert_password("another password")
+
+    def test_reset_code_reports_incorrect_and_expired_codes(self):
+        reset = auth.forgot(self.req)
+        code = self.mail.call_args.args[2]
+        wrong_code = "111111" if code != "111111" else "222222"
+        with self.assertRaisesRegex(HTTPException, "Incorrect code"):
+            self.verify(reset, wrong_code)
+        self.clock += auth.MINUTE
+        with self.assertRaisesRegex(HTTPException, "expired"):
+            self.verify(reset, code)
+        self.assert_password(self.req.password)
+
+    def test_three_incorrect_codes_retire_the_reset_challenge(self):
+        reset = auth.forgot(self.req)
+        code = self.mail.call_args.args[2]
+        wrong_code = "111111" if code != "111111" else "222222"
+        for _ in range(2):
+            with self.assertRaisesRegex(HTTPException, "Incorrect code"):
+                self.verify(reset, wrong_code)
+        with self.assertRaisesRegex(HTTPException, "Too many incorrect codes"):
+            self.verify(reset, wrong_code)
+        with self.assertRaises(HTTPException):
+            self.verify(reset, code)
+        self.assert_password(self.req.password)
+
+    def test_reset_password_mismatch_can_be_corrected_after_code_expires(self):
+        token = self.verify(auth.forgot(self.req))["reset_token"]
+        self.clock += auth.MINUTE
+        with self.assertRaises(HTTPException) as mismatch:
+            self.reset_password(token, confirmation="different password")
+        self.assertEqual(mismatch.exception.status_code, 422)
+        self.assertIn("match", mismatch.exception.detail)
+        self.assert_password(self.req.password)
+        self.reset_password(token)
+        self.assert_password("another password")
+
+    def test_reset_token_expiry_requires_a_new_code(self):
+        token = self.verify(auth.forgot(self.req))["reset_token"]
+        self.clock += timedelta(minutes=10)
+        with self.assertRaisesRegex(HTTPException, "expired"):
+            self.reset_password(token)
+        self.assert_password(self.req.password)
+
+    def test_new_reset_request_replaces_a_verified_token(self):
+        token = self.verify(auth.forgot(self.req))["reset_token"]
+        self.clock += auth.MINUTE
+        current = self.verify(auth.forgot(self.req))["reset_token"]
+        with self.assertRaises(HTTPException):
+            self.reset_password(token)
+        self.reset_password(current)
+        self.assert_password("another password")
 
     def test_success_resets_count_and_resend_does_not(self):
         wrong = auth.LoginInput(email=self.req.email, password="wrong")
@@ -177,5 +264,14 @@ class AuthTests(unittest.TestCase):
             original_send_code("recipient@example.com", "login", "012345")
             msg = smtp.return_value.__enter__.return_value.send_message.call_args.args[0]
         self.assertIn("012345", msg.get_body(preferencelist=("plain",)).get_content())
-        self.assertIn("cid:skinwise-logo", msg.get_body(preferencelist=("html",)).get_content())
-        self.assertIn("image/png", [part.get_content_type() for part in msg.walk()])
+        html = msg.get_body(preferencelist=("html",)).get_content()
+        self.assertIn('src="cid:skinwise-logo"', html)
+        self.assertIn('alt="SkinWise"', html)
+        logo = next(part for part in msg.walk() if part["Content-ID"] == "<skinwise-logo>")
+        self.assertEqual(logo.get_content_type(), "image/gif")
+        self.assertEqual(logo.get_content_disposition(), "inline")
+        with Image.open(BytesIO(logo.get_content())) as wordmark:
+            self.assertGreater(wordmark.n_frames, 1)
+            first_frame = wordmark.convert("RGB").tobytes()
+            wordmark.seek(wordmark.n_frames - 1)
+            self.assertEqual(first_frame, wordmark.convert("RGB").tobytes())
