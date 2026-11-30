@@ -168,9 +168,10 @@
     </div>
     <aside class="result-worsening-warning" id="result-worsening-warning" role="alert" hidden>
       <div>
-        <strong>You reported that your skin concern is getting worse.</strong>
-        <p>This AI scan can’t determine the cause or urgency. Consider contacting a qualified dermatologist or healthcare professional.</p>
+        <strong id="result-warning-title">Professional assessment recommended.</strong>
+        <p id="result-warning-message"></p>
       </div>
+      <button class="btn-primary" id="result-doctor-button" type="button" data-view-jump="dermatologists" hidden>View dermatologists →</button>
     </aside>
     <div class="result-grid">
       <section class="result-section">
@@ -188,7 +189,18 @@
         <p id="result-guidance-note" class="lede">Suggestions are general information, not a treatment plan.</p>
         <ul id="skincare-tips" class="result-list" hidden></ul>
         <h4 id="product-results-title" hidden>Product ideas</h4>
-        <div id="analysis-products" class="analysis-products" aria-live="polite"></div>
+        <div id="analysis-product-carousel" class="analysis-product-carousel" role="region" aria-label="Product ideas" aria-roledescription="carousel" hidden>
+          <div id="analysis-products" class="analysis-products" aria-live="polite"></div>
+          <div class="analysis-carousel-controls">
+            <button class="analysis-carousel-arrow" id="analysis-products-previous" type="button" aria-label="Previous product" disabled>
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m14.5 5-7 7 7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </button>
+            <div class="analysis-carousel-pagination" id="analysis-products-pagination" role="group" aria-label="Choose a product"></div>
+            <button class="analysis-carousel-arrow" id="analysis-products-next" type="button" aria-label="Next product" disabled>
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9.5 5 7 7-7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </button>
+          </div>
+        </div>
         <p id="product-disclaimer" class="product-disclaimer" hidden></p>
       </section>
     </div>
@@ -198,7 +210,6 @@
     </section>
     <div class="scan-step-actions">
       <button class="btn-ghost" id="new-scan-button" type="button">Start a new analysis</button>
-      <button class="btn-primary" id="result-doctor-button" type="button" data-view-jump="dermatologists" hidden>View dermatologists →</button>
       <button class="btn-primary" id="result-progress-button" type="button" data-view-jump="progress">Track progress →</button>
     </div>
   </div>
