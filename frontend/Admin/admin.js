@@ -3,7 +3,7 @@
   const authStorage = sessionStorage.getItem("skinwise.access_token") ? sessionStorage : localStorage;
   const accessToken = authStorage.getItem("skinwise.access_token");
   const adminApiBase = (window.SKINWISE_ADMIN_API_BASE
-    || `${window.location.protocol}//${window.location.hostname}:8001`).replace(/\/+$/, "");
+    || window.location.origin).replace(/\/+$/, "");
   let signedInUser = null;
   try {
     signedInUser = JSON.parse(authStorage.getItem("skinwise.user") || "null");
@@ -21,6 +21,7 @@
   const sidebar = document.querySelector("#sidebar");
   const toastEl = document.querySelector("#toast");
   const dialog = document.querySelector("#detail-dialog");
+  const productDetailsDialog = document.querySelector("#product-details-dialog");
   const productDialog = document.querySelector("#product-dialog");
   const productForm = document.querySelector("#product-form");
   const productFormError = document.querySelector("#product-form-error");
@@ -109,6 +110,33 @@
     },
   ].map((product) => ({ ...product, is_demo: true, is_active: true }));
   let currentAdminUserId = Number(signedInUser.user_id || signedInUser.id || 0);
+  const cardPages = { users: 1, moderators: 1, products: 1 };
+  const cardPagination = {
+    users: {
+      grid: "#user-management-grid",
+      controls: "#user-management-pagination",
+      card: ".management-profile-card",
+      pageSize: 8,
+      itemLabel: "accounts",
+      emptyLabel: "No accounts match your search or filter.",
+    },
+    moderators: {
+      grid: "#moderator-management-grid",
+      controls: "#moderator-management-pagination",
+      card: ".management-profile-card",
+      pageSize: 8,
+      itemLabel: "moderators",
+      emptyLabel: "No moderators match your search.",
+    },
+    products: {
+      grid: "#product-card-grid",
+      controls: "#product-card-pagination",
+      card: ".product-card",
+      pageSize: 10,
+      itemLabel: "products",
+      emptyLabel: "No products match your search or filter.",
+    },
+  };
 
   function formatDate(value, includeTime = false) {
     if (!value) return "—";
@@ -255,6 +283,12 @@
     };
   }
 
+  function formatProductPrice(price, currency = "USD") {
+    if (price == null || price === "") return "—";
+    return new Intl.NumberFormat(undefined, { style: "currency", currency })
+      .format(Number(price));
+  }
+
   function combineProductDescription(description, skinConditions) {
     const parts = [description.trim(), skinConditions.trim()
       ? `Suitable for skin concerns: ${skinConditions.trim()}`
@@ -291,6 +325,7 @@
     const row = document.createElement("tr");
     row.dataset.userId = moderator.user_id;
     row.dataset.role = "moderator";
+    row.dataset.status = moderator.account_status;
     row.dataset.details = `${moderator.full_name} · ${moderator.email} · ${numberFormat.format(moderator.reviews_handled)} moderation actions`;
     addTextCell(row, moderator.full_name, { strong: true, secondary: moderator.email });
     addTextCell(row, formatDate(moderator.created_at));
@@ -307,17 +342,222 @@
     return row;
   }
 
+  function findUserRow(userId) {
+    return [...document.querySelectorAll("#view-users tbody tr")]
+      .find((row) => row.dataset.userId === String(userId)) || null;
+  }
+
+  function createManagementCard(row, kind) {
+    const identity = row.cells[0];
+    const name = identity.querySelector("strong")?.textContent || "Unknown account";
+    const email = identity.querySelector("small")?.textContent || "";
+    const role = row.dataset.role === "admin" ? "Administrator"
+      : row.dataset.role === "moderator" ? "Moderator" : "User";
+    const status = row.dataset.status === "active" ? "Active" : "Suspended";
+    const card = document.createElement("article");
+    card.className = "management-profile-card";
+    card.dataset.userId = row.dataset.userId;
+    card.dataset.filtered = String(row.hidden);
+    card.setAttribute("role", "listitem");
+
+    const header = document.createElement("div");
+    header.className = "management-profile-header";
+    const statusBadge = document.createElement("span");
+    statusBadge.className = `management-profile-status ${row.dataset.status === "active" ? "is-active" : "is-suspended"}`;
+    statusBadge.textContent = status;
+    const roleBadge = document.createElement("span");
+    roleBadge.className = "management-profile-role";
+    roleBadge.textContent = role;
+    header.append(statusBadge, roleBadge);
+
+    const avatar = document.createElement("span");
+    avatar.className = "management-profile-avatar";
+    avatar.setAttribute("aria-hidden", "true");
+    avatar.textContent = name.trim().split(/\s+/).slice(0, 2)
+      .map((part) => part.charAt(0)).join("").toUpperCase() || "?";
+
+    const identityBlock = document.createElement("div");
+    identityBlock.className = "management-profile-identity";
+    const title = document.createElement("h3");
+    title.textContent = name;
+    const emailText = document.createElement("p");
+    emailText.textContent = email;
+    identityBlock.append(title, emailText);
+
+    const metrics = document.createElement("div");
+    metrics.className = "management-profile-metrics";
+    const addMetric = (label, value) => {
+      const metric = document.createElement("div");
+      const metricLabel = document.createElement("span");
+      metricLabel.textContent = label;
+      const metricValue = document.createElement("strong");
+      metricValue.textContent = value || "—";
+      metric.append(metricLabel, metricValue);
+      metrics.append(metric);
+    };
+    addMetric("Joined", row.cells[1].textContent);
+    addMetric(kind === "moderator" ? "Reviews handled" : "Scans", row.cells[2].textContent);
+
+    const actions = document.createElement("div");
+    actions.className = "management-profile-actions";
+    const addCardAction = (label, action, className) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = `management-profile-action ${className}`;
+      button.dataset.action = action;
+      button.dataset.userId = row.dataset.userId;
+      button.dataset.user = name;
+      button.dataset.details = row.dataset.details;
+      button.textContent = label;
+      actions.append(button);
+    };
+    addCardAction("View details", "details", "is-primary is-details");
+    if (kind === "user" && row.dataset.role !== "admin" && row.dataset.userId !== String(currentAdminUserId)) {
+      addCardAction(
+        row.dataset.status === "suspended" ? "Reactivate" : "Suspend",
+        row.dataset.status === "suspended" ? "unban" : "ban",
+        "is-secondary",
+      );
+      addCardAction(
+        row.dataset.role === "moderator" ? "Remove moderator" : "Promote",
+        row.dataset.role === "moderator" ? "demote" : "promote",
+        "is-secondary",
+      );
+    } else if (kind === "moderator" && row.dataset.userId !== String(currentAdminUserId)) {
+      addCardAction(
+        row.dataset.status === "suspended" ? "Reactivate" : "Suspend",
+        row.dataset.status === "suspended" ? "unban" : "ban",
+        "is-secondary",
+      );
+      addCardAction("Demote", "demote", "is-secondary");
+    }
+
+    card.append(header, avatar, identityBlock, metrics, actions);
+    return card;
+  }
+
+  function renderCardPagination(key) {
+    const config = cardPagination[key];
+    const grid = document.querySelector(config.grid);
+    const controls = document.querySelector(config.controls);
+    const cards = [...grid.querySelectorAll(config.card)];
+    controls.replaceChildren();
+    if (!cards.length) return;
+
+    const matchingCards = cards.filter((card) => card.dataset.filtered !== "true");
+    let filteredEmpty = grid.querySelector("[data-card-filter-empty]");
+    if (matchingCards.length === 0) {
+      if (!filteredEmpty) {
+        filteredEmpty = document.createElement("div");
+        filteredEmpty.className = "card-filter-empty";
+        filteredEmpty.dataset.cardFilterEmpty = "true";
+        filteredEmpty.setAttribute("role", "status");
+        grid.append(filteredEmpty);
+      }
+      filteredEmpty.textContent = config.emptyLabel;
+      filteredEmpty.hidden = false;
+    } else if (filteredEmpty) {
+      filteredEmpty.hidden = true;
+    }
+
+    const pageCount = Math.max(1, Math.ceil(matchingCards.length / config.pageSize));
+    cardPages[key] = Math.min(Math.max(1, cardPages[key]), pageCount);
+    const firstItem = (cardPages[key] - 1) * config.pageSize;
+    const lastItem = firstItem + config.pageSize;
+    let visibleIndex = 0;
+    cards.forEach((card) => {
+      const matches = card.dataset.filtered !== "true";
+      card.hidden = !matches || visibleIndex < firstItem || visibleIndex >= lastItem;
+      if (matches) visibleIndex += 1;
+    });
+
+    const previous = document.createElement("button");
+    previous.type = "button";
+    previous.className = "card-page-button";
+    previous.dataset.cardPage = key;
+    previous.dataset.pageDelta = "-1";
+    previous.textContent = "Previous";
+    previous.disabled = cardPages[key] <= 1;
+    previous.setAttribute("aria-label", "Previous page");
+
+    const summary = document.createElement("span");
+    summary.className = "card-pagination-summary";
+    summary.setAttribute("aria-live", "polite");
+    const rangeStart = matchingCards.length ? firstItem + 1 : 0;
+    const rangeEnd = Math.min(lastItem, matchingCards.length);
+    summary.textContent = `${rangeStart}-${rangeEnd} of ${matchingCards.length} ${config.itemLabel} · Page ${cardPages[key]} of ${pageCount}`;
+
+    const next = document.createElement("button");
+    next.type = "button";
+    next.className = "card-page-button";
+    next.dataset.cardPage = key;
+    next.dataset.pageDelta = "1";
+    next.textContent = "Next";
+    next.disabled = cardPages[key] >= pageCount;
+    next.setAttribute("aria-label", "Next page");
+    controls.append(previous, summary, next);
+  }
+
+  function renderManagementCards(gridSelector, bodySelector, viewSelector, kind, error) {
+    const grid = document.querySelector(gridSelector);
+    grid.replaceChildren();
+    const rows = [...document.querySelectorAll(`${bodySelector} > tr[data-user-id]`)];
+    if (error || !rows.length) {
+      const empty = document.createElement("div");
+      empty.className = "management-card-empty";
+      empty.textContent = error || (kind === "moderator" ? "No moderator accounts found." : "No user accounts found.");
+      grid.append(empty);
+      renderCardPagination(kind === "moderator" ? "moderators" : "users");
+      return;
+    }
+    rows.forEach((row) => grid.append(createManagementCard(row, kind)));
+    applyManagementFilters(viewSelector);
+  }
+
+  function syncManagementCards(viewSelector) {
+    const view = document.querySelector(viewSelector);
+    const grid = view?.querySelector(".management-card-grid");
+    const body = view?.querySelector("tbody");
+    if (!grid) return;
+    grid.querySelectorAll(".management-profile-card").forEach((card) => {
+      const row = [...(body?.querySelectorAll("tr") || [])]
+        .find((entry) => entry.dataset.userId === card.dataset.userId);
+      card.dataset.filtered = String(!row || row.hidden);
+    });
+    renderCardPagination(view.id === "view-moderators" ? "moderators" : "users");
+  }
+
+  function applyManagementFilters(viewSelector) {
+    const view = document.querySelector(viewSelector);
+    const filter = view.querySelector(".table-filter")?.value.toLowerCase() || "all";
+    const query = document.querySelector("#global-search").value.trim().toLowerCase();
+    view.querySelectorAll("tbody tr[data-user-id]").forEach((row) => {
+      const matchesFilter = filter === "all"
+        || row.dataset.status === filter
+        || row.dataset.role === filter
+        || row.textContent.toLowerCase().includes(filter.replaceAll("_", " "));
+      const matchesSearch = !query || row.textContent.toLowerCase().includes(query);
+      row.hidden = !matchesFilter || !matchesSearch;
+    });
+    syncManagementCards(viewSelector);
+  }
+
   function createProductRow(product) {
     const parsedDescription = splitProductDescription(product.description || "");
     const row = document.createElement("tr");
     row.dataset.productId = product.product_id;
     row.dataset.isDemo = String(Boolean(product.is_demo));
     row.dataset.description = parsedDescription.description;
+    row.dataset.ingredients = product.ingredients || "";
     row.dataset.skinConditions = parsedDescription.skinConditions;
     row.dataset.imagePath = product.image_path || "";
     row.dataset.brand = product.brand || "";
+    row.dataset.category = product.category || "";
     row.dataset.currency = product.currency || "USD";
     row.dataset.price = product.price == null ? "" : String(product.price);
+    row.dataset.rating = product.rating == null ? "" : String(product.rating);
+    row.dataset.reviewCount = String(product.review_count ?? 0);
+    row.dataset.createdAt = product.created_at || "";
     row.dataset.isActive = String(Boolean(product.is_active));
     row.dataset.status = product.is_active ? "active" : "archived";
     const imageCell = document.createElement("td");
@@ -357,19 +597,12 @@
     }
     row.append(description);
     addTextCell(row, product.category);
-    addTextCell(row, product.price == null
-      ? "—"
-      : new Intl.NumberFormat(undefined, { style: "currency", currency: product.currency || "USD" })
-        .format(Number(product.price)));
+    addTextCell(row, formatProductPrice(product.price, product.currency || "USD"));
     addTextCell(row, product.is_demo
       ? `${Number(product.rating).toFixed(1)} ★ · ${numberFormat.format(product.review_count)}`
       : numberFormat.format(product.review_count));
     const status = document.createElement("td");
-    addPill(
-      status,
-      product.is_active ? "Active" : "Archived",
-      product.is_active ? "good" : "soft",
-    );
+    addPill(status, product.is_active ? "Active" : "Inactive", product.is_active ? "good" : "soft");
     row.append(status);
     const actions = document.createElement("td");
     if (product.is_demo) {
@@ -379,11 +612,209 @@
     } else {
       addAction(actions, "Select", "select-product");
       addAction(actions, "Edit", "edit");
-      addAction(actions, product.is_active ? "Archive" : "Restore",
+      addAction(actions, product.is_active ? "Remove" : "Restore",
         product.is_active ? "delete" : "restore-product", { productId: product.product_id });
     }
     row.append(actions);
     return row;
+  }
+
+  function findProductRow(productId) {
+    return [...document.querySelectorAll("#view-products tbody tr")]
+      .find((row) => row.dataset.productId === String(productId)) || null;
+  }
+
+  function createProductCard(row) {
+    const name = row.children[1].querySelector("strong")?.textContent || "Unnamed product";
+    const category = row.dataset.category || "Uncategorized";
+    const price = formatProductPrice(row.dataset.price, row.dataset.currency);
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "product-card";
+    card.dataset.action = "product-details";
+    card.dataset.productId = row.dataset.productId;
+    card.dataset.status = row.dataset.status;
+    const isActive = row.dataset.isActive === "true";
+    card.setAttribute("aria-label", `View details for ${name}. Status: ${isActive ? "Active" : "Inactive"}`);
+
+    const imagePanel = document.createElement("span");
+    imagePanel.className = "product-card-image";
+    const productImage = row.querySelector(".product-img");
+    const productEmoji = row.querySelector(".product-sample-emoji");
+    if (productImage) {
+      const image = productImage.cloneNode();
+      image.className = "product-card-photo";
+      image.alt = "";
+      image.loading = "lazy";
+      imagePanel.append(image);
+    } else if (productEmoji) {
+      const emoji = productEmoji.cloneNode(true);
+      emoji.className = "product-card-emoji";
+      imagePanel.append(emoji);
+    } else {
+      const placeholder = document.createElement("span");
+      placeholder.className = "product-card-placeholder";
+      placeholder.textContent = "Photo unavailable";
+      imagePanel.append(placeholder);
+    }
+    const status = document.createElement("span");
+    status.className = `product-card-status ${isActive ? "is-active" : "is-inactive"}`;
+    status.textContent = isActive ? "Active" : "Inactive";
+    imagePanel.append(status);
+
+    const content = document.createElement("span");
+    content.className = "product-card-content";
+    const title = document.createElement("span");
+    title.className = "product-card-name";
+    title.textContent = name;
+    const categoryLabel = document.createElement("span");
+    categoryLabel.className = "product-card-category";
+    categoryLabel.textContent = category;
+    const priceLabel = document.createElement("span");
+    priceLabel.className = "product-card-price";
+    priceLabel.textContent = price;
+    content.append(title, categoryLabel, priceLabel);
+    card.append(imagePanel, content);
+    return card;
+  }
+
+  function applyProductCardFilters(searchQuery) {
+    const grid = document.querySelector("#product-card-grid");
+    if (!grid) return;
+    const activeView = document.querySelector(".view.is-active");
+    const search = searchQuery ?? (activeView?.id === "view-products"
+      ? document.querySelector("#global-search").value.trim().toLowerCase()
+      : "");
+    const filter = document.querySelector("#view-products .table-filter").value.toLowerCase();
+    grid.querySelectorAll(".product-card").forEach((card) => {
+      const matchesStatus = filter === "all" || card.dataset.status === filter;
+      const matchesSearch = !search || card.textContent.toLowerCase().includes(search);
+      card.dataset.filtered = String(!matchesStatus || !matchesSearch);
+    });
+    renderCardPagination("products");
+  }
+
+  function renderProductCards(products, error) {
+    const grid = document.querySelector("#product-card-grid");
+    grid.replaceChildren();
+    if (error || !products.length) {
+      const state = document.createElement("div");
+      state.className = "product-card-empty";
+      const message = document.createElement("p");
+      message.textContent = error || "No products are available yet.";
+      state.append(message);
+      grid.append(state);
+      renderCardPagination("products");
+      return;
+    }
+    products.forEach((product) => {
+      const row = findProductRow(product.product_id);
+      if (row) grid.append(createProductCard(row));
+    });
+    applyProductCardFilters();
+  }
+
+  function openProductDetails(row) {
+    const content = document.querySelector("#product-details-content");
+    const actions = document.querySelector("#product-details-actions");
+    const name = row.children[1].querySelector("strong")?.textContent || "Product details";
+    const imagePanel = document.createElement("div");
+    imagePanel.className = "product-details-image";
+    const image = row.querySelector(".product-img");
+    const emoji = row.querySelector(".product-sample-emoji");
+    if (image) {
+      const fullImage = image.cloneNode();
+      fullImage.className = "product-details-photo";
+      fullImage.alt = name;
+      imagePanel.append(fullImage);
+    } else if (emoji) {
+      const fullEmoji = emoji.cloneNode(true);
+      fullEmoji.className = "product-details-emoji";
+      imagePanel.append(fullEmoji);
+    } else {
+      const placeholder = document.createElement("span");
+      placeholder.className = "product-card-placeholder";
+      placeholder.textContent = "No product photo";
+      imagePanel.append(placeholder);
+    }
+
+    const summary = document.createElement("div");
+    summary.className = "product-details-summary";
+    const title = document.createElement("h2");
+    title.id = "product-details-title";
+    title.textContent = name;
+    const brand = document.createElement("p");
+    brand.className = "muted";
+    brand.textContent = row.dataset.brand || "Brand not specified";
+    summary.append(title, brand);
+    const hero = document.createElement("div");
+    hero.className = "product-details-hero";
+    hero.append(imagePanel, summary);
+
+    const facts = document.createElement("dl");
+    facts.className = "product-details-facts";
+    const addFact = (label, value) => {
+      const item = document.createElement("div");
+      const term = document.createElement("dt");
+      term.textContent = label;
+      const detail = document.createElement("dd");
+      detail.textContent = value || "—";
+      item.append(term, detail);
+      facts.append(item);
+    };
+    addFact("Category", row.dataset.category || "");
+    addFact("Price", formatProductPrice(row.dataset.price, row.dataset.currency));
+    addFact("Status", row.dataset.isActive === "true" ? "Active" : "Inactive");
+    addFact("Reviews", row.dataset.reviewCount);
+    if (row.dataset.rating) addFact("Rating", `${row.dataset.rating} / 5`);
+    if (row.dataset.createdAt) addFact("Added", formatDate(row.dataset.createdAt));
+
+    const ingredients = document.createElement("div");
+    ingredients.className = "product-details-description";
+    const ingredientsTitle = document.createElement("h3");
+    ingredientsTitle.textContent = "Ingredients";
+    const ingredientsText = document.createElement("p");
+    ingredientsText.textContent = row.dataset.ingredients || "No ingredients listed.";
+    ingredients.append(ingredientsTitle, ingredientsText);
+
+    const description = document.createElement("div");
+    description.className = "product-details-description";
+    const descriptionTitle = document.createElement("h3");
+    descriptionTitle.textContent = "Description";
+    const descriptionText = document.createElement("p");
+    descriptionText.textContent = row.dataset.description || "No description provided.";
+    description.append(descriptionTitle, descriptionText);
+    if (row.dataset.skinConditions) {
+      const suitable = document.createElement("p");
+      const label = document.createElement("strong");
+      label.textContent = "Suitable for: ";
+      suitable.append(label, document.createTextNode(row.dataset.skinConditions));
+      description.append(suitable);
+    }
+    content.replaceChildren(hero, facts, ingredients, description);
+
+    actions.replaceChildren();
+    const addDetailAction = (label, action, className) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = className;
+      button.dataset.action = action;
+      button.dataset.productId = row.dataset.productId;
+      button.dataset.productName = name;
+      button.textContent = label;
+      actions.append(button);
+    };
+    addDetailAction("Edit product", "edit", "btn-primary");
+    if (row.dataset.isDemo === "true") {
+      addDetailAction("Remove sample", "delete-sample-product", "btn-ghost danger-text");
+    } else {
+      addDetailAction(
+        row.dataset.isActive === "true" ? "Remove product" : "Restore product",
+        row.dataset.isActive === "true" ? "delete" : "restore-product",
+        "btn-ghost",
+      );
+    }
+    productDetailsDialog.showModal();
   }
 
   function createScanRow(scan) {
@@ -539,16 +970,16 @@
     const completion = attempted ? `${(Number(scans.completed_scans) / attempted * 100).toFixed(1)}%` : "—";
     setStats("overview", [
       numberFormat.format(users.total_users),
+      numberFormat.format(users.moderators),
       numberFormat.format(products.active_products),
       numberFormat.format(scans.scans_this_month),
       completion,
-    ], ["Registered users", "Active products", "Scans this month", "Analysis completion"]);
+    ], ["Registered users", "Moderators", "Active products", "Scans this month", "Analysis completion"]);
     setStats("users", [
       numberFormat.format(users.total_users),
       numberFormat.format(users.active_users),
-      numberFormat.format(users.moderators),
       numberFormat.format(users.suspended_users),
-    ], ["Total users", "Active", "Moderators", "Suspended"]);
+    ], ["Total users", "Active", "Suspended"]);
     setStats("ai-overview", [
       numberFormat.format(scans.scans_this_month),
       numberFormat.format(data.open_issues),
@@ -566,13 +997,14 @@
     renderBarChart("#view-overview .chart-bars", data.weekly_scans);
     renderBarChart("#view-usage-reports .chart-bars", data.weekly_scans);
     renderActivity(data.recent_activity);
-    const attentionItems = document.querySelectorAll("#view-overview .attention-list li");
+    const attentionItems = document.querySelectorAll("#view-overview .attention-list li:not(.glass-empty-state)");
     const attention = [
       [`${data.pending_review_reports} review reports`, "User-submitted reports awaiting review"],
       [`${data.open_issues} analysis issues`, "Failed scans or image-quality checks not yet reviewed"],
       [`${data.pending_reports} support reports`, "Pending or in-progress support cases"],
     ];
     attentionItems.forEach((item, index) => {
+      if (!attention[index]) return;
       item.querySelector("strong").textContent = attention[index][0];
       item.querySelector("small").textContent = attention[index][1];
     });
@@ -688,22 +1120,31 @@
     try {
       const response = await adminApi("/api/admin/products");
       const data = await response.json();
-      renderTable("#view-products tbody", [...data.products, ...demoProducts], createProductRow, "No products found.");
+      const products = [...data.products, ...demoProducts];
+      renderTable("#view-products tbody", products, createProductRow, "No products found.");
+      renderProductCards(products);
     } catch (error) {
       renderTable("#view-products tbody", [], createProductRow, "", error.message || "Products could not be loaded.");
+      renderProductCards([], error.message || "Products could not be loaded.");
     }
   }
 
   async function loadUsers() {
-    return loadAdminView("/api/admin/users", (data) => renderTable(
-      "#view-users tbody", data.users, createUserRow, "No user accounts found."
-    ), "#view-users tbody");
+    return loadAdminView("/api/admin/users", (data) => {
+      renderTable("#view-users tbody", data.users, createUserRow, "No user accounts found.");
+      renderManagementCards("#user-management-grid", "#view-users tbody", "#view-users", "user");
+    }, "#view-users tbody", (error) => {
+      renderManagementCards("#user-management-grid", "#view-users tbody", "#view-users", "user", error);
+    });
   }
 
   async function loadModerators() {
-    return loadAdminView("/api/admin/moderators", (data) => renderTable(
-      "#view-moderators tbody", data.moderators, createModeratorRow, "No moderators found."
-    ), "#view-moderators tbody");
+    return loadAdminView("/api/admin/moderators", (data) => {
+      renderTable("#view-moderators tbody", data.moderators, createModeratorRow, "No moderators found.");
+      renderManagementCards("#moderator-management-grid", "#view-moderators tbody", "#view-moderators", "moderator");
+    }, "#view-moderators tbody", (error) => {
+      renderManagementCards("#moderator-management-grid", "#view-moderators tbody", "#view-moderators", "moderator", error);
+    });
   }
 
   async function loadIssues() {
@@ -735,14 +1176,16 @@
     ), "#view-logs tbody");
   }
 
-  async function loadAdminView(path, render, errorSelector) {
+  async function loadAdminView(path, render, errorSelector, onError) {
     try {
       const response = await adminApi(path);
       render(await response.json());
     } catch (error) {
+      const message = error.message || "Data could not be loaded.";
+      if (onError) onError(message);
       const target = document.querySelector(errorSelector);
       if (target?.tagName === "TBODY") {
-        renderTable(errorSelector, [], () => null, "", error.message || "Data could not be loaded.");
+        renderTable(errorSelector, [], () => null, "", message);
         if (errorSelector === "#review-report-rows") {
           document.querySelector("#review-report-total").textContent = "Unavailable";
           document.querySelector("#review-report-tab-count").textContent = "—";
@@ -1297,12 +1740,23 @@
   }
 
   function openView(name) {
-    const view = document.querySelector(`#view-${name}`);
+    const view = document.querySelector(`#view-${name}`)
+      || [...document.querySelectorAll("[data-dashboard-view]")].find((item) => item.dataset.dashboardView === name);
     if (!view) return;
     document.querySelectorAll(".view").forEach((item) => item.classList.toggle("is-active", item === view));
     document.querySelectorAll(".side-item[data-view]").forEach((item) => item.classList.toggle("is-active", item.dataset.view === name));
     document.querySelector("#global-search").value = "";
     document.querySelectorAll(`#view-${name} tbody tr`).forEach((row) => row.hidden = false);
+    if (view.id === "view-users") {
+      cardPages.users = 1;
+      applyManagementFilters("#view-users");
+    } else if (view.id === "view-moderators") {
+      cardPages.moderators = 1;
+      applyManagementFilters("#view-moderators");
+    } else if (view.id === "view-products") {
+      cardPages.products = 1;
+      applyProductCardFilters("");
+    }
     history.replaceState(null, "", `#${name}`);
     sidebar.classList.remove("open");
     animateCounters(view);
@@ -1340,29 +1794,76 @@
   });
 
   const collapseButton = document.querySelector("#collapse-btn");
-  collapseButton.addEventListener("click", () => {
-    const collapsed = app.classList.toggle("collapsed");
+  const sidebarBrand = sidebar.querySelector(".brand");
+  const setSidebarCollapsed = (collapsed) => {
+    app.classList.toggle("collapsed", collapsed);
     collapseButton.setAttribute("aria-expanded", String(!collapsed));
     collapseButton.setAttribute("aria-label", collapsed ? "Expand sidebar" : "Collapse sidebar");
     collapseButton.title = collapsed ? "Expand sidebar" : "Collapse sidebar";
+    sidebarBrand.setAttribute("aria-label", collapsed ? "Expand sidebar" : "Skinwise home");
+    sidebarBrand.title = collapsed ? "Expand sidebar" : "Skinwise home";
+  };
+  collapseButton.addEventListener("click", () => {
+    setSidebarCollapsed(!app.classList.contains("collapsed"));
+  });
+  sidebarBrand.addEventListener("click", (event) => {
+    if (app.classList.contains("collapsed")) {
+      event.preventDefault();
+      setSidebarCollapsed(false);
+    }
   });
   document.querySelector("#menu-toggle").addEventListener("click", () => sidebar.classList.toggle("open"));
   document.querySelector("#global-search").addEventListener("input", (event) => {
     const query = event.target.value.trim().toLowerCase();
     const activeView = document.querySelector(".view.is-active");
-    activeView.querySelectorAll("tbody tr").forEach((row) => row.hidden = !row.textContent.toLowerCase().includes(query));
+    if (activeView.id === "view-users") {
+      cardPages.users = 1;
+      applyManagementFilters("#view-users");
+    } else if (activeView.id === "view-moderators") {
+      cardPages.moderators = 1;
+      applyManagementFilters("#view-moderators");
+    } else {
+      activeView.querySelectorAll("tbody tr").forEach((row) => row.hidden = !row.textContent.toLowerCase().includes(query));
+      if (activeView.id === "view-products") {
+        cardPages.products = 1;
+        applyProductCardFilters(query);
+      }
+    }
   });
 
   document.addEventListener("change", (event) => {
     if (event.target.matches(".table-filter")) {
       const filter = event.target.value.toLowerCase();
+      const view = event.target.closest(".view");
+      if (view?.id === "view-users") {
+        cardPages.users = 1;
+        applyManagementFilters("#view-users");
+        return;
+      }
+      if (view?.id === "view-moderators") {
+        cardPages.moderators = 1;
+        applyManagementFilters("#view-moderators");
+        return;
+      }
       event.target.closest(".table-card").querySelectorAll("tbody tr").forEach((row) => {
         row.hidden = filter !== "all"
           && row.dataset.status !== filter
           && row.dataset.role !== filter
           && !row.textContent.toLowerCase().includes(filter.replaceAll("_", " "));
       });
+      if (view?.id === "view-products") {
+        cardPages.products = 1;
+        applyProductCardFilters();
+      }
     }
+  });
+
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-card-page]");
+    if (!button || !(button.dataset.cardPage in cardPagination)) return;
+    const key = button.dataset.cardPage;
+    cardPages[key] += Number(button.dataset.pageDelta);
+    renderCardPagination(key);
   });
 
   /*
@@ -1446,9 +1947,12 @@
     document.querySelector("#product-dialog-title").textContent = row ? "Edit product" : "Add a product";
     productForm.querySelector('[name="name"]').value = row?.children[1].querySelector("strong")?.textContent || "";
     productForm.querySelector('[name="description"]').value = row?.dataset.description || "";
+    productForm.querySelector('[name="ingredients"]').value = row?.dataset.ingredients || "";
     productForm.querySelector('[name="category"]').value = row?.children[3].textContent || "";
     productForm.querySelector('[name="price"]').value = row?.dataset.price || "";
     productForm.querySelector('[name="skinConditions"]').value = row?.dataset.skinConditions || "";
+    productForm.querySelector('[name="status"]').value = row?.dataset.isActive === "true" ? "active" : "inactive";
+    productForm.querySelector('[name="status"]').closest(".form-field").hidden = !row;
     productImageUrl.value = row?.dataset.imagePath || "";
     const demoProduct = row?.dataset.isDemo === "true"
       ? demoProducts.find((product) => String(product.product_id) === row.dataset.productId)
@@ -1478,7 +1982,7 @@
   }
   const productFilter = document.querySelector("#view-products .table-filter");
   productFilter.replaceChildren();
-  [["all", "All products"], ["active", "Active"], ["archived", "Archived"]].forEach(([value, label]) => {
+  [["all", "All products"], ["active", "Active"], ["archived", "Inactive"]].forEach(([value, label]) => {
     const option = document.createElement("option");
     option.value = value;
     option.textContent = label;
@@ -1555,12 +2059,14 @@
     const payload = {
       product_name: String(values.name).trim(),
       description: combineProductDescription(String(values.description), String(values.skinConditions)),
+      ingredients: String(values.ingredients).trim() || null,
       category: String(values.category).trim() || null,
       price: values.price === "" ? null : Number(values.price),
       image_path: productImageUrl.value.trim() || null,
     };
     if (editingProductRow) {
       payload.currency = editingProductRow.dataset.currency || "USD";
+      payload.is_active = values.status === "active";
     }
     const submitButton = productForm.querySelector('[type="submit"]');
     submitButton.disabled = true;
@@ -1578,6 +2084,7 @@
         }
         Object.assign(demoProduct, payload);
         closeAnimatedDialog(productDialog);
+        if (productDetailsDialog.open) productDetailsDialog.close();
         await loadProducts();
         notify("Product updated for this dashboard session.");
         return;
@@ -1597,6 +2104,7 @@
         payload,
       );
       closeAnimatedDialog(productDialog);
+      if (productDetailsDialog.open) productDetailsDialog.close();
       await loadProducts();
       await loadOverview();
       notify(wasNewProduct ? "Product saved to the database." : "Product updated in the database.");
@@ -1607,7 +2115,8 @@
     }
   });
   document.querySelectorAll("[data-close-product]").forEach((button) => button.addEventListener("click", () => closeAnimatedDialog(productDialog)));
-  [dialog, productDialog].forEach((target) => target.addEventListener("cancel", (event) => {
+  document.querySelectorAll("[data-close-product-details]").forEach((button) => button.addEventListener("click", () => closeAnimatedDialog(productDetailsDialog)));
+  [dialog, productDialog, productDetailsDialog].forEach((target) => target.addEventListener("cancel", (event) => {
     event.preventDefault();
     closeAnimatedDialog(target);
   }));
@@ -1622,9 +2131,16 @@
     const button = event.target.closest("[data-action]");
     if (!button) return;
     const action = button.dataset.action;
-    const row = button.closest("tr, .review-entry");
-    const name = button.dataset.user || row?.querySelector("td strong, .review-head strong")?.textContent || "this record";
+    const row = button.closest("tr, .review-entry")
+      || (button.dataset.userId ? findUserRow(button.dataset.userId) : null)
+      || findProductRow(button.dataset.productId);
+    const name = button.dataset.user || button.dataset.productName
+      || row?.querySelector("td strong, .review-head strong")?.textContent || "this record";
 
+    if (action === "product-details") {
+      if (row) openProductDetails(row);
+      return;
+    }
     if (action === "details") {
       document.querySelector("#dialog-title").textContent = name;
       document.querySelector("#dialog-copy").textContent = row?.closest("#view-reviews")
@@ -1634,7 +2150,7 @@
       return;
     }
     if (action === "ban" || action === "demote" || action === "delete" || action === "hide" || action === "remove-review") {
-      const prompt = action === "ban" ? "Suspend this user?" : action === "demote" ? "Remove this moderator role?" : action === "delete" ? "Archive this product? It will remain in the database." : action === "remove-review" ? "Remove this review from public listings?" : "Hide this review?";
+      const prompt = action === "ban" ? "Suspend this user?" : action === "demote" ? "Remove this moderator role?" : action === "delete" ? "Remove this product from active listings? You can restore it later." : action === "remove-review" ? "Remove this review from public listings?" : "Hide this review?";
       if (!window.confirm(prompt)) return;
     }
     if (action === "ban" || action === "unban") {
@@ -1691,6 +2207,7 @@
         return;
       }
       demoProducts.splice(demoIndex, 1);
+      if (productDetailsDialog.open) productDetailsDialog.close();
       await loadProducts();
       notify(`${name} removed from this dashboard session.`);
       return;
@@ -1727,8 +2244,9 @@
         await adminJson(`/api/admin/products/${encodeURIComponent(row.dataset.productId)}`, "PATCH", {
           is_active: action === "restore-product",
         });
+        if (productDetailsDialog.open) productDetailsDialog.close();
         await Promise.all([loadProducts(), loadOverview()]);
-        notify(action === "delete" ? "Product archived in the database." : "Product restored in the database.");
+        notify(action === "delete" ? "Product removed from active listings." : "Product restored to active listings.");
       } catch (error) {
         notify(error.message || "The product status could not be changed.");
       }
@@ -1780,7 +2298,10 @@
     }
     */
     if (action === "edit") {
-      if (row) openProductForm(row);
+      if (row) {
+        if (productDetailsDialog.open) productDetailsDialog.close();
+        openProductForm(row);
+      }
       return;
     }
     if (action === "add-product") {
@@ -1859,7 +2380,9 @@
 
   document.querySelectorAll("[data-close-dialog]").forEach((button) => button.addEventListener("click", () => closeAnimatedDialog(dialog)));
   const initialView = location.hash.slice(1);
-  if (initialView && document.querySelector(`#view-${initialView}`)) openView(initialView);
+  const hasInitialView = document.getElementById(`view-${initialView}`)
+    || [...document.querySelectorAll("[data-dashboard-view]")].some((item) => item.dataset.dashboardView === initialView);
+  if (initialView && hasInitialView) openView(initialView);
   else animateCounters(document.querySelector(".view.is-active"));
   setupReviewReportQueue();
   loadAdminData();

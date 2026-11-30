@@ -4,6 +4,8 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
+import re
+from urllib.parse import urlparse
 import numpy as np
 import pymysql
 from auth_api import router as auth_router
@@ -18,6 +20,7 @@ from database import (
     DatabaseConfigurationError,
     check_database,
 )
+from admin_api import app as admin_api_app
 
 logger = logging.getLogger(__name__)
 
@@ -257,14 +260,26 @@ def _products_for_label(label: str) -> dict:
             continue
         image = product.get("image")
         image_name = image[len(image_prefix):] if isinstance(image, str) and image.startswith(image_prefix) else ""
-        valid_image_path = (
+        valid_local_image = (
             bool(image_name)
             and image_name not in {".", ".."}
             and "/" not in image_name
             and "\\" not in image_name
             and image.lower().endswith((".svg", ".png", ".jpg", ".jpeg", ".webp"))
         )
-        products.append({**product, "image": image if valid_image_path else fallback_image})
+        parsed_image = urlparse(image) if isinstance(image, str) else None
+        valid_remote_image = bool(
+            parsed_image
+            and parsed_image.scheme == "https"
+            and parsed_image.hostname
+            and parsed_image.username is None
+            and parsed_image.password is None
+            and Path(parsed_image.path).suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+        )
+        products.append({
+            **product,
+            "image": image if valid_local_image or valid_remote_image else fallback_image,
+        })
     return {"concern": concern, "matched_label": label, "products": products}
 
 
@@ -393,3 +408,10 @@ async def predict_skin(file: UploadFile = File(...), mode: str = Form("condition
 frontend_path = Path(__file__).resolve().parent / "frontend"
 if frontend_path.is_dir():
     app.mount("/frontend", StaticFiles(directory=str(frontend_path)), name="frontend")
+
+# Keep dashboard APIs on the same origin as the frontend so the local app only
+# needs the single `uvicorn main:app` server to serve every workspace.
+for route in admin_api_app.routes:
+    route_path = getattr(route, "path", "")
+    if route_path.startswith(("/api/admin/", "/api/moderator/")):
+        app.router.routes.append(route)
