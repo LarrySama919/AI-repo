@@ -550,6 +550,12 @@
   }
 
   document.addEventListener("click", (e) => {
+    const productGuide = e.target.closest("[data-product-guide]");
+    if (productGuide) {
+      switchView("products");
+      return;
+    }
+
     const jump = e.target.closest("[data-view-jump]");
     if (jump) {
       switchView(jump.dataset.viewJump);
@@ -1045,7 +1051,9 @@
   });
 
   /* ---------------- AI analysis flow ---------------- */
-  const stepIds = ["step-upload", "step-processing", "step-result"];
+  const stepIds = ["step-upload", "step-questions", "step-processing", "step-result"];
+  const scanPhaseViewport = $("#scan-phase-viewport");
+  const scanPhaseTrack = $("#scan-phase-track");
   let scanMode = "skincare";
   let scanStepIndex = 0;
   let stepTween = null;
@@ -1191,8 +1199,9 @@
 
   function setProgress() {
     const progress = $("#scan-progress-fill");
-    progress.style.width = ((scanStepIndex + 1) / stepIds.length) * 100 + "%";
-    progress.parentElement.setAttribute("aria-valuenow", String(scanStepIndex + 1));
+    const phase = scanStepIndex === 0 ? 1 : 2;
+    progress.style.width = (phase / 2) * 100 + "%";
+    progress.parentElement.setAttribute("aria-valuenow", String(phase));
   }
 
   function modeTitle(mode) {
@@ -1211,11 +1220,44 @@
     const incoming = $("#" + id);
     scanStepIndex = stepIds.indexOf(id);
     setProgress();
-    if (outgoing === incoming) return;
+    const incomingIsPhase = incoming.classList.contains("scan-phase");
+    const outgoingIsPhase = outgoing?.classList.contains("scan-phase");
+    if (incomingIsPhase) {
+      scanPhaseViewport.hidden = false;
+      scanPhaseViewport.scrollLeft = 0;
+      scanPhaseTrack.style.transform = id === "step-questions" ? "translateX(-100%)" : "translateX(0)";
+    }
+    if (outgoing === incoming) {
+      if (incomingIsPhase) {
+        incoming.removeAttribute("inert");
+        incoming.setAttribute("aria-hidden", "false");
+      }
+      return;
+    }
+
+    if (outgoingIsPhase && incomingIsPhase) {
+      outgoing.classList.remove("is-active");
+      outgoing.setAttribute("aria-hidden", "true");
+      outgoing.setAttribute("inert", "");
+      incoming.classList.add("is-active");
+      incoming.setAttribute("aria-hidden", "false");
+      incoming.removeAttribute("inert");
+      return;
+    }
 
     const swap = () => {
       if (outgoing) outgoing.classList.remove("is-active");
+      if (outgoingIsPhase) {
+        outgoing.setAttribute("aria-hidden", "true");
+        outgoing.setAttribute("inert", "");
+      }
       incoming.classList.add("is-active");
+      if (incomingIsPhase) {
+        incoming.setAttribute("aria-hidden", "false");
+        incoming.removeAttribute("inert");
+      } else if (outgoingIsPhase) {
+        scanPhaseViewport.hidden = true;
+      }
       gsap.fromTo(
         incoming.children,
         { x: 30 * dir, opacity: 0 },
@@ -1232,10 +1274,17 @@
   }
 
   function beginScan() {
+    const alreadyOnScanView = currentView === "scan";
     scanMode = "skincare";
     resetScanFlow();
     switchView("scan");
     showStep("step-upload");
+    if (alreadyOnScanView) {
+      $("#scan-upload-title").scrollIntoView({
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+        block: "start",
+      });
+    }
   }
 
   function resetScanFlow() {
@@ -1250,6 +1299,7 @@
     if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
     imagePreviewUrl = null;
     $("#scan-file-input").value = "";
+    $("#photo-continue").disabled = true;
     $("#symptoms-next").disabled = true;
     $("#quality-check").className = "quality-check";
     $("#quality-status-mark").dataset.status = "waiting";
@@ -1317,6 +1367,18 @@
   );
   $("#quick-scan").addEventListener("click", beginScan);
   $("#new-scan-button").addEventListener("click", beginScan);
+  $("#photo-continue").addEventListener("click", () => {
+    if (!selectedImage) {
+      toast("Choose a photo before continuing.");
+      return;
+    }
+    showStep("step-questions", 1);
+    $("#scan-questions-title").focus();
+  });
+  $("#questions-back").addEventListener("click", () => {
+    showStep("step-upload", -1);
+    $("#scan-upload-title").focus();
+  });
 
   /* Upload the selected image to the prediction API. */
   const dropzone = $("#dropzone");
@@ -1326,6 +1388,7 @@
     uploadController = null;
     selectedImage = null;
     predictionResult = null;
+    $("#photo-continue").disabled = true;
     $("#symptoms-next").disabled = true;
     dropzone.classList.remove("is-scanning");
     if (!file.type.startsWith("image/")) {
@@ -1341,6 +1404,7 @@
     imagePreviewUrl = URL.createObjectURL(file);
     $("#drop-preview").src = imagePreviewUrl;
     $("#proc-preview").src = imagePreviewUrl;
+    $("#photo-continue").disabled = false;
     $("#symptoms-next").disabled = true;
 
     const qc = $("#quality-check");
@@ -1393,13 +1457,14 @@
       dropzone.classList.remove("is-scanning");
       qc.classList.add("pass");
       $("#quality-status-mark").dataset.status = "done";
-      $("#quality-text").textContent = "Photo analysis complete. Review your answers, then view results.";
+      $("#quality-text").textContent = "Photo analysis complete. Continue when you’re ready to answer questions.";
       gsap.fromTo(qc, { scale: 0.96 }, { scale: 1, duration: 0.4, ease: "back.out(2)" });
       $("#symptoms-next").disabled = false;
-      gsap.fromTo($("#symptoms-next"), { scale: 0.96 }, { scale: 1, duration: 0.4, ease: "back.out(2)" });
+      gsap.fromTo($("#photo-continue"), { scale: 0.96 }, { scale: 1, duration: 0.4, ease: "back.out(2)" });
     } catch (error) {
       if (controller.signal.aborted) return;
       dropzone.classList.remove("is-scanning");
+      $("#photo-continue").disabled = true;
       qc.className = "quality-check show fail";
       $("#quality-status-mark").dataset.status = "fail";
       const message = error instanceof Error ? error.message : "An unexpected error occurred.";
@@ -1542,7 +1607,7 @@
     const answers = [
       ["Symptoms", selected.join(", ")],
       ["Area", symptoms.location],
-      ["Started", symptoms.onset],
+      ["Duration", symptoms.onset],
       ["Changes", symptoms.change],
       ["Severity", symptoms.severity],
       ["Possible triggers", symptoms.possibleTriggers],
@@ -1556,7 +1621,44 @@
       item.append(strong, document.createTextNode(value));
       list.append(item);
     });
-    section.hidden = list.children.length === 0;
+    if (!list.children.length) {
+      const item = document.createElement("li");
+      item.textContent = "No additional details were provided.";
+      list.append(item);
+    }
+    section.hidden = false;
+  }
+
+  function getContextCareTips(symptoms) {
+    if (scanMode !== "skincare" || !symptoms || typeof symptoms !== "object") return [];
+    const selected = new Set(Array.isArray(symptoms.selected) ? symptoms.selected : []);
+    const tips = [];
+    const hasBarrierSymptoms = ["dryness", "flaking", "burning"].some((item) => selected.has(item));
+    const possibleTriggers = typeof symptoms.possibleTriggers === "string"
+      ? symptoms.possibleTriggers.trim()
+      : "";
+    const triggerText = possibleTriggers.toLowerCase();
+    const mentionsFragrance = /fragrance|perfume|scent/.test(triggerText);
+    const mentionsNewProduct = /new|product|cream|serum|cleanser|sunscreen/.test(triggerText);
+
+    if (hasBarrierSymptoms) {
+      tips.push("For the dryness, flaking, or stinging you reported, consider simple, fragrance-free barrier-supporting care and avoid scrubbing or adding several new products at once.");
+    }
+    if (possibleTriggers) {
+      tips.push(mentionsNewProduct || mentionsFragrance
+        ? "You noted a possible product trigger. If symptoms began after trying something new, consider pausing that product and checking ingredient labels for sensitivities you already know about."
+        : "Review possible triggers you noted and check product labels for ingredients you know you are sensitive to.");
+    }
+    if (selected.has("oiliness") || selected.has("bumps")) {
+      tips.push("For oiliness or bumps, consider a gentle cleanser and a lightweight, non-comedogenic moisturizer; avoid harsh scrubs.");
+    }
+    if (selected.has("dark-spots")) {
+      tips.push("For dark spots, daily broad-spectrum sunscreen can be a useful routine step. Ask a qualified clinician about spots that are changing or concerning.");
+    }
+    if (["itching", "rash", "swelling", "tenderness"].some((item) => selected.has(item))) {
+      tips.push("If discomfort is severe, persistent, or getting worse, contact a qualified healthcare professional.");
+    }
+    return tips;
   }
 
   /* processing timeline → result */
@@ -1700,8 +1802,11 @@
     renderSymptomSummary(symptomAnswers);
     const tipsList = $("#skincare-tips");
     tipsList.replaceChildren();
-    const skincareTips = dualResult && scanMode === "skincare" && Array.isArray(predictionResult.skincare_tips)
-      ? predictionResult.skincare_tips : [];
+    const imageSkincareTips = dualResult && scanMode === "skincare" && Array.isArray(predictionResult.skincare_tips)
+      ? predictionResult.skincare_tips.filter((tip) => typeof tip === "string" && tip.trim())
+      : [];
+    const contextCareTips = !isUnknown && !highConcern ? getContextCareTips(symptomAnswers) : [];
+    const skincareTips = [...new Set([...imageSkincareTips, ...contextCareTips])];
     skincareTips.forEach((tip) => {
       const item = document.createElement("li");
       item.textContent = tip;
@@ -1773,6 +1878,10 @@
       $("#result-guidance-note").textContent = scanMode === "hair"
         ? "This dataset-label prediction is educational, not a diagnosis or treatment recommendation. A clinician can assess hair loss or scalp symptoms."
         : predictionResult.disclaimer || "General information only; these tips are not a diagnosis or treatment plan.";
+    }
+    if (contextCareTips.length) {
+      $("#result-guidance-note").textContent +=
+        " Your reported symptoms and possible triggers also informed these general care ideas; they do not change the image model’s prediction.";
     }
     const historyLabel = dualResult
       ? (isUnknown ? "Unknown / uncertain" : displayLabel(selectedResult.label))
