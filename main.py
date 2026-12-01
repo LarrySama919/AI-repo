@@ -168,6 +168,22 @@ def read_root():
     }
 
 
+@app.get("/api/doctors")
+def list_doctors():
+    try:
+        with database_connection() as connection, connection.cursor() as cursor:
+            cursor.execute("""
+                SELECT display_name, specialties, clinic_name, city, township,
+                       address, phone, clinic_email, clinic_website, source_url
+                FROM doctors
+                WHERE source_url IS NOT NULL
+                ORDER BY city, township, display_name
+            """)
+            return cursor.fetchall()
+    except Exception:
+        raise HTTPException(status_code=503, detail="Directory unavailable.") from None
+
+
 @app.get("/api/health/database")
 def database_health():
     try:
