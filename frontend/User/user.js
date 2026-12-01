@@ -92,7 +92,31 @@
   const reduceDropdownMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
     new URLSearchParams(location.search).has("static");
 
+  function renderAnimatedDropdownOptions(record) {
+    const { select, menu } = record;
+    record.options = [...select.options].map((option, index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "motion-dropdown-option";
+      button.setAttribute("role", "option");
+      button.textContent = option.textContent.trim();
+      button.disabled = option.disabled;
+      button.tabIndex = -1;
+      button.addEventListener("click", () => {
+        if (button.disabled) return;
+        select.selectedIndex = index;
+        select.dispatchEvent(new Event("input", { bubbles: true }));
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        syncAnimatedDropdown(record);
+        closeAnimatedDropdown(record, true);
+      });
+      return button;
+    });
+    menu.replaceChildren(...record.options);
+  }
+
   function syncAnimatedDropdown(record) {
+    if (record.options.length !== record.select.options.length) renderAnimatedDropdownOptions(record);
     const selectedIndex = record.select.selectedIndex;
     const selectedOption = record.select.options[selectedIndex];
     record.valueLabel.textContent = selectedOption ? selectedOption.textContent.trim() : "";
@@ -190,7 +214,7 @@
             .filter(Boolean)
             .join(" ")
         : "";
-      const labelText = visibleLabel || textLabel || "Choose an option";
+      const labelText = visibleLabel || textLabel || select.labels?.[0]?.textContent.trim() || "Choose an option";
       const wrapper = document.createElement("div");
       wrapper.className = "motion-dropdown";
 
@@ -255,27 +279,6 @@
       wrapper.append(trigger);
       if (required) wrapper.append(error);
       document.body.append(menu);
-
-      [...select.options].forEach((option, optionIndex) => {
-        const optionButton = document.createElement("button");
-        optionButton.type = "button";
-        optionButton.className = "motion-dropdown-option";
-        optionButton.setAttribute("role", "option");
-        optionButton.setAttribute("aria-selected", "false");
-        optionButton.textContent = option.textContent.trim();
-        optionButton.disabled = option.disabled;
-        optionButton.tabIndex = -1;
-        optionButton.addEventListener("click", () => {
-          if (optionButton.disabled) return;
-          select.selectedIndex = optionIndex;
-          select.dispatchEvent(new Event("input", { bubbles: true }));
-          select.dispatchEvent(new Event("change", { bubbles: true }));
-          syncAnimatedDropdown(record);
-          closeAnimatedDropdown(record, true);
-        });
-        menu.append(optionButton);
-        record.options.push(optionButton);
-      });
 
       trigger.addEventListener("click", () => {
         if (record.open) closeAnimatedDropdown(record);
@@ -812,20 +815,73 @@
         ),
       }
     );
+    const grid = $("#doctor-grid");
+    if (grid.dataset.loaded) {
+      $("#doctor-status").textContent = grid.querySelector(".doctor-card:not([hidden])") ? "" : "No matching doctors.";
+    }
   }
   doctorSearch?.addEventListener("input", () => filterDoctors(true));
   doctorLocation?.addEventListener("change", () => filterDoctors(true));
-  document.addEventListener("click", (event) => {
-    const profileButton = event.target.closest(".doctor-profile-button");
-    if (!profileButton) return;
-    const card = profileButton.closest(".doctor-card");
-    const details = card?.querySelector(".doctor-profile-details");
-    if (!details) return;
-    const willOpen = details.hidden;
-    details.hidden = !willOpen;
-    profileButton.setAttribute("aria-expanded", String(willOpen));
-    profileButton.textContent = willOpen ? "Hide profile ↑" : "View profile →";
-  });
+
+  function clinicWebsiteUrl(value) {
+    if (!value) return null;
+    try {
+      const url = new URL(value);
+      if ((url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password) {
+        return url.href;
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+
+  async function loadDoctors() {
+    const grid = $("#doctor-grid");
+    const status = $("#doctor-status");
+    try {
+      const response = await fetch("/api/doctors");
+      if (!response.ok) throw new Error("Directory unavailable");
+      const doctors = await response.json();
+      const towns = new Map();
+      for (const doctor of doctors) {
+        const card = $("#doctor-card-template").content.firstElementChild.cloneNode(true);
+        const location = [doctor.city, doctor.township].filter(Boolean).join(" / ");
+        towns.set(location, location);
+        card.dataset.location = location;
+        card.dataset.search = [doctor.display_name, doctor.specialties, doctor.address, location, doctor.clinic_name].join(" ").toLowerCase();
+        card.querySelector("h3").textContent = doctor.display_name;
+        card.querySelector(".doctor-profile p").textContent = doctor.specialties;
+        card.querySelector(".doctor-meta").textContent = location;
+        card.querySelector(".doctor-clinic strong").textContent = doctor.clinic_name;
+        card.querySelector(".doctor-clinic span").textContent = doctor.address;
+        const actions = card.querySelector(".doctor-actions");
+        const call = actions.querySelector(".doctor-call");
+        const phone = doctor.phone?.replace(/[\s().-]/g, "");
+        if (/^\+?\d+(?:;ext=\d+)?$/i.test(phone)) call.href = `tel:${phone}`;
+        else call.remove();
+        const email = actions.querySelector(".doctor-email");
+        const recipient = doctor.clinic_email?.trim();
+        if (/^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(recipient)) {
+          email.href = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(recipient)}`;
+        } else email.remove();
+        const website = actions.querySelector(".doctor-website");
+        const websiteUrl = clinicWebsiteUrl(doctor.clinic_website);
+        if (websiteUrl) website.href = websiteUrl;
+        else website.remove();
+        if (!actions.childElementCount) {
+          actions.remove();
+        }
+        grid.append(card);
+      }
+      for (const [town, label] of towns) doctorLocation.add(new Option(label, town));
+      refreshAnimatedDropdown(doctorLocation);
+      grid.dataset.loaded = "true";
+      filterDoctors(true);
+    } catch {
+      status.textContent = "Could not load the directory. Refresh to try again.";
+    }
+  }
 
   /* ---------------- product detail modal ---------------- */
   const PRODUCTS = {
@@ -2273,7 +2329,7 @@
     threshold: 8,
     pageSize: 8,
   });
-  if ($("#doctor-grid")) filterDoctors(true);
+  if ($("#doctor-grid")) loadDoctors();
 
   // Components are already in the DOM by this point, so run immediately
   // rather than waiting for the window load event.

@@ -88,6 +88,18 @@ Before deploying the admin product ingredients feature, run
 [`migrations/20261127_add_product_ingredients.sql`](./migrations/20261127_add_product_ingredients.sql)
 once against the TiDB database. The API does not change the schema automatically.
 
+### Dermatologist directory contacts
+
+Apply [doctors_clinic_contacts.sql](./doctors_clinic_contacts.sql) to TiDB before
+running the updated directory API. On a fresh database, first run `doctors.sql`,
+`doctors_yangon.sql`, `doctors_yangon_contacts.sql`, and `doctors_regional.sql`
+in that order to populate the directory. The contact migration can be rerun
+and fills missing contact fields on the public listings.
+
+For an existing database, update the directory API before applying
+[doctors_drop_township_mm.sql](./doctors_drop_township_mm.sql). The directory
+uses the `township` column for display and filtering.
+
 ## Datasets and models
 
 The project has **3 image datasets used to train 3 classifier artifacts**:
