@@ -80,7 +80,7 @@
         </section>
 
         <section class="view" id="view-users" data-title="User management">
-          <div class="view-head"><div><div class="eyebrow"><span class="eyebrow-dot"></span> Management / user database</div><h1>User <em>management.</em></h1><p class="lede">Inspect accounts, review details, and manage account access and moderator roles.</p></div><button class="btn-ghost" data-action="export">Export list</button></div>
+          <div class="view-head"><div><div class="eyebrow"><span class="eyebrow-dot"></span> Management / user database</div><h1>User <em>management.</em></h1><p class="lede">Select an account to suspend or promote access.</p></div><button class="btn-ghost" data-action="export">Export list</button></div>
           <div class="bento admin-stats compact-stats user-summary-stats"><article class="card stat"><strong class="stat-num">Loading</strong><p>Total users</p></article><article class="card stat"><strong class="stat-num">Loading</strong><p>Active</p></article><article class="card stat"><strong class="stat-num">Loading</strong><p>Suspended</p></article></div>
           <article class="card table-card management-catalog-card">
             <div class="table-toolbar"><div><h3>All users</h3><p class="muted">Select an account to inspect or update access.</p></div><select class="table-filter" aria-label="Filter users"><option value="all">All users</option><option value="active">Active</option><option value="suspended">Suspended</option></select></div>
@@ -101,8 +101,8 @@
         </section>
 
         <section class="view" id="view-products" data-title="Product management">
-          <div class="view-head"><div><div class="eyebrow"><span class="eyebrow-dot"></span> Management / product database</div><h1>Product <em>management.</em></h1><p class="lede">Select a product to see its details, then edit it, check its reviews, or remove it.</p></div><button class="btn-primary" data-action="add-product"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>Add product</button></div>
-          <article class="card table-card product-catalog-card"><div class="table-toolbar"><div><h3>Product catalog</h3><p class="muted">Product records loaded from the database.</p></div><select class="table-filter" aria-label="Filter products"><option value="all">All products</option><option value="active">Active</option><option value="archived">Inactive</option></select></div><div class="product-card-grid" id="product-card-grid" aria-label="Product catalog"></div><nav class="card-pagination" id="product-card-pagination" aria-label="Product pages"></nav><div class="table-wrap product-table-data" hidden aria-hidden="true"><table class="data-table"><thead><tr><th>Image</th><th>Product</th><th>Category</th><th>Price</th><th>Reviews</th><th>Status</th><th>Actions</th></tr></thead><tbody></tbody></table></div></article>
+          <div class="view-head"><div><div class="eyebrow"><span class="eyebrow-dot"></span> Management / product database</div><h1>Product <em>management.</em></h1><p class="lede">Add a category, then add products inside it.</p></div><button class="btn-primary" id="product-catalog-action" data-action="add-category"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg><span id="product-catalog-action-label">Add category</span></button></div>
+          <article class="card table-card product-catalog-card"><div class="table-toolbar"><div><h3 id="product-catalog-heading">Product categories</h3><p class="muted" id="product-catalog-copy">Categories sync automatically across devices.</p></div><div class="product-catalog-tools"><button class="btn-ghost product-category-back" type="button" data-action="back-product-categories" hidden>← Back to categories</button><select class="table-filter" aria-label="Filter products"><option value="all">All products</option><option value="active">Active</option><option value="archived">Inactive</option></select></div></div><div class="product-card-grid" id="product-card-grid" aria-label="Product categories"></div><nav class="card-pagination" id="product-card-pagination" aria-label="Product category pages"></nav><div class="table-wrap product-table-data" hidden aria-hidden="true"><table class="data-table"><thead><tr><th>Image</th><th>Product</th><th>Category</th><th>Price</th><th>Reviews</th><th>Status</th><th>Actions</th></tr></thead><tbody></tbody></table></div></article>
         </section>
 
         <!-- <section class="view" id="view-datasets" data-title="Dataset management">
@@ -296,12 +296,12 @@
       <button class="dialog-close" type="button" data-close-product aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
       <span class="eyebrow"><span class="eyebrow-dot"></span> Product catalog</span>
       <h2 id="product-dialog-title">Add a product</h2>
-      <p class="muted">Enter the details customers will see in the product guide.</p>
+      <p class="muted" id="product-dialog-copy">Enter the details customers will see in the product guide.</p>
       <div class="product-form-grid">
         <label class="form-field form-field-wide">Product name<input name="name" type="text" maxlength="100" required /></label>
         <label class="form-field form-field-wide">Description<textarea name="description" rows="3" maxlength="500" required></textarea></label>
         <label class="form-field form-field-wide">Ingredients<textarea name="ingredients" rows="3" maxlength="4000" placeholder="Enter the ingredients listed on the product label"></textarea></label>
-        <label class="form-field">Category<input name="category" type="text" maxlength="60" placeholder="e.g. Moisturizer" required /></label>
+        <label class="form-field form-field-wide" id="product-category-field" hidden>Category<select name="category"></select></label>
         <label class="form-field">Price<input name="price" type="number" min="0" step="0.01" placeholder="0.00" required /></label>
         <label class="form-field form-field-wide">Product status<select name="status"><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
         <label class="form-field form-field-wide">Suitable for skin concerns<input name="skinConditions" type="text" maxlength="120" placeholder="e.g. dry, sensitive, or acne-prone skin" /><small>Describe the intended skin type or concern; avoid medical treatment claims.</small></label>
@@ -311,6 +311,17 @@
       </div>
       <p class="form-error" id="product-form-error" role="alert"></p>
       <div class="action-row"><button class="btn-primary" type="submit">Save product</button><button class="btn-ghost" type="button" data-close-product>Cancel</button></div>
+    </form>
+  </dialog>
+  <dialog class="detail-dialog product-category-dialog" id="product-category-dialog" aria-labelledby="product-category-dialog-title">
+    <form id="product-category-form" novalidate>
+      <button class="dialog-close" type="button" data-close-product-category aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
+      <span class="eyebrow"><span class="eyebrow-dot"></span> Product catalog</span>
+      <h2 id="product-category-dialog-title">Add a category</h2>
+      <p class="muted">Create a category to organize products. You can add products from its category page.</p>
+      <label class="form-field">Category name<input name="categoryName" type="text" maxlength="100" placeholder="e.g. Moisturizer" required /></label>
+      <p class="form-error" id="product-category-form-error" role="alert"></p>
+      <div class="action-row"><button class="btn-primary" type="submit">Create category</button><button class="btn-ghost" type="button" data-close-product-category>Cancel</button></div>
     </form>
   </dialog>
 </body>

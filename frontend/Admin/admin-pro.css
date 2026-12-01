@@ -826,6 +826,96 @@ html[data-theme="dark"] .app[data-profile-role="admin"] #dermatologist-managemen
   padding: 0 22px 24px;
 }
 
+.app[data-profile-role="admin"] .product-catalog-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.app[data-profile-role="admin"] .product-category-back[hidden] {
+  display: none !important;
+}
+
+.app[data-profile-role="admin"] .product-category-dialog {
+  width: min(430px, calc(100% - 32px));
+}
+
+.app[data-profile-role="admin"] .product-category-dialog .form-field {
+  margin-top: 20px;
+}
+
+.app[data-profile-role="admin"] .product-category-dialog .action-row .btn-primary {
+  margin-top: 0;
+}
+
+.app[data-profile-role="admin"] .product-category-card {
+  display: flex;
+  min-width: 0;
+  min-height: 176px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface-glass);
+  box-shadow: var(--shadow-sm);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 200ms ease, border-color 200ms ease, box-shadow 200ms ease, background 200ms ease;
+}
+
+.app[data-profile-role="admin"] .product-category-card[hidden] {
+  display: none !important;
+}
+
+.app[data-profile-role="admin"] .product-category-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--accent);
+  background: var(--surface-hover);
+  box-shadow: var(--shadow-md);
+}
+
+.app[data-profile-role="admin"] .product-category-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.app[data-profile-role="admin"] .product-category-card-eyebrow {
+  color: var(--text-soft);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.app[data-profile-role="admin"] .product-category-card-name {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--text);
+  font: 750 20px/1.3 var(--display);
+  text-overflow: ellipsis;
+}
+
+.app[data-profile-role="admin"] .product-category-card-count {
+  color: var(--text-soft);
+  font-size: 12px;
+}
+
+.app[data-profile-role="admin"] .product-category-card-link {
+  margin-top: auto;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.app[data-profile-role="admin"] .product-category-card-link::after {
+  content: " →";
+}
+
 .app[data-profile-role="admin"] .product-card {
   display: flex;
   min-width: 0;
@@ -1121,6 +1211,11 @@ html[data-theme="dark"] .app[data-profile-role="admin"] .product-card-price {
   .app[data-profile-role="admin"] .product-card-photo {
     height: 104px;
   }
+
+  .app[data-profile-role="admin"] .product-category-card {
+    min-height: 148px;
+    padding: 18px;
+  }
 }
 
 .app[data-profile-role="admin"] .management-card-grid {
@@ -1131,7 +1226,15 @@ html[data-theme="dark"] .app[data-profile-role="admin"] .product-card-price {
 }
 
 .app[data-profile-role="admin"] #view-users .user-summary-stats {
+  width: 100%;
+  max-width: 100%;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.app[data-profile-role="admin"] #view-users .user-summary-stats .stat {
+  min-height: 112px;
+  padding: 18px 22px;
 }
 
 .app[data-profile-role="admin"] .management-profile-card {
@@ -1702,5 +1805,288 @@ html[data-theme="dark"] .app[data-profile-role="admin"] .management-profile-acti
   .app[data-profile-role="admin"] .sidebar > .side-nav > .side-item > span:not(.nav-icon),
   .app[data-profile-role="admin"] > .sidebar > .side-logout > span:not(.nav-icon) {
     transition: none !important;
+  }
+}
+
+.app[data-profile-role="admin"] #user-management-grid {
+  position: relative;
+  padding-top: 44px;
+}
+
+.app[data-profile-role="admin"] #user-management-grid::before {
+  position: absolute;
+  top: 12px;
+  right: 4%;
+  left: 4%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(91, 112, 98, 0.3) 10%, rgba(91, 112, 98, 0.3) 90%, transparent);
+  content: "";
+}
+
+.app[data-profile-role="admin"] #user-management-grid > .management-profile-card.is-user-card {
+  position: relative;
+  display: block;
+  min-height: 390px;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  box-shadow: none;
+  perspective: 1100px;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.app[data-profile-role="admin"] #user-management-grid > .management-profile-card.is-user-card::before {
+  position: absolute;
+  z-index: 0;
+  top: -32px;
+  left: 50%;
+  width: 1px;
+  height: 32px;
+  background: linear-gradient(rgba(91, 112, 98, 0.34), rgba(91, 112, 98, 0.12));
+  content: "";
+}
+
+.app[data-profile-role="admin"] #user-management-grid > .management-profile-card.is-user-card::after {
+  position: absolute;
+  z-index: 2;
+  top: -36px;
+  left: calc(50% - 4px);
+  width: 9px;
+  height: 9px;
+  border: 1px solid rgba(91, 112, 98, 0.36);
+  border-radius: 50%;
+  background: #edf2eb;
+  box-shadow: 0 1px 3px rgba(34, 61, 47, 0.12);
+  content: "";
+}
+
+.app[data-profile-role="admin"] #user-management-grid > .management-profile-card.is-user-card:nth-child(n + 5)::before,
+.app[data-profile-role="admin"] #user-management-grid > .management-profile-card.is-user-card:nth-child(n + 5)::after {
+  display: none;
+}
+
+.app[data-profile-role="admin"] .management-profile-card-inner {
+  position: relative;
+  min-height: 390px;
+  transform-style: preserve-3d;
+  transition: transform 650ms cubic-bezier(0.2, 0.72, 0.25, 1);
+}
+
+.app[data-profile-role="admin"] .management-profile-card.is-flipped .management-profile-card-inner {
+  transform: rotateY(180deg);
+}
+
+.app[data-profile-role="admin"] .management-profile-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  min-height: 390px;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 16px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.84);
+  border-radius: 18px;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.96), rgba(244, 248, 242, 0.9));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 12px 30px rgba(34, 61, 47, 0.1);
+  color: var(--text);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.app[data-profile-role="admin"] .management-profile-front {
+  transform: rotateY(0);
+}
+
+.app[data-profile-role="admin"] .management-profile-back {
+  gap: 14px;
+  transform: rotateY(180deg);
+  background:
+    radial-gradient(circle at 100% 0, rgba(209, 230, 227, 0.6), transparent 42%),
+    linear-gradient(145deg, #f8f1f5, #eef5f1 58%, #e8f1ef);
+}
+
+.app[data-profile-role="admin"] .management-profile-card.is-user-card:hover {
+  transform: translateY(-4px) rotate(0);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.app[data-profile-role="admin"] .management-profile-card.is-user-card:nth-child(4n + 1) {
+  transform: rotate(-1deg);
+}
+
+.app[data-profile-role="admin"] .management-profile-card.is-user-card:nth-child(4n + 2) {
+  transform: rotate(0.8deg);
+}
+
+.app[data-profile-role="admin"] .management-profile-card.is-user-card:nth-child(4n + 3) {
+  transform: rotate(-0.5deg);
+}
+
+.app[data-profile-role="admin"] .management-profile-card.is-user-card:nth-child(4n) {
+  transform: rotate(1deg);
+}
+
+.app[data-profile-role="admin"] .management-profile-card.is-user-card:nth-child(4n + 1):hover,
+.app[data-profile-role="admin"] .management-profile-card.is-user-card:nth-child(4n + 2):hover,
+.app[data-profile-role="admin"] .management-profile-card.is-user-card:nth-child(4n + 3):hover,
+.app[data-profile-role="admin"] .management-profile-card.is-user-card:nth-child(4n):hover {
+  transform: translateY(-4px) rotate(0);
+}
+
+.app[data-profile-role="admin"] .management-profile-front .management-profile-header {
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.app[data-profile-role="admin"] .management-profile-card.is-user-card .management-profile-avatar {
+  width: 100%;
+  height: 154px;
+  flex: 0 0 154px;
+  margin: 14px 0;
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  border-radius: 13px;
+  background:
+    radial-gradient(ellipse at 50% 62%, rgba(255, 255, 255, 0.46) 0 24%, transparent 25%),
+    linear-gradient(140deg, var(--user-portrait-start, #dcebe1), var(--user-portrait-end, #b9d1c0));
+  box-shadow: inset 0 1px 8px rgba(255, 255, 255, 0.42), 0 7px 18px rgba(44, 80, 55, 0.1);
+  color: #285b46;
+  font-size: 46px;
+  letter-spacing: 1px;
+}
+
+.app[data-profile-role="admin"] #user-management-grid > .management-profile-card.is-user-card:nth-child(4n + 1) .management-profile-avatar {
+  --user-portrait-start: #f0d7e8;
+  --user-portrait-end: #dcb4cf;
+}
+
+.app[data-profile-role="admin"] #user-management-grid > .management-profile-card.is-user-card:nth-child(4n + 2) .management-profile-avatar {
+  --user-portrait-start: #d5e7ee;
+  --user-portrait-end: #b7d4da;
+}
+
+.app[data-profile-role="admin"] #user-management-grid > .management-profile-card.is-user-card:nth-child(4n + 3) .management-profile-avatar {
+  --user-portrait-start: #f3e0bd;
+  --user-portrait-end: #dfc087;
+}
+
+.app[data-profile-role="admin"] #user-management-grid > .management-profile-card.is-user-card:nth-child(4n) .management-profile-avatar {
+  --user-portrait-start: #e4dcf0;
+  --user-portrait-end: #c9c0df;
+}
+
+.app[data-profile-role="admin"] .management-profile-front .management-profile-identity {
+  min-height: 0;
+  text-align: left;
+}
+
+.app[data-profile-role="admin"] .management-profile-front .management-profile-identity h3 {
+  font-size: 18px;
+}
+
+.app[data-profile-role="admin"] .management-profile-details-header {
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(53, 78, 64, 0.14);
+  color: var(--text-soft);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.app[data-profile-role="admin"] .management-profile-email {
+  width: 100%;
+  min-height: 42px;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.app[data-profile-role="admin"] .management-profile-back .management-profile-metrics {
+  margin: 0;
+}
+
+.app[data-profile-role="admin"] .management-profile-back .management-profile-actions {
+  margin-top: auto;
+}
+
+.app[data-profile-role="admin"] .management-profile-flip {
+  width: 100%;
+  margin-top: auto;
+  font-size: 11px;
+}
+
+.app[data-profile-role="admin"] .management-profile-flip.is-primary::after {
+  content: "  ↗";
+}
+
+.app[data-profile-role="admin"] .management-profile-flip.is-secondary::before {
+  content: "←  ";
+}
+
+html[data-theme="dark"] .app[data-profile-role="admin"] #user-management-grid::before {
+  background: linear-gradient(90deg, transparent, rgba(209, 225, 214, 0.28) 10%, rgba(209, 225, 214, 0.28) 90%, transparent);
+}
+
+html[data-theme="dark"] .app[data-profile-role="admin"] #user-management-grid > .management-profile-card.is-user-card::before {
+  background: linear-gradient(rgba(209, 225, 214, 0.36), rgba(209, 225, 214, 0.12));
+}
+
+html[data-theme="dark"] .app[data-profile-role="admin"] #user-management-grid > .management-profile-card.is-user-card::after {
+  border-color: rgba(209, 225, 214, 0.42);
+  background: #263b30;
+}
+
+html[data-theme="dark"] .app[data-profile-role="admin"] .management-profile-face {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: linear-gradient(155deg, rgba(38, 55, 45, 0.98), rgba(26, 40, 32, 0.96));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 12px 30px rgba(0, 0, 0, 0.24);
+}
+
+html[data-theme="dark"] .app[data-profile-role="admin"] .management-profile-back {
+  background:
+    radial-gradient(circle at 100% 0, rgba(92, 130, 105, 0.2), transparent 42%),
+    linear-gradient(145deg, #263a30, #1d3027 58%, #1a2c28);
+}
+
+html[data-theme="dark"] .app[data-profile-role="admin"] .management-profile-card.is-user-card .management-profile-avatar {
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #1e3d2e;
+}
+
+html[data-theme="dark"] .app[data-profile-role="admin"] .management-profile-details-header {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+@media (max-width: 900px) {
+  .app[data-profile-role="admin"] #user-management-grid > .management-profile-card.is-user-card:nth-child(n + 3)::before,
+  .app[data-profile-role="admin"] #user-management-grid > .management-profile-card.is-user-card:nth-child(n + 3)::after {
+    display: none;
+  }
+}
+
+@media (max-width: 380px) {
+  .app[data-profile-role="admin"] #user-management-grid > .management-profile-card.is-user-card:nth-child(n + 2)::before,
+  .app[data-profile-role="admin"] #user-management-grid > .management-profile-card.is-user-card:nth-child(n + 2)::after {
+    display: none;
+  }
+
+  .app[data-profile-role="admin"] #user-management-grid > .management-profile-card.is-user-card .management-profile-avatar {
+    height: 170px;
+    flex-basis: 170px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app[data-profile-role="admin"] .management-profile-card-inner {
+    transition: none;
   }
 }
