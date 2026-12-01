@@ -154,52 +154,117 @@
     }
   }
 
-  const scrollOrbit = document.querySelector(".scroll-orbit");
-  if (scrollOrbit) {
-    const scrollPercent = scrollOrbit.querySelector(".scroll-orbit-percent");
-    const scrollArrow = scrollOrbit.querySelector(".scroll-orbit-arrow");
-    const scrollLabel = scrollOrbit.querySelector(".scroll-orbit-label");
-    const scrollHint = scrollOrbit.querySelector(".scroll-orbit-hint");
-    const scrollStops = [...scrollOrbit.querySelectorAll(".scroll-orbit-stop")];
-    let progressFrame = 0;
+  const scrollbar = document.querySelector("#skinwise-scrollbar");
+  if (scrollbar) {
+    const track = scrollbar.querySelector(".skinwise-scrollbar-art");
+    const thumb = scrollbar.querySelector(".skinwise-scrollbar-thumb");
+    let scrollFrame = 0;
+    let isDragging = false;
+    let pointerOffset = 0;
+    let scrollEndTimer = 0;
 
-    const updateScrollOrbit = () => {
-      progressFrame = 0;
-      const scrollableHeight = document.documentElement.scrollHeight - window.innerHeight;
-      const progress = scrollableHeight > 0
-        ? Math.min(1, Math.max(0, window.scrollY / scrollableHeight))
+    const measureScroll = () => {
+      const scrollable = Math.max(0, root.scrollHeight - window.innerHeight);
+      const start = thumb.offsetTop;
+      const trackBottom = track.offsetTop + track.offsetHeight;
+      // The mascot PNG has transparent padding below its visible pixels. Let
+      // that padding extend past the visible track so the character itself
+      // reaches both ends of the custom track at 0% and 100% page progress.
+      const visibleBottom = thumb.offsetHeight * .74;
+      const travel = Math.max(0, trackBottom - start - visibleBottom);
+      const progress = scrollable > 0
+        ? Math.min(1, Math.max(0, window.scrollY / scrollable))
         : 0;
-      const isAtBottom = progress >= 0.995;
-
-      scrollOrbit.style.setProperty("--scroll-progress", `${progress * 100}%`);
-      scrollOrbit.style.setProperty("--leaf-angle", `${-28 + progress * 23}deg`);
-      scrollOrbit.classList.toggle("is-at-bottom", isAtBottom);
-      scrollOrbit.setAttribute("aria-label", isAtBottom ? "Back to top" : "Scroll down");
-      if (scrollPercent) scrollPercent.textContent = String(Math.round(progress * 100)).padStart(2, "0");
-      if (scrollArrow) scrollArrow.textContent = isAtBottom ? "↑" : "↓";
-      if (scrollLabel) scrollLabel.textContent = isAtBottom ? "RETURN" : "SCROLL";
-      if (scrollHint) scrollHint.textContent = isAtBottom ? "BACK TO TOP" : "EXPLORE";
-      scrollStops.forEach((stop) => {
-        stop.classList.toggle("is-passed", progress * 100 >= Number(stop.dataset.progress));
-      });
+      return { scrollable, start, travel, progress };
     };
 
-    const scheduleScrollOrbitUpdate = () => {
-      if (progressFrame) return;
-      progressFrame = window.requestAnimationFrame(updateScrollOrbit);
+    const updateScrollbar = () => {
+      scrollFrame = 0;
+      const { scrollable, travel, progress } = measureScroll();
+      const percent = Math.round(progress * 100);
+      thumb.style.setProperty("--thumb-offset", `${travel * progress}px`);
+      scrollbar.setAttribute("aria-valuenow", String(percent));
+      scrollbar.setAttribute("aria-valuetext", `${percent}% down the page`);
+      scrollbar.classList.toggle("is-disabled", scrollable <= 0 || travel <= 0);
     };
 
-    scrollOrbit.addEventListener("click", () => {
-      const scrollableHeight = document.documentElement.scrollHeight - window.innerHeight;
-      const isAtBottom = window.scrollY >= scrollableHeight - 2;
+    const scheduleScrollbarUpdate = () => {
+      if (scrollFrame) return;
+      scrollFrame = window.requestAnimationFrame(updateScrollbar);
+    };
+
+    const noteScrolling = () => {
+      scrollbar.classList.add("is-scrolling");
+      window.clearTimeout(scrollEndTimer);
+      scrollEndTimer = window.setTimeout(() => scrollbar.classList.remove("is-scrolling"), 620);
+    };
+
+    const setScrollFromPointer = (clientY, offset) => {
+      const { scrollable, start, travel } = measureScroll();
+      if (scrollable <= 0 || travel <= 0) return;
+      const rect = scrollbar.getBoundingClientRect();
+      const top = Math.min(start + travel, Math.max(start, clientY - rect.top - offset));
+      window.scrollTo({ top: ((top - start) / travel) * scrollable, behavior: "auto" });
+      scheduleScrollbarUpdate();
+    };
+
+    scrollbar.addEventListener("pointerdown", (event) => {
+      if (event.pointerType === "mouse" && event.button !== 0) return;
+      const thumbRect = thumb.getBoundingClientRect();
+      pointerOffset = event.target.closest(".skinwise-scrollbar-thumb")
+        ? Math.min(thumbRect.height, Math.max(0, event.clientY - thumbRect.top))
+        : thumbRect.height / 2;
+      isDragging = true;
+      scrollbar.classList.add("is-dragging");
+      scrollbar.setPointerCapture(event.pointerId);
+      setScrollFromPointer(event.clientY, pointerOffset);
+      event.preventDefault();
+    });
+
+    scrollbar.addEventListener("pointermove", (event) => {
+      if (isDragging) setScrollFromPointer(event.clientY, pointerOffset);
+    });
+
+    const stopDragging = () => {
+      isDragging = false;
+      scrollbar.classList.remove("is-dragging");
+    };
+    scrollbar.addEventListener("pointerup", stopDragging);
+    scrollbar.addEventListener("pointercancel", stopDragging);
+    scrollbar.addEventListener("lostpointercapture", stopDragging);
+
+    scrollbar.addEventListener("keydown", (event) => {
+      const { scrollable } = measureScroll();
+      const pageStep = window.innerHeight * .85;
+      let target;
+      switch (event.key) {
+        case "ArrowDown": target = window.scrollY + 48; break;
+        case "ArrowUp": target = window.scrollY - 48; break;
+        case "PageDown": target = window.scrollY + pageStep; break;
+        case "PageUp": target = window.scrollY - pageStep; break;
+        case "Home": target = 0; break;
+        case "End": target = scrollable; break;
+        default: return;
+      }
+      event.preventDefault();
       window.scrollTo({
-        top: isAtBottom ? 0 : Math.min(window.scrollY + window.innerHeight * 0.78, scrollableHeight),
+        top: Math.min(scrollable, Math.max(0, target)),
         behavior: motionQuery.matches ? "auto" : "smooth",
       });
     });
-    window.addEventListener("scroll", scheduleScrollOrbitUpdate, { passive: true });
-    window.addEventListener("resize", scheduleScrollOrbitUpdate);
-    updateScrollOrbit();
+
+    window.addEventListener("scroll", () => {
+      noteScrolling();
+      scheduleScrollbarUpdate();
+    }, { passive: true });
+    window.addEventListener("resize", scheduleScrollbarUpdate);
+    window.addEventListener("load", scheduleScrollbarUpdate, { once: true });
+    if ("ResizeObserver" in window) {
+      const scrollSizeObserver = new ResizeObserver(scheduleScrollbarUpdate);
+      scrollSizeObserver.observe(root);
+      if (document.body) scrollSizeObserver.observe(document.body);
+    }
+    updateScrollbar();
   }
 
   if (motionQuery.matches) return;
