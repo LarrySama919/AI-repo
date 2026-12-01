@@ -23,11 +23,11 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="styles.css?v=logo-intro-14" />
+    <link rel="stylesheet" href="styles.css?v=skinwise-scrollbar-27" />
   <link rel="stylesheet" href="../brand.css?v=3" />
   <script src="../brand.js?v=1" defer></script>
     <script src="script.js?v=3d4" defer></script>
-    <script src="motion.js?v=logo-intro-10" defer></script>
+    <script src="motion.js?v=skinwise-scrollbar-6" defer></script>
     <script type="importmap">
       { "imports": { "three": "./vendor/three.module.min.js" } }
     </script>
@@ -272,27 +272,31 @@
       <small>Skinwise is an informational concept and does not provide medical diagnosis or treatment.</small>
     </footer>
 
-    <button class="scroll-orbit" type="button" aria-label="Scroll down">
-      <span class="scroll-orbit-heading" aria-hidden="true">
-        <span class="scroll-orbit-glyph">✳</span>
-        <span class="scroll-orbit-label">SCROLL</span>
-      </span>
-      <span class="scroll-orbit-track" aria-hidden="true">
-        <span class="scroll-orbit-stop" data-progress="25"></span>
-        <span class="scroll-orbit-stop" data-progress="50"></span>
-        <span class="scroll-orbit-stop" data-progress="75"></span>
-        <span class="scroll-orbit-cap scroll-orbit-cap-start"></span>
-        <span class="scroll-orbit-cap scroll-orbit-cap-end"></span>
-        <span class="scroll-orbit-fill"></span>
-        <span class="scroll-orbit-leaf-wrap">
-          <span class="scroll-orbit-leaf-glow"></span>
-          <img class="scroll-orbit-leaf" src="../assets/skinwise-scroll-leaf.png?v=1" alt="" />
+    <div
+      class="skinwise-scrollbar"
+      id="skinwise-scrollbar"
+      role="scrollbar"
+      aria-label="Page scroll position"
+      aria-controls="top"
+      aria-orientation="vertical"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      aria-valuenow="0"
+      aria-valuetext="0% down the page"
+      tabindex="0"
+    >
+      <span class="skinwise-scrollbar-art" aria-hidden="true"></span>
+      <span class="skinwise-scrollbar-track-hitarea" aria-hidden="true"></span>
+      <span class="skinwise-scrollbar-thumb" aria-hidden="true">
+        <span class="skinwise-scrollbar-mascot">
+          <img class="skinwise-scrollbar-mascot-speech" src="assets/skinwise-pet-speech-hello.png?v=2" alt="" aria-hidden="true" draggable="false" />
+          <span class="skinwise-scrollbar-mascot-swing">
+            <img class="skinwise-scrollbar-mascot-frame skinwise-scrollbar-mascot-frame--one" src="assets/skinwise-scrollbar-pet-idle-1.png?v=1" alt="" draggable="false" />
+            <img class="skinwise-scrollbar-mascot-frame skinwise-scrollbar-mascot-frame--two" src="assets/skinwise-scrollbar-pet-idle-2.png?v=1" alt="" draggable="false" />
+          </span>
         </span>
       </span>
-      <span class="scroll-orbit-readout"><span class="scroll-orbit-percent">00</span><small>%</small></span>
-      <span class="scroll-orbit-arrow" aria-hidden="true">↓</span>
-      <span class="scroll-orbit-hint" aria-hidden="true">EXPLORE</span>
-    </button>
+    </div>
 
     <div class="toast" id="sample-toast" role="status" aria-live="polite">This is an illustrative sample screen, not a live skin analysis.</div>
   </body>
