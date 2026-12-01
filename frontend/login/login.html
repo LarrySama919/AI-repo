@@ -15,10 +15,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="login.css" />
+    <link rel="stylesheet" href="login.css?v=reset-dialog" />
     <link rel="stylesheet" href="../brand.css?v=3" />
     <script src="../brand.js?v=1" defer></script>
-    <script src="login.js?v=20261124-reset-dialog" defer></script>
+    <script src="login.js?v=reset-dialog" defer></script>
   </head>
   <body class="auth-page">
     <div class="auth-background" aria-hidden="true">
@@ -89,20 +89,49 @@
             <p class="form-message" id="form-message" role="status" aria-live="polite"></p>
           </form>
 
-          <form class="auth-form" id="otp-form" hidden>
+          <form class="auth-form" id="otp-form" novalidate hidden>
             <div class="field-group">
               <label for="otp-code">6-digit code</label>
-              <input id="otp-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required />
+              <div class="otp-input" dir="ltr">
+                <input id="otp-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" aria-describedby="auth-intro otp-status" required />
+                <div class="otp-slots" aria-hidden="true">
+                  <span class="otp-slot"></span>
+                  <span class="otp-slot"></span>
+                  <span class="otp-slot"></span>
+                  <span class="otp-slot"></span>
+                  <span class="otp-slot"></span>
+                  <span class="otp-slot"></span>
+                </div>
+              </div>
+              <p class="auth-inline-status" id="otp-status" role="status"></p>
+              <p class="auth-announcement" id="otp-progress" role="status"></p>
             </div>
-            <div class="field-group" id="new-password-group" hidden>
-              <label for="new-password">New password (12 or more characters)</label>
-              <input id="new-password" type="password" autocomplete="new-password" minlength="12" maxlength="128" />
+            <div class="otp-meta">
+              <p id="otp-timer" role="timer"></p>
+              <button class="otp-link" id="resend-code" type="button">Resend code</button>
             </div>
-            <p id="otp-timer" role="timer"></p>
-            <button class="submit-button" id="verify-code" type="submit">Verify and sign in</button>
-            <button class="forgot-link" id="resend-code" type="button">Send a new code</button>
-            <p class="form-message" id="otp-status" role="status"></p>
-            <a href="login.html" id="back-to-login">Back to sign in</a>
+            <button class="otp-submit" id="verify-code" type="submit">Verify and sign in</button>
+            <div class="otp-navigation">
+              <a class="otp-link" href="login.html" id="back-to-login">Back to sign in</a>
+              <button class="otp-link" type="button" id="otp-restart" data-reset-restart hidden>Start over</button>
+            </div>
+          </form>
+
+          <form class="auth-form" id="new-password-form" novalidate hidden>
+            <div class="field-group">
+              <label for="new-password">New password</label>
+              <input id="new-password" name="new_password" type="password" autocomplete="new-password" minlength="12" maxlength="128" aria-describedby="auth-intro new-password-status" required />
+            </div>
+            <div class="field-group">
+              <label for="new-password-confirm">Confirm new password</label>
+              <input id="new-password-confirm" name="confirm_password" type="password" autocomplete="new-password" minlength="12" maxlength="128" aria-describedby="new-password-status" required />
+            </div>
+            <button class="submit-button" id="save-password" type="submit">Update password</button>
+            <p class="form-message recovery-status" id="new-password-status" role="status"></p>
+            <div class="recovery-actions">
+              <button class="forgot-link" type="button" data-reset-restart>Start password reset again</button>
+              <a class="forgot-link" href="login.html">Back to sign in</a>
+            </div>
           </form>
 
           <p class="auth-switch" id="auth-switch">New to Skinwise? <a href="login.html?mode=signup">Create an account</a></p>
@@ -122,20 +151,20 @@
 
     <dialog class="reset-dialog" id="reset-dialog" aria-labelledby="reset-title" aria-describedby="reset-description">
       <div class="reset-dialog-card">
-        <button class="reset-close" type="button" data-reset-close aria-label="Close password recovery">×</button>
-        <div class="form-eyebrow">Account recovery</div>
-        <h2 id="reset-title">Forgot your password?</h2>
-        <p class="reset-description" id="reset-description">Enter the email address linked to your account to get started.</p>
-        <form class="reset-form" id="reset-form">
-          <label for="reset-email">Email address</label>
-          <input id="reset-email" name="email" type="email" autocomplete="email" maxlength="255" placeholder="you@example.com" required />
-          <p class="reset-status" id="reset-status" role="status" aria-live="polite" hidden></p>
+        <h2 id="reset-title">Reset your password</h2>
+        <p class="reset-description" id="reset-description">We’ll email you a code to reset your password.</p>
+        <form class="reset-form" id="reset-form" novalidate>
+          <div>
+            <label for="reset-email">Email address</label>
+            <input id="reset-email" name="email" type="email" autocomplete="email" maxlength="255" placeholder="you@example.com" aria-describedby="reset-status" required />
+            <p class="auth-inline-status" id="reset-status" role="status"></p>
+            <p class="auth-announcement" id="reset-progress" role="status"></p>
+          </div>
           <div class="reset-actions">
-            <button class="reset-cancel" type="button" data-reset-close>Back to sign in</button>
-            <button class="reset-submit" type="submit">Continue <span aria-hidden="true">→</span></button>
+            <button class="reset-cancel" type="button" data-reset-close>Cancel</button>
+            <button class="reset-submit" type="submit"><span id="send-code-label">Send reset code</span></button>
           </div>
         </form>
-
       </div>
     </dialog>
   </body>
