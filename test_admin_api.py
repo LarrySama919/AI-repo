@@ -292,6 +292,38 @@ class AdminApiTests(unittest.TestCase):
             admin_api.validate_product_image_path("javascript:alert(1)")
         self.assertEqual(raised.exception.status_code, 422)
 
+    def test_product_creation_requires_a_nonblank_category(self):
+        with self.assertRaises(ValidationError):
+            admin_api.ProductCreate(product_name="Hydra Barrier Cream")
+
+        with self.assertRaises(HTTPException) as raised:
+            admin_api.admin_create_product(
+                admin_api.ProductCreate(product_name="Hydra Barrier Cream", category="  "),
+                {"user_id": 42},
+            )
+        self.assertEqual(raised.exception.status_code, 422)
+
+    def test_product_creation_saves_the_trimmed_category(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.lastrowid = 17
+        context = MagicMock()
+        context.__enter__.return_value = connection
+        product = admin_api.ProductCreate(
+            product_name="Hydra Barrier Cream",
+            category=" Moisturizer ",
+        )
+
+        with patch.object(admin_api, "database_connection", return_value=context), \
+             patch.object(admin_api, "write_audit_log"):
+            result = admin_api.admin_create_product(product, {"user_id": 42})
+
+        self.assertEqual(result, {"product_id": 17})
+        insert_call = cursor.execute.call_args
+        self.assertIn("INSERT INTO products", insert_call.args[0])
+        self.assertEqual(insert_call.args[1][2], "Moisturizer")
+        connection.commit.assert_called_once()
+
     def test_product_upload_accepts_supported_image_signatures(self):
         self.assertEqual(
             admin_api.validate_product_image_content("image/jpeg", b"\xff\xd8\xffdata"),
@@ -346,6 +378,83 @@ class AdminApiTests(unittest.TestCase):
         )
         write_audit_log.assert_called_once()
         connection.commit.assert_called_once()
+
+    def test_product_category_can_be_changed_with_a_partial_update(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.rowcount = 1
+        context = MagicMock()
+        context.__enter__.return_value = connection
+        with patch.object(admin_api, "database_connection", return_value=context), \
+             patch.object(admin_api, "write_audit_log"):
+            result = admin_api.admin_update_product(
+                admin_api.ProductUpdate(category=" Treatment "),
+                product_id=15,
+                admin={"user_id": 42},
+            )
+
+        self.assertEqual(result, {"product_id": 15})
+        cursor.execute.assert_called_once_with(
+            "UPDATE products SET category = %s WHERE product_id = %s",
+            ["Treatment", 15],
+        )
+        connection.commit.assert_called_once()
+
+    def test_product_category_update_rejects_blank_name(self):
+        with self.assertRaises(HTTPException) as raised:
+            admin_api.admin_update_product(
+                admin_api.ProductUpdate(category="  "),
+                product_id=15,
+                admin={"user_id": 42},
+            )
+
+        self.assertEqual(raised.exception.status_code, 422)
+
+    def test_admin_product_categories_are_loaded_from_database(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchall.return_value = [{"category_name": "Moisturizer"}]
+        context = MagicMock()
+        context.__enter__.return_value = connection
+
+        with patch.object(admin_api, "database_connection", return_value=context):
+            result = admin_api.admin_product_categories({"user_id": 42})
+
+        self.assertEqual(result, {"categories": [{"category_name": "Moisturizer"}]})
+        cursor.execute.assert_called_once_with(
+            "SELECT category_name FROM product_categories ORDER BY category_name"
+        )
+
+    def test_admin_product_category_sync_trims_deduplicates_and_skips_product_categories(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchall.side_effect = [
+            [{"category": "Moisturizer"}],
+            [{"category_name": "Treatment"}],
+        ]
+        context = MagicMock()
+        context.__enter__.return_value = connection
+        request = admin_api.ProductCategorySync(
+            categories=[" Moisturizer ", " Treatment ", "treatment"]
+        )
+
+        with patch.object(admin_api, "database_connection", return_value=context):
+            result = admin_api.admin_sync_product_categories(request, {"user_id": 42})
+
+        self.assertEqual(result, {"categories": [{"category_name": "Treatment"}]})
+        cursor.execute.assert_any_call(
+            "INSERT IGNORE INTO product_categories (category_name) VALUES (%s)",
+            ("Treatment",),
+        )
+        self.assertEqual(cursor.execute.call_count, 3)
+        connection.commit.assert_called_once()
+
+    def test_admin_product_category_sync_rejects_blank_names(self):
+        request = admin_api.ProductCategorySync(categories=["  "])
+        with self.assertRaises(HTTPException) as raised:
+            admin_api.admin_sync_product_categories(request, {"user_id": 42})
+
+        self.assertEqual(raised.exception.status_code, 422)
 
 
 if __name__ == "__main__":

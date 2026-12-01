@@ -268,7 +268,7 @@ def restore_product_review(review_id: int, moderator_id: int) -> bool:
 class ProductCreate(BaseModel):
     product_name: str = Field(..., min_length=1, max_length=200)
     brand: str | None = Field(default=None, max_length=100)
-    category: str | None = Field(default=None, max_length=100)
+    category: str = Field(..., min_length=1, max_length=100)
     description: str | None = None
     ingredients: str | None = Field(default=None, max_length=4000)
     price: Decimal | None = Field(default=None, ge=0)
@@ -286,6 +286,10 @@ class ProductUpdate(BaseModel):
     currency: str | None = Field(default=None, min_length=3, max_length=3)
     image_path: str | None = Field(default=None, max_length=500)
     is_active: bool | None = None
+
+
+class ProductCategorySync(BaseModel):
+    categories: list[str] = Field(default_factory=list, max_length=500)
 
 
 class UserUpdate(BaseModel):
@@ -740,6 +744,68 @@ def admin_moderators(_admin: dict = Depends(require_admin)):
         raise HTTPException(status_code=503, detail="Moderator data is temporarily unavailable.") from None
 
 
+@app.get("/api/admin/product-categories")
+def admin_product_categories(_admin: dict = Depends(require_admin)):
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT category_name FROM product_categories ORDER BY category_name"
+                )
+                categories = cursor.fetchall()
+        return {"categories": categories}
+    except Exception:
+        logger.exception("Admin product categories could not be loaded.")
+        raise HTTPException(status_code=503, detail="Product categories are temporarily unavailable.") from None
+
+
+@app.post("/api/admin/product-categories")
+def admin_sync_product_categories(
+    sync: ProductCategorySync,
+    _admin: dict = Depends(require_admin),
+):
+    categories = []
+    seen = set()
+    for raw_category in sync.categories:
+        category = raw_category.strip()
+        if not category or len(category) > 100:
+            raise HTTPException(status_code=422, detail="Category names must contain 1 to 100 characters.")
+        key = category.casefold()
+        if key not in seen:
+            seen.add(key)
+            categories.append(category)
+
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT DISTINCT category FROM products "
+                    "WHERE category IS NOT NULL AND TRIM(category) <> ''"
+                )
+                product_categories = {
+                    row["category"].strip().casefold()
+                    for row in cursor.fetchall()
+                    if row["category"] and row["category"].strip()
+                }
+                for category in categories:
+                    if category.casefold() not in product_categories:
+                        cursor.execute(
+                            "INSERT IGNORE INTO product_categories (category_name) VALUES (%s)",
+                            (category,),
+                        )
+                cursor.execute(
+                    "SELECT category_name FROM product_categories ORDER BY category_name"
+                )
+                saved_categories = cursor.fetchall()
+            connection.commit()
+        return {"categories": saved_categories}
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Admin product categories could not be synchronized.")
+        raise HTTPException(status_code=503, detail="Product categories could not be synchronized.") from None
+
+
 @app.get("/api/admin/products")
 def admin_products(_admin: dict = Depends(require_admin)):
     try:
@@ -780,6 +846,9 @@ def admin_create_product(product: ProductCreate, admin: dict = Depends(require_a
         product_name = product.product_name.strip()
         if not product_name:
             raise HTTPException(status_code=422, detail="Product name cannot be blank.")
+        category = product.category.strip()
+        if not category:
+            raise HTTPException(status_code=422, detail="Product category cannot be blank.")
         image_path = validate_product_image_path(product.image_path)
         with database_connection() as connection:
             with connection.cursor() as cursor:
@@ -790,7 +859,7 @@ def admin_create_product(product: ProductCreate, admin: dict = Depends(require_a
                     (
                         product_name,
                         product.brand,
-                        product.category,
+                        category,
                         product.description,
                         product.ingredients,
                         product.price,
@@ -824,6 +893,10 @@ def admin_update_product(
         changes["product_name"] = changes["product_name"].strip()
         if not changes["product_name"]:
             raise HTTPException(status_code=422, detail="Product name cannot be blank.")
+    if "category" in changes:
+        if changes["category"] is None or not changes["category"].strip():
+            raise HTTPException(status_code=422, detail="Product category cannot be blank.")
+        changes["category"] = changes["category"].strip()
     if "currency" in changes:
         changes["currency"] = changes["currency"].upper()
     if "image_path" in changes:

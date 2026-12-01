@@ -23,8 +23,11 @@
   const dialog = document.querySelector("#detail-dialog");
   const productDetailsDialog = document.querySelector("#product-details-dialog");
   const productDialog = document.querySelector("#product-dialog");
+  const productCategoryDialog = document.querySelector("#product-category-dialog");
   const productForm = document.querySelector("#product-form");
   const productFormError = document.querySelector("#product-form-error");
+  const productCategoryForm = document.querySelector("#product-category-form");
+  const productCategoryFormError = document.querySelector("#product-category-form-error");
   let editingProductRow = null;
   let toastTimer;
   let reviewPage = 1;
@@ -110,6 +113,10 @@
     },
   ].map((product) => ({ ...product, is_demo: true, is_active: true }));
   let currentAdminUserId = Number(signedInUser.user_id || signedInUser.id || 0);
+  const productCategoryStorageKey = `skinwise.admin.productCategories.${currentAdminUserId || "default"}`;
+  let selectedProductCategory = null;
+  let productCategoryItems = [];
+  let productCatalogItems = [];
   const cardPages = { users: 1, moderators: 1, products: 1 };
   const cardPagination = {
     users: {
@@ -131,7 +138,7 @@
     products: {
       grid: "#product-card-grid",
       controls: "#product-card-pagination",
-      card: ".product-card",
+      card: ".product-category-card, .product-card",
       pageSize: 10,
       itemLabel: "products",
       emptyLabel: "No products match your search or filter.",
@@ -310,7 +317,6 @@
     addPill(status, statusLabel(user.account_status), statusTone(user.account_status));
     row.append(status);
     const actions = document.createElement("td");
-    addAction(actions, "Details", "details", { user: user.full_name });
     if (user.role !== "admin" && user.user_id !== currentAdminUserId) {
       addAction(actions, user.account_status === "suspended" ? "Reactivate" : "Suspend",
         user.account_status === "suspended" ? "unban" : "ban");
@@ -334,7 +340,6 @@
     addPill(status, statusLabel(moderator.account_status), statusTone(moderator.account_status));
     row.append(status);
     const actions = document.createElement("td");
-    addAction(actions, "Details", "details", { user: moderator.full_name });
     if (moderator.user_id !== currentAdminUserId) {
       addAction(actions, "Remove moderator", "demote");
     }
@@ -381,8 +386,10 @@
     const title = document.createElement("h3");
     title.textContent = name;
     const emailText = document.createElement("p");
+    emailText.className = "management-profile-email";
     emailText.textContent = email;
-    identityBlock.append(title, emailText);
+    identityBlock.append(title);
+    identityBlock.append(emailText);
 
     const metrics = document.createElement("div");
     metrics.className = "management-profile-metrics";
@@ -411,7 +418,6 @@
       button.textContent = label;
       actions.append(button);
     };
-    addCardAction("View details", "details", "is-primary is-details");
     if (kind === "user" && row.dataset.role !== "admin" && row.dataset.userId !== String(currentAdminUserId)) {
       addCardAction(
         row.dataset.status === "suspended" ? "Reactivate" : "Suspend",
@@ -431,7 +437,6 @@
       );
       addCardAction("Demote", "demote", "is-secondary");
     }
-
     card.append(header, avatar, identityBlock, metrics, actions);
     return card;
   }
@@ -454,7 +459,9 @@
         filteredEmpty.setAttribute("role", "status");
         grid.append(filteredEmpty);
       }
-      filteredEmpty.textContent = config.emptyLabel;
+      filteredEmpty.textContent = key === "products" && selectedProductCategory === null
+        ? "No categories match your search or filter."
+        : config.emptyLabel;
       filteredEmpty.hidden = false;
     } else if (filteredEmpty) {
       filteredEmpty.hidden = true;
@@ -485,7 +492,10 @@
     summary.setAttribute("aria-live", "polite");
     const rangeStart = matchingCards.length ? firstItem + 1 : 0;
     const rangeEnd = Math.min(lastItem, matchingCards.length);
-    summary.textContent = `${rangeStart}-${rangeEnd} of ${matchingCards.length} ${config.itemLabel} · Page ${cardPages[key]} of ${pageCount}`;
+    const itemLabel = key === "products" && selectedProductCategory === null
+      ? "categories"
+      : config.itemLabel;
+    summary.textContent = `${rangeStart}-${rangeEnd} of ${matchingCards.length} ${itemLabel} · Page ${cardPages[key]} of ${pageCount}`;
 
     const next = document.createElement("button");
     next.type = "button";
@@ -678,6 +688,110 @@
     return card;
   }
 
+  function getProductCategoryLabel(row) {
+    return row.dataset.category.trim() || "Uncategorized";
+  }
+
+  function getProductCategoryKey(category) {
+    return String(category || "").trim().toLocaleLowerCase();
+  }
+
+  function readStoredProductCategories() {
+    const stored = window.localStorage.getItem(productCategoryStorageKey);
+    if (stored === null) return [];
+    let categoryNames;
+    try {
+      categoryNames = JSON.parse(stored);
+    } catch {
+      throw new Error("Saved categories are unreadable. Clear this browser's saved category data and reload.");
+    }
+    if (!Array.isArray(categoryNames) || categoryNames.some((name) => typeof name !== "string")) {
+      throw new Error("Saved categories have an invalid format.");
+    }
+    const categories = new Map();
+    categoryNames.forEach((name) => {
+      const category = name.trim();
+      const key = getProductCategoryKey(category);
+      if (category && !categories.has(key)) categories.set(key, category);
+    });
+    return [...categories.values()].map((category_name) => ({ category_name }));
+  }
+
+  async function loadProductCategories() {
+    let legacyCategories = [];
+    try {
+      legacyCategories = readStoredProductCategories();
+    } catch (error) {
+      notify(error.message || "Saved categories could not be read.");
+    }
+
+    const response = await adminApi("/api/admin/product-categories");
+    const data = await response.json();
+    if (!legacyCategories.length) return data.categories;
+
+    try {
+      const synced = await adminJson("/api/admin/product-categories", "POST", {
+        categories: legacyCategories.map((category) => category.category_name),
+      });
+      window.localStorage.removeItem(productCategoryStorageKey);
+      return synced.categories;
+    } catch (error) {
+      notify(`Some saved categories have not synced yet: ${error.message}`);
+      return [...data.categories, ...legacyCategories];
+    }
+  }
+
+  function createProductCategoryCard(category, products) {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "product-category-card";
+    card.dataset.action = "open-product-category";
+    card.dataset.category = category;
+    card.dataset.categoryKey = getProductCategoryKey(category);
+    card.dataset.filtered = "false";
+    card.setAttribute("aria-label", `${category}, ${products.length} products. View category.`);
+
+    const eyebrow = document.createElement("span");
+    eyebrow.className = "product-category-card-eyebrow";
+    eyebrow.textContent = "Category";
+    const name = document.createElement("span");
+    name.className = "product-category-card-name";
+    name.textContent = category;
+    const count = document.createElement("span");
+    count.className = "product-category-card-count";
+    count.textContent = `${products.length} ${products.length === 1 ? "product" : "products"}`;
+    const link = document.createElement("span");
+    link.className = "product-category-card-link";
+    link.textContent = "View products";
+    card.append(eyebrow, name, count, link);
+    return card;
+  }
+
+  function updateProductCatalogHeader() {
+    const heading = document.querySelector("#product-catalog-heading");
+    const copy = document.querySelector("#product-catalog-copy");
+    const backButton = document.querySelector(".product-category-back");
+    const catalogAction = document.querySelector("#product-catalog-action");
+    const catalogActionLabel = document.querySelector("#product-catalog-action-label");
+    const lede = document.querySelector("#view-products .view-head .lede");
+    const inCategory = selectedProductCategory !== null;
+
+    catalogAction.dataset.action = inCategory ? "add-product" : "add-category";
+    catalogActionLabel.textContent = inCategory ? "Add product" : "Add category";
+    heading.textContent = inCategory ? selectedProductCategory : "Product categories";
+    copy.textContent = inCategory
+      ? `Products in the ${selectedProductCategory} category.`
+      : "Categories sync automatically across devices.";
+    backButton.hidden = !inCategory;
+    lede.textContent = inCategory
+      ? `Browse and manage ${selectedProductCategory} products.`
+      : "Choose a category to browse its products, or add a category.";
+    document.querySelector("#product-card-grid").setAttribute(
+      "aria-label",
+      inCategory ? `${selectedProductCategory} products` : "Product categories",
+    );
+  }
+
   function applyProductCardFilters(searchQuery) {
     const grid = document.querySelector("#product-card-grid");
     if (!grid) return;
@@ -686,31 +800,98 @@
       ? document.querySelector("#global-search").value.trim().toLowerCase()
       : "");
     const filter = document.querySelector("#view-products .table-filter").value.toLowerCase();
-    grid.querySelectorAll(".product-card").forEach((card) => {
-      const matchesStatus = filter === "all" || card.dataset.status === filter;
-      const matchesSearch = !search || card.textContent.toLowerCase().includes(search);
-      card.dataset.filtered = String(!matchesStatus || !matchesSearch);
-    });
+    const productRows = [...document.querySelectorAll("#view-products tbody tr[data-product-id]")];
+    if (selectedProductCategory === null) {
+      grid.querySelectorAll(".product-category-card").forEach((card) => {
+        const categoryRows = productRows.filter((row) =>
+          getProductCategoryKey(getProductCategoryLabel(row)) === card.dataset.categoryKey);
+        const matchingRows = categoryRows.filter((row) => {
+          const matchesStatus = filter === "all" || row.dataset.status === filter;
+          const matchesSearch = !search
+            || getProductCategoryLabel(row).toLowerCase().includes(search)
+            || row.textContent.toLowerCase().includes(search);
+          return matchesStatus && matchesSearch;
+        });
+        const matchesStatus = filter === "all" || categoryRows.some((row) => row.dataset.status === filter);
+        const matchesSearch = !search
+          || (card.dataset.category || "").toLowerCase().includes(search)
+          || matchingRows.length > 0;
+        card.dataset.filtered = String(!matchesStatus || !matchesSearch);
+        const count = card.querySelector(".product-category-card-count");
+        count.textContent = `${matchingRows.length} ${matchingRows.length === 1 ? "product" : "products"}`;
+      });
+    } else {
+      grid.querySelectorAll(".product-card").forEach((card) => {
+        const row = findProductRow(card.dataset.productId);
+        const matchesStatus = filter === "all" || card.dataset.status === filter;
+        const matchesCategory = row
+          && getProductCategoryKey(getProductCategoryLabel(row)) === getProductCategoryKey(selectedProductCategory);
+        const matchesSearch = !search || card.textContent.toLowerCase().includes(search);
+        card.dataset.filtered = String(!matchesStatus || !matchesCategory || !matchesSearch);
+      });
+    }
     renderCardPagination("products");
   }
 
   function renderProductCards(products, error) {
     const grid = document.querySelector("#product-card-grid");
     grid.replaceChildren();
-    if (error || !products.length) {
+    updateProductCatalogHeader();
+    const rows = products
+      .map((product) => findProductRow(product.product_id))
+      .filter(Boolean);
+    if (error) {
       const state = document.createElement("div");
       state.className = "product-card-empty";
       const message = document.createElement("p");
-      message.textContent = error || "No products are available yet.";
+      message.textContent = error;
       state.append(message);
       grid.append(state);
       renderCardPagination("products");
       return;
     }
-    products.forEach((product) => {
-      const row = findProductRow(product.product_id);
-      if (row) grid.append(createProductCard(row));
-    });
+
+    if (selectedProductCategory === null) {
+      const categories = new Map();
+      productCategoryItems.forEach((item) => {
+        const category = String(item.category_name || "").trim();
+        const key = getProductCategoryKey(category);
+        if (category && !categories.has(key)) categories.set(key, { category, products: [] });
+      });
+      rows.forEach((row) => {
+        const category = getProductCategoryLabel(row);
+        const key = getProductCategoryKey(category);
+        if (!categories.has(key)) categories.set(key, { category, products: [] });
+        categories.get(key).products.push(row);
+      });
+      if (!categories.size) {
+        const state = document.createElement("div");
+        state.className = "product-card-empty";
+        const message = document.createElement("p");
+        message.textContent = "No product categories are available yet.";
+        state.append(message);
+        grid.append(state);
+        renderCardPagination("products");
+        return;
+      }
+      [...categories.values()]
+        .sort((left, right) => left.category.localeCompare(right.category, undefined, { sensitivity: "base" }))
+        .forEach(({ category, products: categoryProducts }) => {
+          grid.append(createProductCategoryCard(category, categoryProducts));
+        });
+    } else {
+      const categoryRows = rows.filter((row) =>
+        getProductCategoryKey(getProductCategoryLabel(row)) === getProductCategoryKey(selectedProductCategory));
+      categoryRows.forEach((row) => grid.append(createProductCard(row)));
+      if (!categoryRows.length) {
+        const state = document.createElement("div");
+        state.className = "product-card-empty";
+        const message = document.createElement("p");
+        message.textContent = `No products are available in ${selectedProductCategory} yet.`;
+        state.append(message);
+        grid.append(state);
+      }
+    }
     applyProductCardFilters();
   }
 
@@ -1120,10 +1301,19 @@
     try {
       const response = await adminApi("/api/admin/products");
       const data = await response.json();
+      try {
+        productCategoryItems = await loadProductCategories();
+      } catch (error) {
+        productCategoryItems = [];
+        notify(error.message || "Saved categories could not be loaded.");
+      }
       const products = [...data.products, ...demoProducts];
+      productCatalogItems = products;
       renderTable("#view-products tbody", products, createProductRow, "No products found.");
       renderProductCards(products);
     } catch (error) {
+      productCategoryItems = [];
+      productCatalogItems = [];
       renderTable("#view-products tbody", [], createProductRow, "", error.message || "Products could not be loaded.");
       renderProductCards([], error.message || "Products could not be loaded.");
     }
@@ -1754,8 +1944,9 @@
       cardPages.moderators = 1;
       applyManagementFilters("#view-moderators");
     } else if (view.id === "view-products") {
+      selectedProductCategory = null;
       cardPages.products = 1;
-      applyProductCardFilters("");
+      renderProductCards(productCatalogItems);
     }
     history.replaceState(null, "", `#${name}`);
     sidebar.classList.remove("open");
@@ -1911,6 +2102,9 @@
 
   const productImageUrl = productForm.querySelector('[name="imageUrl"]');
   const productImageFile = productForm.querySelector('[name="imageFile"]');
+  const productCategoryField = productForm.querySelector("#product-category-field");
+  const productCategorySelect = productForm.querySelector('[name="category"]');
+  const productCategoryName = productCategoryForm.querySelector('[name="categoryName"]');
   let productImagePreviewObjectUrl = "";
 
   function releaseProductImagePreview() {
@@ -1945,10 +2139,39 @@
     productForm.reset();
     showProductFormError("");
     document.querySelector("#product-dialog-title").textContent = row ? "Edit product" : "Add a product";
+    document.querySelector("#product-dialog-copy").textContent = row
+      ? "Select the correct category; saving moves this product there."
+      : `This product will be added to ${selectedProductCategory}.`;
+    productCategoryField.hidden = !row;
+    productCategorySelect.required = Boolean(row);
+    productCategorySelect.replaceChildren();
+    if (row) {
+      const currentCategory = getProductCategoryLabel(row);
+      const categories = new Map();
+      productCategoryItems.forEach((item) => {
+        const category = String(item.category_name || "").trim();
+        const key = getProductCategoryKey(category);
+        if (category && !categories.has(key)) categories.set(key, category);
+      });
+      productCatalogItems.forEach((product) => {
+        const category = String(product.category || "").trim() || "Uncategorized";
+        const key = getProductCategoryKey(category);
+        if (!categories.has(key)) categories.set(key, category);
+      });
+      categories.set(getProductCategoryKey(currentCategory), currentCategory);
+      [...categories.values()]
+        .sort((left, right) => left.localeCompare(right, undefined, { sensitivity: "base" }))
+        .forEach((category) => {
+          const option = document.createElement("option");
+          option.value = category;
+          option.textContent = category;
+          productCategorySelect.append(option);
+        });
+      productCategorySelect.value = currentCategory;
+    }
     productForm.querySelector('[name="name"]').value = row?.children[1].querySelector("strong")?.textContent || "";
     productForm.querySelector('[name="description"]').value = row?.dataset.description || "";
     productForm.querySelector('[name="ingredients"]').value = row?.dataset.ingredients || "";
-    productForm.querySelector('[name="category"]').value = row?.children[3].textContent || "";
     productForm.querySelector('[name="price"]').value = row?.dataset.price || "";
     productForm.querySelector('[name="skinConditions"]').value = row?.dataset.skinConditions || "";
     productForm.querySelector('[name="status"]').value = row?.dataset.isActive === "true" ? "active" : "inactive";
@@ -1960,6 +2183,21 @@
     releaseProductImagePreview();
     showProductImage(demoProduct?.demo_image_data || productImageUrl.value);
     productDialog.showModal();
+  }
+
+  function showProductCategoryFormError(message) {
+    productCategoryFormError.textContent = message;
+    productCategoryFormError.classList.remove("is-visible");
+    if (!message) return;
+    void productCategoryFormError.offsetWidth;
+    productCategoryFormError.classList.add("is-visible");
+  }
+
+  function openProductCategoryForm() {
+    productCategoryForm.reset();
+    showProductCategoryFormError("");
+    productCategoryDialog.showModal();
+    productCategoryName.focus();
   }
 
   addProductDescriptionColumn();
@@ -2032,6 +2270,10 @@
   productForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     showProductFormError("");
+    if (!editingProductRow && selectedProductCategory === null) {
+      showProductFormError("Select a category before adding a product.");
+      return;
+    }
     if (!productForm.checkValidity()) {
       const invalidField = productForm.querySelector(":invalid");
       const label = invalidField?.closest(".form-field")?.childNodes[0]?.textContent.trim() || "required field";
@@ -2060,10 +2302,16 @@
       product_name: String(values.name).trim(),
       description: combineProductDescription(String(values.description), String(values.skinConditions)),
       ingredients: String(values.ingredients).trim() || null,
-      category: String(values.category).trim() || null,
       price: values.price === "" ? null : Number(values.price),
       image_path: productImageUrl.value.trim() || null,
     };
+    if (wasNewProduct) payload.category = selectedProductCategory;
+    else {
+      const selectedCategory = productCategorySelect.value;
+      if (getProductCategoryKey(selectedCategory) !== getProductCategoryKey(getProductCategoryLabel(editingProductRow))) {
+        payload.category = selectedCategory;
+      }
+    }
     if (editingProductRow) {
       payload.currency = editingProductRow.dataset.currency || "USD";
       payload.is_active = values.status === "active";
@@ -2083,6 +2331,7 @@
           payload.demo_image_data = demoProduct.demo_image_data || "";
         }
         Object.assign(demoProduct, payload);
+        if (payload.category) selectedProductCategory = payload.category;
         closeAnimatedDialog(productDialog);
         if (productDetailsDialog.open) productDetailsDialog.close();
         await loadProducts();
@@ -2103,6 +2352,7 @@
         wasNewProduct ? "POST" : "PATCH",
         payload,
       );
+      if (!wasNewProduct && payload.category) selectedProductCategory = payload.category;
       closeAnimatedDialog(productDialog);
       if (productDetailsDialog.open) productDetailsDialog.close();
       await loadProducts();
@@ -2114,9 +2364,51 @@
       submitButton.disabled = false;
     }
   });
+  productCategoryForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    showProductCategoryFormError("");
+    if (!productCategoryForm.checkValidity()) {
+      productCategoryForm.reportValidity();
+      return;
+    }
+    const categoryName = productCategoryName.value.trim();
+    if (!categoryName) {
+      showProductCategoryFormError("Enter a category name.");
+      productCategoryName.focus();
+      return;
+    }
+    const submitButton = productCategoryForm.querySelector('[type="submit"]');
+    submitButton.disabled = true;
+    try {
+      const categoryKey = getProductCategoryKey(categoryName);
+      const categoryExists = productCategoryItems.some((category) =>
+        getProductCategoryKey(category.category_name) === categoryKey)
+        || productCatalogItems.some((product) =>
+          getProductCategoryKey(String(product.category || "Uncategorized")) === categoryKey);
+      if (categoryExists) {
+        showProductCategoryFormError("That category already exists.");
+        productCategoryName.focus();
+        return;
+      }
+      const data = await adminJson("/api/admin/product-categories", "POST", {
+        categories: [categoryName],
+      });
+      productCategoryItems = data.categories;
+      selectedProductCategory = null;
+      cardPages.products = 1;
+      renderProductCards(productCatalogItems);
+      closeAnimatedDialog(productCategoryDialog);
+      notify(`${categoryName} category saved and synced across devices.`);
+    } catch (error) {
+      showProductCategoryFormError(error.message || "The category could not be saved.");
+    } finally {
+      submitButton.disabled = false;
+    }
+  });
   document.querySelectorAll("[data-close-product]").forEach((button) => button.addEventListener("click", () => closeAnimatedDialog(productDialog)));
+  document.querySelectorAll("[data-close-product-category]").forEach((button) => button.addEventListener("click", () => closeAnimatedDialog(productCategoryDialog)));
   document.querySelectorAll("[data-close-product-details]").forEach((button) => button.addEventListener("click", () => closeAnimatedDialog(productDetailsDialog)));
-  [dialog, productDialog, productDetailsDialog].forEach((target) => target.addEventListener("cancel", (event) => {
+  [dialog, productDialog, productDetailsDialog, productCategoryDialog].forEach((target) => target.addEventListener("cancel", (event) => {
     event.preventDefault();
     closeAnimatedDialog(target);
   }));
@@ -2125,6 +2417,10 @@
     releaseProductImagePreview();
     showProductImage("");
     editingProductRow = null;
+  });
+  productCategoryDialog.addEventListener("close", () => {
+    productCategoryForm.reset();
+    showProductCategoryFormError("");
   });
 
   document.addEventListener("click", async (event) => {
@@ -2139,6 +2435,18 @@
 
     if (action === "product-details") {
       if (row) openProductDetails(row);
+      return;
+    }
+    if (action === "open-product-category") {
+      selectedProductCategory = button.dataset.category;
+      cardPages.products = 1;
+      renderProductCards(productCatalogItems);
+      return;
+    }
+    if (action === "back-product-categories") {
+      selectedProductCategory = null;
+      cardPages.products = 1;
+      renderProductCards(productCatalogItems);
       return;
     }
     if (action === "details") {
@@ -2302,6 +2610,10 @@
         if (productDetailsDialog.open) productDetailsDialog.close();
         openProductForm(row);
       }
+      return;
+    }
+    if (action === "add-category") {
+      openProductCategoryForm();
       return;
     }
     if (action === "add-product") {
