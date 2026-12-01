@@ -4,7 +4,7 @@
   --ink-soft: #64716a;
   --paper: #f7f6f0;
   --paper-deep: #eeeee5;
-  --card: #ffffff;
+  --card: rgba(255, 255, 255, 0.28);
   --sage: #d8e0d1;
   --green: #324f43;
   --green-deep: #213a32;
@@ -693,7 +693,7 @@ img { max-width: 100%; }
 /* ================= AI ANALYSIS FLOW ================= */
 
 .ai-analysis-shell { max-width: 1280px; margin: 0 auto; overflow: hidden; border: 1.5px solid var(--line); border-radius: 24px; background: #fff; box-shadow: var(--shadow-sm); }
-.ai-module-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 0; margin: 0; padding: 0; border-bottom: 1px solid var(--line); background: #e9eee7; }
+.ai-module-grid { display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: 0; margin: 0; padding: 0; border-bottom: 1px solid var(--line); background: #e9eee7; }
 .ai-module-card { display: grid; grid-template-columns: 42px minmax(0, 1fr); align-items: center; gap: 0 12px; width: 100%; min-width: 0; padding: 14px 18px; border: 1.5px solid transparent; border-bottom: 0; border-radius: 16px 16px 0 0; background: #e9eee7; color: var(--ink); text-align: left; transition: background .2s, border-color .2s, box-shadow .2s; }
 .ai-module-card:first-child { border-top-right-radius: 0; }
 .ai-module-card:last-child { border-top-left-radius: 0; }
@@ -920,7 +920,7 @@ img { max-width: 100%; }
 }
 @media (max-width: 620px) {
   .ai-analysis-shell { border-radius: 18px; }
-  .ai-module-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; padding: 0; }
+  .ai-module-grid { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; }
   .ai-module-card { grid-template-columns: 30px minmax(0, 1fr); gap: 0 7px; min-height: 58px; padding: 9px 8px 10px; border-radius: 10px 10px 0 0; }
   .ai-module-card:first-child { border-top-right-radius: 0; }
   .ai-module-card:last-child { border-top-left-radius: 0; }
@@ -988,4 +988,89 @@ img { max-width: 100%; }
   .motion-dropdown-trigger, .motion-dropdown-chevron, .motion-dropdown-menu, .motion-dropdown-option { transition: none; }
   .analysis-products { scroll-behavior: auto; }
   .analysis-carousel-arrow, .analysis-carousel-dot { transition: none; }
+}
+
+/* Translucent glass surfaces across dashboard views. */
+.card,
+.tl-card,
+.flow-steps li,
+.tracked-scan-row,
+.tracked-scans-empty,
+.progress-detail-panel,
+.progress-followup,
+.progress-detail-product,
+.ai-analysis-shell,
+.ai-analysis-content,
+.ai-module-card.is-active,
+.pm-panel,
+.analysis-product,
+.rec-card,
+.scan-photo-panel,
+.scan-symptom-panel {
+  background-color: rgba(255, 255, 255, 0.28);
+  border-color: rgba(255, 255, 255, 0.52);
+  backdrop-filter: blur(18px) saturate(115%);
+  -webkit-backdrop-filter: blur(18px) saturate(115%);
+}
+
+.ai-analysis-shell,
+.ai-analysis-content,
+.ai-module-grid,
+.ai-module-card,
+.ai-module-card:hover,
+.ai-module-card.is-active {
+  background-color: rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(22px) saturate(115%);
+  -webkit-backdrop-filter: blur(22px) saturate(115%);
+}
+
+#skin-analysis-panel .dropzone,
+#skin-analysis-panel .dropzone:hover,
+#skin-analysis-panel .scan-question-field input,
+#skin-analysis-panel .scan-question-field select,
+#skin-analysis-panel .scan-question-field textarea,
+#skin-analysis-panel .symptom-chip:not(.is-picked),
+#skin-analysis-panel .analysis-product-image,
+#skin-analysis-panel .analysis-carousel-arrow:not(:hover),
+.motion-dropdown-menu {
+  background-color: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.5);
+  backdrop-filter: blur(18px) saturate(115%);
+  -webkit-backdrop-filter: blur(18px) saturate(115%);
+}
+
+#skin-analysis-panel .motion-dropdown-trigger,
+#skin-analysis-panel .motion-dropdown-trigger:hover,
+#skin-analysis-panel .motion-dropdown-trigger[aria-expanded="true"] {
+  background-color: rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(18px) saturate(115%);
+  -webkit-backdrop-filter: blur(18px) saturate(115%);
+}
+
+#skin-analysis-panel .dropzone,
+#skin-analysis-panel .dropzone-frame,
+#skin-analysis-panel .proc-frame,
+#skin-analysis-panel .analysis-product-image,
+#skin-analysis-panel .scan-photo-panel,
+#skin-analysis-panel .scan-symptom-panel {
+  border-radius: 16px;
+}
+
+#skin-analysis-panel .dropzone-frame,
+#skin-analysis-panel .proc-frame {
+  background: radial-gradient(circle at 50% 38%, rgba(244, 233, 215, 0.18), rgba(210, 223, 208, 0.12));
+  backdrop-filter: blur(18px) saturate(115%);
+  -webkit-backdrop-filter: blur(18px) saturate(115%);
+}
+
+#skin-analysis-panel .result-worsening-warning {
+  background-color: rgba(204, 121, 95, 0.08);
+  backdrop-filter: blur(18px) saturate(115%);
+  -webkit-backdrop-filter: blur(18px) saturate(115%);
+}
+
+#skin-analysis-panel .analysis-carousel-arrow:hover:not(:disabled) {
+  background-color: rgba(50, 79, 67, 0.72);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
 }
