@@ -1,16 +1,16 @@
 <div class="scan-flow" id="scan-flow" data-ai-tail="analysis">
   <div class="scan-head">
     <div class="scan-progress" role="progressbar" aria-label="Analysis progress" aria-valuemin="1" aria-valuemax="2" aria-valuenow="1">
-      <span class="scan-progress-fill" id="scan-progress-fill"></span>
+      <span class="scan-progress-fill" id="scan-progress-fill" style="width: 50%"></span>
     </div>
   </div>
 
   <div class="scan-phase-viewport" id="scan-phase-viewport">
     <div class="scan-phase-track" id="scan-phase-track">
       <div class="scan-step scan-phase is-active" id="step-upload" aria-hidden="false">
-        <p class="eyebrow"><span class="eyebrow-dot"></span> Step 1 of 2 · Photo</p>
+        <p class="eyebrow"><span class="eyebrow-dot"></span> Your photo</p>
         <h2 id="scan-upload-title" tabindex="-1">Start with a clear <em>photo.</em></h2>
-        <p class="lede">Upload or take a photo to begin. The image model analyzes the photo only; you can share additional context in the next step.</p>
+        <p class="lede">Upload or take a clear photo to begin the image analysis.</p>
 
         <section class="scan-photo-panel scan-photo-only" aria-labelledby="scan-photo-title">
         <div class="scan-section-heading">
@@ -38,8 +38,12 @@
             <img class="drop-preview" id="drop-preview" src="assets/face-scan.png" alt="Photo preview" />
             <span class="scan-beam" id="drop-beam"></span>
           </div>
-          <p>Drop an image here or <button class="link-btn" id="browse-btn" type="button">choose a photo</button></p>
-          <small>Use natural light · keep the camera steady · include the area you’re concerned about</small>
+          <div class="dropzone-copy">
+            <span class="photo-upload-icon" aria-hidden="true">↑</span>
+            <strong>Add a photo of the area</strong>
+            <p>Drag and drop an image, or <button class="link-btn" id="browse-btn" type="button">browse files</button></p>
+            <small>JPG, PNG, or WEBP</small>
+          </div>
           <input id="scan-file-input" type="file" accept="image/*" capture="user" hidden />
         </div>
 
@@ -53,95 +57,22 @@
           </span>
           <p id="quality-text">Checking image quality…</p>
         </div>
+
+        <aside class="photo-guidance" aria-labelledby="photo-guidance-title">
+          <p class="scan-kicker">A few quick tips</p>
+          <h4 id="photo-guidance-title">A clear photo helps</h4>
+          <ul>
+            <li>Use soft, natural light</li>
+            <li>Keep the camera steady and in focus</li>
+            <li>Include only the area you’re concerned about</li>
+          </ul>
+          <p class="photo-privacy-note">This AI image result is informational, not a medical diagnosis.</p>
+        </aside>
         </section>
 
         <div class="scan-submit-row">
           <p>For sudden, severe, or worsening symptoms, contact a qualified healthcare professional.</p>
-          <button class="btn-primary" id="photo-continue" type="button" disabled>Continue to questions →</button>
-        </div>
-      </div>
-
-      <div class="scan-step scan-phase" id="step-questions" aria-hidden="true" inert>
-        <p class="eyebrow"><span class="eyebrow-dot"></span> Step 2 of 2 · Your details</p>
-        <h2 id="scan-questions-title" tabindex="-1">Tell us what you’ve <em>noticed.</em></h2>
-        <p class="lede">Your answers are saved with this scan and help shape general care suggestions. They do not change the image model’s prediction.</p>
-
-        <section class="scan-symptom-panel scan-questions-only" aria-labelledby="scan-symptoms-title">
-        <div class="scan-section-heading">
-          <div>
-            <p class="scan-kicker">A little context</p>
-            <h3 id="scan-symptoms-title">What symptoms have you noticed?</h3>
-          </div>
-        </div>
-        <p class="scan-section-note">Select all that apply. Every answer is optional.</p>
-
-        <div class="symptom-grid" id="symptom-grid" aria-label="Symptoms">
-          <button class="symptom-chip" data-symptom="redness" type="button" aria-pressed="false">Redness</button>
-          <button class="symptom-chip" data-symptom="dryness" type="button" aria-pressed="false">Dryness</button>
-          <button class="symptom-chip" data-symptom="bumps" type="button" aria-pressed="false">Bumps or blemishes</button>
-          <button class="symptom-chip" data-symptom="itching" type="button" aria-pressed="false">Itching</button>
-          <button class="symptom-chip" data-symptom="dark-spots" type="button" aria-pressed="false">Dark spots</button>
-          <button class="symptom-chip" data-symptom="oiliness" type="button" aria-pressed="false">Oiliness</button>
-          <button class="symptom-chip" data-symptom="rash" type="button" aria-pressed="false">Rash</button>
-          <button class="symptom-chip" data-symptom="flaking" type="button" aria-pressed="false">Flaking</button>
-          <button class="symptom-chip" data-symptom="burning" type="button" aria-pressed="false">Burning or stinging</button>
-          <button class="symptom-chip" data-symptom="tenderness" type="button" aria-pressed="false">Pain or tenderness</button>
-          <button class="symptom-chip" data-symptom="swelling" type="button" aria-pressed="false">Swelling</button>
-          <button class="symptom-chip" data-symptom="none" type="button" aria-pressed="false">None of these</button>
-        </div>
-
-        <div class="scan-questions">
-          <label class="scan-question-field" for="symptom-location">
-            <span>Where are you noticing it?</span>
-            <input id="symptom-location" type="text" maxlength="120" placeholder="For example, cheeks or forehead" />
-          </label>
-          <div class="scan-question-field">
-            <span>How long has it been noticeable?</span>
-            <select id="symptom-onset">
-              <option value="">Choose an answer</option>
-              <option>Today</option>
-              <option>1–3 days ago</option>
-              <option>About a week ago</option>
-              <option>More than a week ago</option>
-              <option>Not sure</option>
-            </select>
-          </div>
-          <div class="scan-question-field">
-            <span>How has it changed?</span>
-            <select id="symptom-change">
-              <option value="">Choose an answer</option>
-              <option>About the same</option>
-              <option>Getting better</option>
-              <option>Getting worse</option>
-              <option>Comes and goes</option>
-              <option>Not sure</option>
-            </select>
-          </div>
-          <div class="scan-question-field">
-            <span>How noticeable is it?</span>
-            <select id="symptom-severity">
-              <option value="">Choose an answer</option>
-              <option>Mild</option>
-              <option>Moderate</option>
-              <option>Very noticeable</option>
-              <option>Not sure</option>
-            </select>
-          </div>
-          <label class="scan-question-field scan-question-wide" for="symptom-triggers">
-            <span>Any possible triggers or new products?</span>
-            <textarea id="symptom-triggers" rows="2" maxlength="500" placeholder="Optional"></textarea>
-          </label>
-          <label class="scan-question-field scan-question-wide" for="symptom-notes">
-            <span>Anything else you’d like to add?</span>
-            <textarea id="symptom-notes" rows="2" maxlength="500" placeholder="Optional"></textarea>
-          </label>
-        </div>
-        </section>
-
-        <p class="scan-questions-disclaimer">For sudden, severe, or worsening symptoms, contact a qualified healthcare professional.</p>
-        <div class="scan-step-actions">
-          <button class="btn-ghost" id="questions-back" type="button">← Back to photo</button>
-          <button class="btn-primary" id="symptoms-next" type="button" disabled>View my results</button>
+          <button class="btn-primary" id="photo-continue" type="button" disabled>View my results →</button>
         </div>
       </div>
     </div>
@@ -218,10 +149,6 @@
         <p id="product-disclaimer" class="product-disclaimer" hidden></p>
       </section>
     </div>
-    <section class="result-section result-symptoms" id="result-symptoms-section" hidden>
-      <h3>What you shared</h3>
-      <ul class="result-list" id="result-symptom-summary"></ul>
-    </section>
     <div class="scan-step-actions">
       <button class="btn-ghost" id="new-scan-button" type="button">Start a new analysis</button>
       <button class="btn-primary" id="result-progress-button" type="button" data-view-jump="progress">Track progress →</button>
