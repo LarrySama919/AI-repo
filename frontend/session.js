@@ -18,8 +18,14 @@ window.skinwiseSession = (() => {
       end();
       return false;
     }
+    const requestController = new AbortController();
+    const requestTimeout = setTimeout(() => requestController.abort(), 15000);
     try {
-      const result = await fetch("/api/auth/session", { headers, cache: "no-store" });
+      const result = await fetch("/api/auth/session", {
+        headers,
+        cache: "no-store",
+        signal: requestController.signal,
+      });
       if (result.status === 401) {
         end();
         return false;
@@ -61,8 +67,12 @@ window.skinwiseSession = (() => {
       });
       return true;
     } catch {
-      document.body.textContent = "Unable to check your session. Reload to try again.";
+      document.body.textContent = requestController.signal.aborted
+        ? "Session check timed out. Check your connection and reload."
+        : "Unable to check your session. Reload to try again.";
       return false;
+    } finally {
+      clearTimeout(requestTimeout);
     }
   }
 

@@ -61,7 +61,7 @@
 .badge[hidden] { display: none; }
 @keyframes badge-pop { from { transform: scale(0); } to { transform: scale(1); } }
 
-.menu { position: absolute; top: calc(100% + 10px); right: 0; z-index: 90; width: 264px; padding: 6px; border: 1px solid var(--line); border-radius: 16px; background: #fff; box-shadow: var(--shadow-lg); opacity: 0; visibility: hidden; transform: translateY(-8px) scale(.97); transform-origin: top right; pointer-events: none; transition: opacity .18s ease, transform .22s cubic-bezier(.2,.8,.2,1), visibility 0s linear .22s; }
+.menu { position: absolute; top: calc(100% + 10px); right: 0; z-index: 90; width: 264px; padding: 6px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); box-shadow: var(--shadow-lg); opacity: 0; visibility: hidden; transform: translateY(-8px) scale(.97); transform-origin: top right; pointer-events: none; transition: opacity .18s ease, transform .22s cubic-bezier(.2,.8,.2,1), visibility 0s linear .22s; }
 .account.open .menu { opacity: 1; visibility: visible; transform: none; pointer-events: auto; transition-delay: 0s; }
 .menu-head { display: flex; flex-direction: column; gap: 3px; padding: 11px 12px 12px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
 .menu-head strong { font: 700 12px var(--display); }
