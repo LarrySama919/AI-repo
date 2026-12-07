@@ -8,7 +8,7 @@ import re
 import numpy as np
 import pymysql
 from auth_api import router as auth_router
-from fastapi import FastAPI, File, Form, Request, UploadFile, HTTPException
+from fastapi import FastAPI, File, Form, Query, Request, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -489,6 +489,53 @@ async def predict_skin(
     except Exception:
         logger.exception("Image prediction failed.")
         raise HTTPException(status_code=503, detail="Image analysis could not be completed.") from None
+
+@app.get("/api/product-categories")
+def get_product_categories():
+    """Return catalog categories with counts of their active sample products."""
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT c.category_id, c.category_name, COUNT(p.product_id) AS product_count "
+                    "FROM product_categories c "
+                    "LEFT JOIN products p ON LOWER(TRIM(p.category)) = LOWER(TRIM(c.category_name)) "
+                    "AND p.is_active = 1 "
+                    "GROUP BY c.category_id, c.category_name "
+                    "ORDER BY CASE c.category_name "
+                    "WHEN 'Moisturizer' THEN 1 WHEN 'Toner' THEN 2 "
+                    "WHEN 'Face Wash & Cleansers' THEN 3 WHEN 'Sunscreen' THEN 4 "
+                    "WHEN 'Serum' THEN 5 WHEN 'Exfoliant' THEN 6 WHEN 'Eye Care' THEN 7 "
+                    "ELSE 100 END, c.category_name"
+                )
+                categories = cursor.fetchall()
+        return {"categories": categories}
+    except Exception:
+        logger.exception("Product guide categories could not be loaded.")
+        raise HTTPException(status_code=503, detail="Product categories are temporarily unavailable.") from None
+
+
+@app.get("/api/products")
+def get_category_products(category_id: int = Query(..., ge=1)):
+    """Return active catalog products whose category matches the selected DB category."""
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT p.product_id, p.product_name, p.brand, p.category, p.description, "
+                    "p.ingredients, p.price, p.currency "
+                    "FROM product_categories c JOIN products p "
+                    "ON LOWER(TRIM(p.category)) = LOWER(TRIM(c.category_name)) "
+                    "WHERE c.category_id = %s AND p.is_active = 1 "
+                    "ORDER BY p.product_name, p.product_id",
+                    (category_id,),
+                )
+                products = cursor.fetchall()
+        return {"products": products}
+    except Exception:
+        logger.exception("Product guide items could not be loaded.")
+        raise HTTPException(status_code=503, detail="Products for this category are temporarily unavailable.") from None
+
 
 # Optional: Serve frontend static files directly if needed
 frontend_path = Path(__file__).resolve().parent / "frontend"
