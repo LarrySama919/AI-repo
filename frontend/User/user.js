@@ -1245,8 +1245,8 @@
   }
 
   function modePreview(mode) {
-    if (mode === "hair") return "assets/hair-scan-placeholder.svg?v=20261207-scan-detail-4";
-    if (mode === "nail") return "assets/nail-scan-placeholder.svg?v=20261207-scan-detail-4";
+    if (mode === "hair") return "assets/hair-scan.png";
+    if (mode === "nail") return "assets/nail-scan.png";
     return mode === "skincare" ? "assets/face-scan.png" : "assets/body-scan.png";
   }
 
@@ -1364,10 +1364,10 @@
     $("#proc-preview").src = preview;
     $("#result-confidence").dataset.count = "0";
     $("#result-confidence").textContent = "0";
-    $("#result-disease-label").textContent = "Awaiting image";
-    $("#result-disease-detail").textContent = "";
-    $("#result-cosmetic-label").textContent = "Awaiting image";
-    $("#result-cosmetic-detail").textContent = "";
+    $("#result-prediction-label").textContent = scanMode === "hair"
+      ? "Hair & scalp condition:"
+      : scanMode === "nail" ? "Nail condition:" : "Skin condition:";
+    $("#result-prediction-value").textContent = "Awaiting image";
     $("#result-prediction").textContent = "Upload a photo to see the model predictions.";
     $("#result-confidence-detail").textContent = "Model scores will appear here after analysis.";
     $("#result-worsening-warning").hidden = true;
@@ -1674,42 +1674,33 @@
       : Boolean(predictionResult && predictionResult.is_known === false);
     const displayLabel = (label) =>
       classNames[label] || String(label || "Unknown / uncertain").replace(/[_-]+/g, " ");
-    const describeModel = (result) => {
-      const score = Math.round(result.confidence * 100);
-      if (!result.is_known) {
-        const candidate = displayLabel(result.candidate_label);
-        return result.uncertainty_reason === "no_calibrated_threshold"
-          ? `Unaccepted candidate: ${candidate} · ${score}% model score · no calibrated OOD threshold is configured.`
-          : `Closest candidate: ${candidate} · ${score}% model score · below the calibrated threshold.`;
-      }
-      return `${score}% top-class model score; this is not a probability of disease.`;
-    };
-
+    const modeResultLabel = scanMode === "hair"
+      ? "Hair & scalp condition:"
+      : scanMode === "nail" ? "Nail condition:" : "Skin condition:";
+    let predictedName = "No prediction available";
     if (dualResult) {
-      $("#result-disease-label").textContent = predictionResult.disease.is_known
-        ? displayLabel(predictionResult.disease.label)
-        : `Uncertain · ${displayLabel(predictionResult.disease.candidate_label)}`;
-      $("#result-disease-detail").textContent = describeModel(predictionResult.disease);
-      $("#result-cosmetic-label").textContent = predictionResult.cosmetic.label === "Unknown / uncertain"
-        ? predictionResult.cosmetic.label : displayLabel(predictionResult.cosmetic.label);
-      $("#result-cosmetic-detail").textContent = describeModel(predictionResult.cosmetic);
+      const targetResult = scanMode === "condition" ? predictionResult.disease : predictionResult.cosmetic;
+      const rawLabel = targetResult.is_known
+        ? targetResult.label
+        : (targetResult.candidate_label || targetResult.label);
+      predictedName = displayLabel(rawLabel);
+    } else if (predictionResult) {
+      const rawLabel = predictionResult.is_known !== false
+        ? (predictionResult.predicted_class || predictionResult.candidate_class)
+        : (predictionResult.candidate_class || predictionResult.predicted_class);
+      predictedName = displayLabel(rawLabel);
+    }
+    $("#result-prediction-label").textContent = modeResultLabel;
+    $("#result-prediction-value").textContent = predictedName;
+    if (dualResult) {
       $("#result-prediction").textContent = scanMode === "condition"
-        ? `Closest skin-mark pattern: ${displayLabel(predictionResult.disease.candidate_label)}. This model has no calibrated acceptance threshold, so treat this as an uncertain image pattern, not a diagnosis.`
-        : "The two models classify different image categories; neither output is a diagnosis.";
+        ? `Closest skin-mark pattern: ${predictedName}. This image pattern is informational, not a diagnosis.`
+        : `Highlighted skin condition: ${predictedName}. This image output is informational, not a diagnosis.`;
       $("#result-confidence-detail").textContent = predictionResult.safety?.message || predictionResult.disclaimer;
     } else {
-      const excludedCategory = scanMode === "hair" ? "Not included in hair/scalp analysis"
-        : scanMode === "nail" ? "Not included in nail analysis" : "Not included in this analysis";
-      $("#result-disease-label").textContent = excludedCategory;
-      $("#result-disease-detail").textContent = "";
-      $("#result-cosmetic-label").textContent = excludedCategory;
-      $("#result-cosmetic-detail").textContent = "";
-      const candidateName = predictionResult
-        ? displayLabel(predictionResult.candidate_class || predictionResult.predicted_class)
-        : "No live prediction available. Upload a photo to run an analysis.";
       $("#result-prediction").textContent = predictionResult
-        ? isUnknown ? `Unknown / uncertain. Closest candidate: ${candidateName}.` : `Model prediction: ${candidateName}.`
-        : candidateName;
+        ? `Model prediction: ${predictedName}.`
+        : "No live prediction available. Upload a photo to run an analysis.";
       $("#result-confidence-detail").textContent = predictionResult
         ? `Top-class model score: ${confidence}%. This score is not a probability of disease.`
         : "Confidence will appear here after analysis.";
@@ -1801,9 +1792,7 @@
           ? "This dataset-label prediction is educational, not a diagnosis or treatment recommendation. Ask a qualified clinician about a new or changing nail mark."
           : predictionResult.disclaimer || "General information only; these tips are not a diagnosis or treatment plan.";
     }
-    const historyLabel = dualResult
-      ? (isUnknown ? `Uncertain · ${displayLabel(selectedResult.candidate_label)}` : displayLabel(selectedResult.label))
-      : (isUnknown ? "Unknown / uncertain" : predictionResult ? displayLabel(predictionResult.predicted_class) : "No model result");
+    const historyLabel = predictedName;
     const historyEntry = {
       id: createScanId(),
       mode: scanMode,
@@ -2224,11 +2213,11 @@
     showStep("step-result");
 
     const score = Math.max(0, Math.min(100, Math.round(confidence)));
-    const label = String(entry.label || "Unknown / uncertain");
-    $("#result-disease-label").textContent = entry.mode === "condition" ? label : "Not included in this analysis";
-    $("#result-disease-detail").textContent = entry.mode === "condition" ? `${score}% model score` : "";
-    $("#result-cosmetic-label").textContent = entry.mode === "skincare" ? label : "Not included in this analysis";
-    $("#result-cosmetic-detail").textContent = entry.mode === "skincare" ? `${score}% model score` : "";
+    const label = String(entry.label || "Unknown / uncertain").replace(/^Uncertain\s*·\s*/i, "");
+    $("#result-prediction-label").textContent = entry.mode === "hair"
+      ? "Hair & scalp condition:"
+      : entry.mode === "nail" ? "Nail condition:" : "Skin condition:";
+    $("#result-prediction-value").textContent = label;
     $("#result-prediction").textContent = "Saved result from your analysis.";
     $("#result-confidence-detail").textContent = `${score}% model confidence. This is informational only, not a diagnosis.`;
     $("#result-summary").textContent = `${modeTitle(entry.mode)} · Saved result`;
