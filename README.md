@@ -102,10 +102,13 @@ uses the `township` column for display and filtering.
 
 ## Datasets and models
 
-The project has **3 image datasets used to train 3 classifier artifacts**:
+The project has separate model artifacts for lesion, facial concern, hair/scalp, and nail images:
 
 1. **HAM10000** — 10,015 dermatoscopic images across 7 lesion classes. It backs `skin_disease_model.keras` for the condition-analysis path.
 2. **Facial Skin (Acne, Pigmentation, Pores, Wrinkles)** — 4,233 labeled images downloaded from Kaggle under the dataset's listed Apache 2.0 license. Exact duplicate images were removed before splitting; 4,094 unique images remained after removing duplicates and conflicting-label copies. These were split into 3,275 training, 409 validation and 410 held-out test images. It backs `skin_cosmetic_model.keras`, a separate 8-class classifier. The current saved report records 85.1% accuracy on that held-out split; this is not clinical validation.
+3. **Hair Diseases** — backs a separate ten-class scalp/hair classifier. Folder labels and reported test metrics are educational dataset results, not clinical validation.
+4. **Nail Disease Detection** — six folder-labeled classes in the nail dataset. The nail model was trained from the supplied train/validation split; its 88.6% validation accuracy is based on only 88 images, with no independent test split.
+
 
 The cosmetic model reuses the frozen MobileNetV2 feature backbone contained in the existing lesion model and trains a new classification head. The saved training report records its class counts, split sizes, per-class metrics and held-out test results.
 
@@ -138,13 +141,7 @@ Amazon Beauty is an optional source in `eda.py` for product and review analysis.
 
 ## Train the models
 
-The User dashboard's AI Analysis flow posts skin images to `POST /api/analyze-skin`.
-The endpoint runs both skin classifiers and uses `skincare_products.json` to map
-accepted cosmetic labels to general product types. Recommendations are withheld
-for uncertain outputs, condition-mode scans, and concerning lesion-model
-candidates. Product data is illustrative and not a product endorsement. The
-cosmetic OOD threshold is preliminary; the lesion model remains Unknown/Uncertain
-until a separately calibrated `skin_disease_threshold.json` is supplied.
+The User dashboard routes facial skin and lesion photos to POST /api/analyze-skin, and hair/scalp and nail photos to POST /api/predict. Facial skin results use the cosmetic classifier's image label to provide general ingredient names and reasons; product images are not part of scan recommendations. Blurry, tiny, unsupported, or low-signal inputs receive a re-upload warning. The lesion model's closest label is shown as uncertain until its OOD acceptance threshold has been calibrated.
 
 HAM10000 model training and comparison:
 
@@ -163,6 +160,8 @@ python train_cosmetic_model.py --epochs 15 --batch-size 32 --max-ood-accept-rate
 The script uses `dataset/facial_skin_concerns/images/`, normalizes mixed image formats to RGB, removes exact duplicates and conflicting-label copies, creates stratified train/validation/test splits, trains the classifier and writes the model, labels, report, and `skin_cosmetic_threshold.json`. It requires separate `unknown_calibration/` and `unknown_test/` images. Use diverse unsupported inputs from the same intended camera workflow, such as normal skin, untrained skin conditions, non-skin photos, and unusable/blurry images. The threshold is chosen on the known validation and OOD calibration sets to limit the observed OOD acceptance rate (default target 5%) while retaining as many known validation images as possible. The untouched OOD test folder reports how often the gate rejects unsupported images. Generated normalized image caches stay under `dataset/facial_skin_concerns/` and are rebuilt by the script.
 
 At inference, the cosmetic API returns `predicted_class: "unknown"` when its top softmax score is below the calibrated threshold; `candidate_class` preserves the model's top label for explanation. This maximum-softmax gate is a heuristic: it only measures behavior on the supplied OOD examples and cannot guarantee that every unfamiliar image will be rejected. The condition/lesion model still needs its own separately calibrated OOD threshold before it can make an equivalent Unknown/Uncertain claim.
+
+Nail image classifier retraining: python train_nail_model.py --epochs 15 --batch-size 32. It reads the nail dataset train and validation folders and writes the nail model, label list, and validation report. Its runtime confidence floor is a heuristic, not a calibrated OOD gate.
 
 ## Safety and scope
 

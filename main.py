@@ -5,7 +5,6 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 import re
-from urllib.parse import urlparse
 import numpy as np
 import pymysql
 from auth_api import router as auth_router
@@ -78,6 +77,7 @@ COSMETIC_CLASS_NAMES = [
     "wrinkles",
 ]
 HAIR_CLASS_NAMES: list[str] = []
+NAIL_CLASS_NAMES: list[str] = []
 
 # Load the trained Keras model
 MODEL_PATH = Path(__file__).resolve().parent / "skin_disease_model.keras"
@@ -85,6 +85,7 @@ PROJECT_DIR = Path(__file__).resolve().parent
 model = None
 cosmetic_model = None
 hair_model = None
+nail_model = None
 
 try:
     if MODEL_PATH.is_file():
@@ -101,12 +102,6 @@ COSMETIC_THRESHOLD_PATH = Path(__file__).resolve().parent / "skin_cosmetic_thres
 COSMETIC_UNKNOWN_THRESHOLD = None
 DISEASE_THRESHOLD_PATH = Path(__file__).resolve().parent / "skin_disease_threshold.json"
 DISEASE_UNKNOWN_THRESHOLD = None
-PRODUCT_CATALOG_PATH = Path(__file__).resolve().parent / "skincare_products.json"
-try:
-    PRODUCT_CATALOG = json.loads(PRODUCT_CATALOG_PATH.read_text(encoding="utf-8"))
-except (OSError, json.JSONDecodeError):
-    PRODUCT_CATALOG = {"label_to_concern": {}, "products": [], "disclaimer": ""}
-    logger.warning("Skincare product catalog could not be loaded.")
 try:
     if COSMETIC_MODEL_PATH.is_file():
         cosmetic_model = tf.keras.models.load_model(COSMETIC_MODEL_PATH, compile=False)
@@ -158,6 +153,23 @@ try:
 except Exception as e:
     print(f"Error loading hair and scalp model: {e}")
 
+NAIL_MODEL_PATH = PROJECT_DIR / "nail_disease_model.keras"
+NAIL_LABELS_PATH = PROJECT_DIR / "nail_disease_labels.json"
+try:
+    if NAIL_MODEL_PATH.is_file() and NAIL_LABELS_PATH.is_file():
+        nail_labels = json.loads(NAIL_LABELS_PATH.read_text(encoding="utf-8"))
+        loaded_nail_model = tf.keras.models.load_model(NAIL_MODEL_PATH, compile=False)
+        if not isinstance(nail_labels, list) or not nail_labels or not all(
+            isinstance(name, str) for name in nail_labels
+        ):
+            raise ValueError("Nail model labels are invalid.")
+        if loaded_nail_model.output_shape[-1] != len(nail_labels):
+            raise ValueError("Nail model output count does not match its labels.")
+        nail_model, NAIL_CLASS_NAMES = loaded_nail_model, nail_labels
+except Exception:
+    logger.exception("Nail model could not be loaded.")
+
+
 @app.get("/")
 def read_root():
     return {
@@ -165,6 +177,7 @@ def read_root():
         "model_loaded": model is not None,
         "cosmetic_model_loaded": cosmetic_model is not None,
         "hair_model_loaded": hair_model is not None,
+        "nail_model_loaded": nail_model is not None,
     }
 
 
@@ -219,6 +232,66 @@ def _predict_skin_label(active_model, class_names: list[str], input_tensor: np.n
     }
 
 
+def _check_photo_quality(image: Image.Image) -> None:
+    """Reject tiny or severely out-of-focus uploads before model inference."""
+    if min(image.size) < 96:
+        raise HTTPException(status_code=422, detail="This photo is too small to assess. Please upload a larger, clearer photo of the skin, scalp, or nail area.")
+    gray = np.asarray(image.convert("L").resize((128, 128)), dtype=np.float32)
+    laplacian = (
+        -4 * gray
+        + np.roll(gray, 1, axis=0) + np.roll(gray, -1, axis=0)
+        + np.roll(gray, 1, axis=1) + np.roll(gray, -1, axis=1)
+    )
+    if float(np.var(laplacian)) < 12:
+        raise HTTPException(status_code=422, detail="This photo looks too blurry or unclear to assess. Please re-upload a sharp, well-lit photo focused on the skin, scalp, or nail area.")
+
+
+_INGREDIENT_GUIDANCE = {
+    "inflammatory acne": [
+        ("Benzoyl peroxide", "Can help reduce acne-causing bacteria and inflammatory breakouts; start with a low strength because it can irritate and bleach fabrics."),
+        ("Adapalene", "A topical retinoid commonly used to help unclog pores; introduce gradually. Avoid during pregnancy or when trying to conceive, and ask a clinician before starting."),
+        ("Niacinamide", "Can support the skin barrier and help with visible redness or oiliness; patch test if sensitive."),
+    ],
+    "non inflammatory acne black heads": [
+        ("Salicylic acid", "An oil-soluble exfoliant that can help clear clogged pores; begin infrequently and stop if irritation persists."),
+        ("Adapalene", "Can help normalize pore shedding; introduce gradually. Avoid during pregnancy or when trying to conceive, and ask a clinician before starting."),
+    ],
+    "non inflammatory acne white heads": [
+        ("Salicylic acid", "Can help loosen material in clogged pores; start slowly to limit dryness."),
+        ("Adapalene", "Can help prevent clogged pores over time; introduce gradually. Avoid during pregnancy or when trying to conceive, and ask a clinician before starting."),
+    ],
+    "dark spots": [
+        ("Broad-spectrum sunscreen SPF 30+", "Daily UV protection helps prevent dark spots from becoming more noticeable."),
+        ("Azelaic acid", "May help improve the appearance of uneven tone and post-blemish marks; introduce gradually."),
+        ("Niacinamide", "May support a more even-looking tone and the skin barrier; patch test first."),
+    ],
+    "pigmentation": [
+        ("Broad-spectrum sunscreen SPF 30+", "Daily UV protection is a key step for preventing uneven tone from becoming more noticeable."),
+        ("Azelaic acid", "May help improve the appearance of uneven tone; persistent or changing pigmentation should be assessed by a clinician."),
+        ("Niacinamide", "May support a more even-looking tone and the skin barrier; patch test first."),
+    ],
+    "redness": [
+        ("Ceramides", "Help support the skin barrier, which may be useful when skin looks easily irritated."),
+        ("Colloidal oatmeal", "Can soothe dry, irritated-feeling skin; stop use if irritation occurs."),
+    ],
+    "pores": [
+        ("Salicylic acid", "May help clear pore buildup and improve the look of congestion; introduce slowly to limit dryness."),
+        ("Niacinamide", "May help reduce the appearance of excess oil and visible pores while supporting the skin barrier."),
+    ],
+    "wrinkles": [
+        ("Broad-spectrum sunscreen SPF 30+", "Daily UV protection helps prevent further sun-related visible skin changes."),
+        ("Retinol", "May improve the appearance of fine lines over time; introduce gradually. Avoid during pregnancy or when trying to conceive, and ask a clinician before starting."),
+    ],
+}
+
+
+def _ingredient_recommendations(label: str) -> list[dict[str, str]]:
+    return [
+        {"ingredient": name, "why": reason}
+        for name, reason in _INGREDIENT_GUIDANCE.get(label.strip().casefold(), [])
+    ]
+
+
 def _skincare_tips(label: str) -> list[str]:
     label = label.casefold()
     if "black head" in label:
@@ -246,62 +319,13 @@ def _skincare_tips(label: str) -> list[str]:
     ]
 
 
-def _products_for_label(label: str) -> dict:
-    label_to_concern = PRODUCT_CATALOG.get("label_to_concern", {})
-    normalized_label = label.strip().casefold()
-    concern = next(
-        (value for key, value in label_to_concern.items() if key.strip().casefold() == normalized_label),
-        None,
-    )
-    if not concern:
-        return {"concern": None, "matched_label": label, "products": []}
-    try:
-        with database_connection() as connection, connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT p.product_id AS id, p.product_name AS name, p.category, "
-                "p.description, p.image_path AS image FROM product_concerns c "
-                "JOIN products p ON p.product_id=c.product_id "
-                "WHERE c.concern=%s AND p.is_active=1 ORDER BY p.product_id",
-                (concern,),
-            )
-            matches = cursor.fetchall()
-        if matches:
-            return {"concern": concern, "matched_label": label, "products": matches}
-    except (pymysql.MySQLError, DatabaseConfigurationError):
-        logger.warning("Database product lookup unavailable; using the sample catalog.")
-    image_prefix = "/frontend/assets/products/"
-    fallback_image = image_prefix + "default-product.svg"
-    products = []
-    for product in PRODUCT_CATALOG.get("products", []):
-        if concern not in product.get("concerns", []):
-            continue
-        image = product.get("image")
-        image_name = image[len(image_prefix):] if isinstance(image, str) and image.startswith(image_prefix) else ""
-        valid_local_image = (
-            bool(image_name)
-            and image_name not in {".", ".."}
-            and "/" not in image_name
-            and "\\" not in image_name
-            and image.lower().endswith((".svg", ".png", ".jpg", ".jpeg", ".webp"))
-        )
-        parsed_image = urlparse(image) if isinstance(image, str) else None
-        valid_remote_image = bool(
-            parsed_image
-            and parsed_image.scheme == "https"
-            and parsed_image.hostname
-            and parsed_image.username is None
-            and parsed_image.password is None
-            and Path(parsed_image.path).suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".gif"}
-        )
-        products.append({
-            **product,
-            "image": image if valid_local_image or valid_remote_image else fallback_image,
-        })
-    return {"concern": concern, "matched_label": label, "products": products}
-
-
 @app.post("/api/analyze-skin")
-async def analyze_skin(file: UploadFile = File(...), mode: str = Form("skincare")):
+async def analyze_skin(
+    file: UploadFile = File(...),
+    mode: str = Form("skincare"),
+    context_change: str = Form(""),
+    context_duration: str = Form(""),
+):
     """Run both skin models and return informational, non-diagnostic results."""
     if mode not in {"skincare", "condition"}:
         raise HTTPException(status_code=422, detail="Mode must be 'skincare' or 'condition'.")
@@ -317,6 +341,7 @@ async def analyze_skin(file: UploadFile = File(...), mode: str = Form("skincare"
             if source.width * source.height > 20_000_000:
                 raise HTTPException(status_code=413, detail="Image dimensions are too large.")
             image = ImageOps.exif_transpose(source).convert("RGB")
+            _check_photo_quality(image)
             image = image.resize((128, 128), Image.Resampling.BILINEAR)
         input_tensor = np.expand_dims(np.asarray(image, dtype=np.float32) / 255.0, axis=0)
         disease_result, cosmetic_result = await run_in_threadpool(
@@ -333,27 +358,40 @@ async def analyze_skin(file: UploadFile = File(...), mode: str = Form("skincare"
         logger.exception("Skin image analysis failed.")
         raise HTTPException(status_code=503, detail="Skin analysis could not be completed.") from None
 
-    clinician_review = disease_result["candidate_label"] in {"mel", "bcc", "akiec"}
+    # This conservative signal floor catches some unrelated/low-signal uploads;
+    # it is not an OOD calibration and cannot identify every irrelevant image.
+    if mode == "condition" and disease_result["confidence"] < 0.30:
+        raise HTTPException(status_code=422, detail="We could not clearly recognize a skin mark in this photo. Please re-upload a sharp, well-lit, relevant photo focused on the area.")
+    if mode == "skincare" and not cosmetic_result["is_known"]:
+        raise HTTPException(status_code=422, detail="We could not clearly recognize a facial skin concern in this photo. Please re-upload a sharp, well-lit, relevant photo of the area.")
+    context_change = context_change if context_change in {"", "stable", "changing", "worsening"} else ""
+    context_duration = context_duration if context_duration in {
+        "", "under_2_weeks", "2_weeks_to_3_months", "over_3_months"
+    } else ""
+    context_review = context_change in {"changing", "worsening"}
+    clinician_review = disease_result["candidate_label"] in {"mel", "bcc", "akiec"} or context_review
     can_recommend = mode == "skincare" and cosmetic_result["is_known"] and not clinician_review
     tips = _skincare_tips(cosmetic_result["candidate_label"]) if can_recommend else []
-    product_recommendations = (
-        await run_in_threadpool(_products_for_label, cosmetic_result["candidate_label"])
-        if can_recommend
-        else {"concern": None, "matched_label": cosmetic_result["candidate_label"], "products": []}
+    ingredient_recommendations = (
+        _ingredient_recommendations(cosmetic_result["candidate_label"])
+        if can_recommend else []
     )
     return {
         "success": True,
         "mode": mode,
+        "context": {"change": context_change, "duration": context_duration},
         "disease": disease_result,
         "cosmetic": cosmetic_result,
         "skincare_tips": tips,
-        "product_recommendations": product_recommendations,
-        "product_disclaimer": PRODUCT_CATALOG.get("disclaimer", ""),
+        "ingredient_recommendations": ingredient_recommendations,
+        "recommendation_disclaimer": "Ingredient information is general and non-medical, not a diagnosis or treatment plan. Check labels, patch test new products, and consult a qualified clinician for persistent, changing, painful, or concerning symptoms.",
         "safety": {
             "professional_review_recommended": clinician_review,
             "message": (
-                "A lesion-model candidate warrants professional review. This uncalibrated model signal is not a cancer probability or diagnosis; product suggestions are withheld."
-                if clinician_review else
+                "A lesion-model candidate warrants professional review. This uncalibrated model signal is not a cancer probability or diagnosis; ingredient suggestions are withheld."
+                if disease_result["candidate_label"] in {"mel", "bcc", "akiec"} else
+                "You reported that this area is new, changing, or worsening. Consider professional assessment; image predictions are not diagnoses and ingredient suggestions are withheld."
+                if context_review else
                 "These image-model outputs are informational only, are not diagnoses, and do not rule out a medical condition. Contact a qualified clinician for a changing or concerning area."
             ),
         },
@@ -361,16 +399,25 @@ async def analyze_skin(file: UploadFile = File(...), mode: str = Form("skincare"
     }
 
 @app.post("/api/predict")
-async def predict_skin(file: UploadFile = File(...), mode: str = Form("condition")):
-    if mode not in {"condition", "skincare", "hair"}:
+async def predict_skin(
+    file: UploadFile = File(...),
+    mode: str = Form("condition"),
+    context_change: str = Form(""),
+    context_duration: str = Form(""),
+):
+    if mode not in {"condition", "skincare", "hair", "nail"}:
         raise HTTPException(
             status_code=422,
-            detail="Mode must be 'condition', 'skincare', or 'hair'.",
+            detail="Mode must be 'condition', 'skincare', 'hair', or 'nail'.",
         )
     if mode == "skincare":
         active_model, active_class_names = cosmetic_model, COSMETIC_CLASS_NAMES
     elif mode == "hair":
         active_model, active_class_names = hair_model, HAIR_CLASS_NAMES
+    elif mode == "nail":
+        if nail_model is None:
+            raise HTTPException(status_code=503, detail="Nail analysis is not available yet because a trained nail model is not installed. Please choose a skin or scalp analysis.")
+        active_model, active_class_names = nail_model, NAIL_CLASS_NAMES
     else:
         active_model, active_class_names = model, CLASS_NAMES
     if active_model is None:
@@ -383,8 +430,16 @@ async def predict_skin(file: UploadFile = File(...), mode: str = Form("condition
     
     try:
         # Read image file bytes
-        image_bytes = await file.read()
-        image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+        image_bytes = await file.read(10 * 1024 * 1024 + 1)
+        if not image_bytes:
+            raise HTTPException(status_code=422, detail="Choose a photo to analyze.")
+        if len(image_bytes) > 10 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="Image must be 10 MB or smaller.")
+        with Image.open(io.BytesIO(image_bytes)) as source:
+            if source.width * source.height > 20_000_000:
+                raise HTTPException(status_code=413, detail="Image dimensions are too large.")
+            image = ImageOps.exif_transpose(source).convert("RGB")
+        _check_photo_quality(image)
         
         # Resize to match training configuration (128x128)
         image = image.resize((128, 128))
@@ -398,12 +453,16 @@ async def predict_skin(file: UploadFile = File(...), mode: str = Form("condition
         
         # Run inference
         predictions = active_model.predict(input_tensor)
+        if predictions.ndim != 2 or predictions.shape != (1, len(active_class_names)):
+            raise HTTPException(status_code=503, detail="The selected image model returned invalid output.")
         predicted_index = int(np.argmax(predictions[0]))
         confidence = float(np.max(predictions[0]))
         candidate_class = active_class_names[predicted_index] if predicted_index < len(active_class_names) else "unknown"
+        minimum_signal = 0.35 if mode in {"hair", "nail"} else None
         is_known = (
             confidence >= COSMETIC_UNKNOWN_THRESHOLD
             if mode == "skincare" and COSMETIC_UNKNOWN_THRESHOLD is not None
+            else confidence >= minimum_signal if minimum_signal is not None
             else None
         )
         predicted_class = candidate_class if is_known is not False else "unknown"
@@ -411,15 +470,25 @@ async def predict_skin(file: UploadFile = File(...), mode: str = Form("condition
         return {
             "success": True,
             "mode": mode,
+            "context_change": context_change if context_change in {"", "stable", "changing", "worsening"} else "",
+            "context_duration": context_duration if context_duration in {
+                "", "under_2_weeks", "2_weeks_to_3_months", "over_3_months"
+            } else "",
             "predicted_class": predicted_class,
             "candidate_class": candidate_class,
             "is_known": is_known,
+            "uncertainty_reason": "below_heuristic_threshold" if is_known is False else None,
             "confidence": confidence,
-            "unknown_threshold": COSMETIC_UNKNOWN_THRESHOLD if mode == "skincare" else None,
+            "unknown_threshold": COSMETIC_UNKNOWN_THRESHOLD if mode == "skincare" else minimum_signal,
             "all_probabilities": {active_class_names[i]: float(predictions[0][i]) for i in range(len(active_class_names))}
         }
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Image processing failed: {str(e)}")
+    except HTTPException:
+        raise
+    except (UnidentifiedImageError, OSError, ValueError):
+        raise HTTPException(status_code=422, detail="The uploaded file is not a supported image. Please choose a clear JPG, PNG, or WEBP photo.") from None
+    except Exception:
+        logger.exception("Image prediction failed.")
+        raise HTTPException(status_code=503, detail="Image analysis could not be completed.") from None
 
 # Optional: Serve frontend static files directly if needed
 frontend_path = Path(__file__).resolve().parent / "frontend"

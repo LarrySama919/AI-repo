@@ -537,8 +537,9 @@
     document.dispatchEvent(new CustomEvent("skinwise:view", { detail: name }));
 
     const show = () => {
-      outgoing.classList.remove("is-active");
       incoming.classList.add("is-active");
+      if (outgoing?.contains(document.activeElement)) focusVisibleHeading(incoming);
+      outgoing?.classList.remove("is-active");
       window.scrollTo({ top: 0, behavior: "instant" });
       animateViewIn(incoming);
     };
@@ -1160,6 +1161,17 @@
     updateAnalysisProductControls();
   }
 
+  function clearIngredientRecommendationUI() {
+    analysisProductTrack.replaceChildren();
+    refreshAnalysisProductCarousel();
+    const title = $("#product-results-title");
+    title.textContent = "";
+    title.hidden = true;
+    const disclaimer = $("#product-disclaimer");
+    disclaimer.textContent = "";
+    disclaimer.hidden = true;
+  }
+
   previousProductButton.addEventListener("click", () => goToAnalysisProductPage(activeProductPage - 1));
   nextProductButton.addEventListener("click", () => goToAnalysisProductPage(activeProductPage + 1));
   analysisProductTrack.addEventListener("scroll", updateAnalysisProductControls, { passive: true });
@@ -1208,12 +1220,41 @@
 
   function modeTitle(mode) {
     if (mode === "hair") return "Hair & scalp analysis";
+    if (mode === "nail") return "Nail analysis";
     if (mode === "condition") return "Condition & risk assessment";
     return "Skin care analysis";
   }
 
+  function updateScanCategoryStatus() {
+    const select = $("#scan-category");
+    const selectedLabel = select.selectedOptions[0]?.textContent.trim() || "Unselected";
+    $("#scan-category-status").textContent = "Active scan: " + selectedLabel;
+  }
+
   function modePreview(mode) {
     return mode === "skincare" ? "assets/face-scan.png" : "assets/body-scan.png";
+  }
+
+  function focusVisibleHeading(container) {
+    const target = container?.querySelector("[data-step-focus], h1, h2, h3, [tabindex='-1']");
+    if (!target) return;
+    if (!target.hasAttribute("tabindex") && !target.matches("button, a, input, select, textarea")) {
+      target.setAttribute("tabindex", "-1");
+    }
+    target.focus({ preventScroll: true });
+  }
+
+  function activateScanStep(step) {
+    step.classList.add("is-active");
+    step.removeAttribute("inert");
+    step.setAttribute("aria-hidden", "false");
+  }
+
+  function deactivateScanStep(step, destination) {
+    if (step.contains(document.activeElement)) focusVisibleHeading(destination);
+    step.classList.remove("is-active");
+    step.setAttribute("aria-hidden", "true");
+    step.setAttribute("inert", "");
   }
 
   function showStep(id, dir = 1) {
@@ -1229,36 +1270,23 @@
       scanPhaseViewport.scrollLeft = 0;
     }
     if (outgoing === incoming) {
-      if (incomingIsPhase) {
-        incoming.removeAttribute("inert");
-        incoming.setAttribute("aria-hidden", "false");
-      }
+      activateScanStep(incoming);
       return;
     }
 
     if (outgoingIsPhase && incomingIsPhase) {
-      outgoing.classList.remove("is-active");
-      outgoing.setAttribute("aria-hidden", "true");
-      outgoing.setAttribute("inert", "");
-      incoming.classList.add("is-active");
-      incoming.setAttribute("aria-hidden", "false");
-      incoming.removeAttribute("inert");
+      activateScanStep(incoming);
+      deactivateScanStep(outgoing, incoming);
       return;
     }
 
     const swap = () => {
-      if (outgoing) outgoing.classList.remove("is-active");
-      if (outgoingIsPhase) {
-        outgoing.setAttribute("aria-hidden", "true");
-        outgoing.setAttribute("inert", "");
-      }
-      incoming.classList.add("is-active");
-      if (incomingIsPhase) {
-        incoming.setAttribute("aria-hidden", "false");
-        incoming.removeAttribute("inert");
-      } else if (outgoingIsPhase) {
+      activateScanStep(incoming);
+      if (outgoing) deactivateScanStep(outgoing, incoming);
+      if (!incomingIsPhase && outgoingIsPhase) {
         scanPhaseViewport.hidden = true;
       }
+      focusVisibleHeading(incoming);
       gsap.fromTo(
         incoming.children,
         { x: 30 * dir, opacity: 0 },
@@ -1277,6 +1305,13 @@
   function beginScan() {
     const alreadyOnScanView = currentView === "scan";
     scanMode = "skincare";
+    $("#scan-category").value = "skincare";
+    refreshAnimatedDropdown($("#scan-category"));
+    updateScanCategoryStatus();
+    $("#scan-context-change").value = "";
+    refreshAnimatedDropdown($("#scan-context-change"));
+    $("#scan-context-duration").value = "";
+    refreshAnimatedDropdown($("#scan-context-duration"));
     resetScanFlow();
     switchView("scan");
     showStep("step-upload");
@@ -1324,11 +1359,7 @@
     $("#result-worsening-warning").hidden = true;
     $("#skincare-tips").replaceChildren();
     $("#skincare-tips").hidden = true;
-    analysisProductTrack.replaceChildren();
-    refreshAnalysisProductCarousel();
-    $("#product-results-title").hidden = true;
-    $("#product-disclaimer").textContent = "";
-    $("#product-disclaimer").hidden = true;
+    clearIngredientRecommendationUI();
     const doctorButton = $("#result-doctor-button");
     if (doctorButton) doctorButton.hidden = true;
     $("#result-summary").textContent = `${modeTitle(scanMode)} · Ready for review`;
@@ -1346,11 +1377,18 @@
   });
   $("#quick-scan").addEventListener("click", beginScan);
   $("#new-scan-button").addEventListener("click", beginScan);
+  $("#scan-category").addEventListener("change", (event) => {
+    scanMode = event.target.value;
+    updateScanCategoryStatus();
+    resetScanFlow();
+  });
 
   /* Upload the selected image to the prediction API. */
   const dropzone = $("#dropzone");
   async function uploadImage(file) {
     if (!file) return;
+    scanMode = $("#scan-category").value;
+    updateScanCategoryStatus();
     if (uploadController) uploadController.abort();
     uploadController = null;
     selectedImage = null;
@@ -1376,8 +1414,10 @@
     qc.className = "quality-check show";
     $("#quality-status-mark").dataset.status = "loading";
     $("#quality-text").textContent = scanMode === "hair"
-      ? "Analyzing photo with the hair model…"
-      : "Analyzing photo with the skin models…";
+      ? "Analyzing photo with the hair and scalp model…"
+      : scanMode === "nail"
+        ? "Analyzing photo with the nail image model…"
+        : "Analyzing photo with the selected skin models…";
     dropzone.classList.add("is-scanning");
 
     const controller = new AbortController();
@@ -1385,10 +1425,19 @@
     const formData = new FormData();
     formData.append("file", file);
     formData.append("mode", scanMode);
+    formData.append("context_change", $("#scan-context-change").value);
+    formData.append("context_duration", $("#scan-context-duration").value);
 
     gsap.fromTo(beam, { top: "-34%" }, { top: "104%", duration: 1.1, ease: "power1.inOut", repeat: 1, yoyo: true });
     try {
-      const endpoint = scanMode === "hair" ? "/api/predict" : "/api/analyze-skin";
+      const endpoint = ["hair", "nail"].includes(scanMode) ? "/api/predict" : "/api/analyze-skin";
+      const submittedMode = formData.get("mode");
+      if (endpoint === "/api/predict") {
+        console.info("[Skinwise AI request]", { endpoint, mode: submittedMode });
+      }
+      if (submittedMode !== scanMode) {
+        throw new Error("The selected scan category changed before upload. Please select it again and retry.");
+      }
       const response = await fetch(endpoint, {
         method: "POST",
         body: formData,
@@ -1404,15 +1453,15 @@
         throw new Error(result && typeof result.detail === "string" ? result.detail : "The prediction service could not analyze this image.");
       }
       const validScore = (value) => Number.isFinite(value) && value >= 0 && value <= 1;
-      const validDualResult = result && result.success === true &&
+      const validDualResult = result && result.success === true && result.mode === scanMode &&
         result.disease && result.cosmetic &&
         typeof result.disease.label === "string" && typeof result.cosmetic.label === "string" &&
         validScore(result.disease.confidence) && validScore(result.cosmetic.confidence) &&
         typeof result.disease.is_known === "boolean" && typeof result.cosmetic.is_known === "boolean";
-      const validHairResult = result && result.success === true &&
+      const validHairResult = result && result.success === true && result.mode === scanMode &&
         typeof result.predicted_class === "string" && result.predicted_class.trim() &&
         validScore(result.confidence);
-      if (scanMode === "hair" ? !validHairResult : !validDualResult) {
+      if (["hair", "nail"].includes(scanMode) ? !validHairResult : !validDualResult) {
         throw new Error("The prediction service returned incomplete prediction data.");
       }
       if (uploadController !== controller) return;
@@ -1554,38 +1603,9 @@
     });
   });
 
-  function appendProductImage(imageFrame, product) {
-    const fallbackImage = "/frontend/assets/products/default-product.svg";
-    const candidateImage = typeof product.image === "string" ? product.image.trim() : "";
-    const safeLocalImage = /^\/frontend\/assets\/products\/[a-z0-9_-]+\.(svg|png|jpe?g|webp)$/i.test(candidateImage);
-    const safeRemoteImage = (() => {
-      try {
-        const url = new URL(candidateImage);
-        return url.protocol === "https:" && !url.username && !url.password &&
-          /\.(png|jpe?g|webp|gif)$/i.test(url.pathname);
-      } catch {
-        return false;
-      }
-    })();
-    const image = document.createElement("img");
-    image.alt = "";
-    image.loading = "lazy";
-    image.decoding = "async";
-    let triedFallback = false;
-    image.onerror = () => {
-      if (!triedFallback && image.src !== new URL(fallbackImage, window.location.href).href) {
-        triedFallback = true;
-        image.src = fallbackImage;
-      } else {
-        image.onerror = null;
-        imageFrame.hidden = true;
-      }
-    };
-    image.src = safeLocalImage || safeRemoteImage ? candidateImage : fallbackImage;
-    imageFrame.append(image);
-  }
 
   function presentResult() {
+    clearIngredientRecommendationUI();
     const classNames = {
       akiec: "Actinic keratoses",
       bcc: "Basal cell carcinoma",
@@ -1605,7 +1625,14 @@
       "pores": "Visible pores",
       "wrinkles": "Wrinkles",
     };
-    const dualResult = Boolean(predictionResult?.disease && predictionResult?.cosmetic);
+    const responseMode = predictionResult?.mode || predictionResult?.category || "";
+    const responseCategories = [predictionResult?.mode, predictionResult?.category]
+      .filter((category) => typeof category === "string" && category.length > 0);
+    const responseIsSkincare = scanMode === "skincare" && responseCategories.length > 0 &&
+      responseCategories.every((category) => category === "skincare");
+    const dualResult = ["skincare", "condition"].includes(scanMode) &&
+      responseMode === scanMode &&
+      Boolean(predictionResult?.disease && predictionResult?.cosmetic);
     const selectedResult = dualResult
       ? scanMode === "condition" ? predictionResult.disease : predictionResult.cosmetic
       : null;
@@ -1629,15 +1656,24 @@
     };
 
     if (dualResult) {
-      $("#result-disease-label").textContent = predictionResult.disease.label === "Unknown / uncertain"
-        ? predictionResult.disease.label : displayLabel(predictionResult.disease.label);
+      $("#result-disease-label").textContent = predictionResult.disease.is_known
+        ? displayLabel(predictionResult.disease.label)
+        : `Uncertain · ${displayLabel(predictionResult.disease.candidate_label)}`;
       $("#result-disease-detail").textContent = describeModel(predictionResult.disease);
       $("#result-cosmetic-label").textContent = predictionResult.cosmetic.label === "Unknown / uncertain"
         ? predictionResult.cosmetic.label : displayLabel(predictionResult.cosmetic.label);
       $("#result-cosmetic-detail").textContent = describeModel(predictionResult.cosmetic);
-      $("#result-prediction").textContent = "The two models classify different image categories; neither output is a diagnosis.";
+      $("#result-prediction").textContent = scanMode === "condition"
+        ? `Closest skin-mark pattern: ${displayLabel(predictionResult.disease.candidate_label)}. This model has no calibrated acceptance threshold, so treat this as an uncertain image pattern, not a diagnosis.`
+        : "The two models classify different image categories; neither output is a diagnosis.";
       $("#result-confidence-detail").textContent = predictionResult.safety?.message || predictionResult.disclaimer;
     } else {
+      const excludedCategory = scanMode === "hair" ? "Not included in hair/scalp analysis"
+        : scanMode === "nail" ? "Not included in nail analysis" : "Not included in this analysis";
+      $("#result-disease-label").textContent = excludedCategory;
+      $("#result-disease-detail").textContent = "";
+      $("#result-cosmetic-label").textContent = excludedCategory;
+      $("#result-cosmetic-detail").textContent = "";
       const candidateName = predictionResult
         ? displayLabel(predictionResult.candidate_class || predictionResult.predicted_class)
         : "No live prediction available. Upload a photo to run an analysis.";
@@ -1650,7 +1686,11 @@
     }
     const highConcern = dualResult
       ? Boolean(predictionResult.safety?.professional_review_recommended)
-      : Boolean(predictionResult && scanMode === "condition" && ["mel", "bcc", "akiec"].includes(predictionResult.predicted_class));
+      : Boolean(predictionResult && (
+        ["changing", "worsening"].includes(predictionResult.context_change) ||
+        (scanMode === "condition" && ["mel", "bcc", "akiec"].includes(predictionResult.predicted_class)) ||
+        (scanMode === "nail" && /melanoma/i.test(predictionResult.predicted_class || predictionResult.candidate_class || ""))
+      ));
     $("#result-summary").textContent = `${modeTitle(scanMode)} · Results ready`;
     updateResultWarning(highConcern, false, predictionResult.safety?.message || "");
     const tipsList = $("#skincare-tips");
@@ -1668,71 +1708,71 @@
     const productContainer = $("#analysis-products");
     productContainer.replaceChildren();
     const productDisclaimer = $("#product-disclaimer");
-    const recommendationData = dualResult ? predictionResult.product_recommendations : null;
-    const recommendedProducts = scanMode === "skincare" && !isUnknown && !highConcern && Array.isArray(recommendationData?.products)
-      ? recommendationData.products : [];
-    recommendedProducts.forEach((product) => {
+    const recommendationsSuppressed = Boolean(
+      predictionResult?.suppress_ingredients || predictionResult?.ingredients_suppressed
+    );
+    const recommendationData = dualResult && responseIsSkincare
+      ? predictionResult.ingredient_recommendations : null;
+    const recommendedIngredients = !recommendationsSuppressed && !isUnknown && !highConcern &&
+      Array.isArray(recommendationData)
+      ? recommendationData.filter((recommendation) =>
+        recommendation && typeof recommendation.ingredient === "string" && recommendation.ingredient.trim()
+      )
+      : [];
+    recommendedIngredients.forEach((recommendation) => {
       const card = document.createElement("article");
       card.className = "analysis-product";
-      const imageFrame = document.createElement("div");
-      imageFrame.className = "analysis-product-image";
-      const image = document.createElement("img");
-      image.alt = "";
-      image.loading = "lazy";
-      image.decoding = "async";
-      const fallbackImage = "/frontend/assets/products/default-product.svg";
-      const imagePath = typeof product.image === "string" &&
-        (product.image.startsWith("/frontend/assets/products/") ||
-          product.image.startsWith("https://res.cloudinary.com/goufbrfu/image/upload/")) &&
-        !product.image.split("/").includes("..") && !product.image.includes("\\")
-        ? product.image : fallbackImage;
-      image.onerror = () => {
-        image.onerror = null;
-        image.src = fallbackImage;
-      };
-      image.src = imagePath;
-      imageFrame.append(image);
-      appendProductImage(imageFrame, product);
       const content = document.createElement("div");
       content.className = "analysis-product-content";
       const category = document.createElement("span");
-      category.textContent = product.category || "Product type";
+      category.textContent = "Ingredient";
       const name = document.createElement("h4");
-      name.textContent = product.name || "Skincare product type";
+      name.textContent = recommendation.ingredient || "Skincare ingredient";
       const description = document.createElement("p");
-      description.textContent = product.description || "General product information.";
+      description.textContent = recommendation.why || "General ingredient information.";
       content.append(category, name, description);
-      card.append(imageFrame, content);
+      card.append(content);
       productContainer.append(card);
     });
     refreshAnalysisProductCarousel();
-    $("#product-results-title").hidden = recommendedProducts.length === 0;
-    if (recommendedProducts.length) {
-      const concernTitle = String(recommendationData.concern || "skin care").replace(/_/g, " ");
-      $("#product-results-title").textContent = `Product ideas for ${concernTitle}`;
-      productDisclaimer.textContent = predictionResult.product_disclaimer || "Product types are general information, not individualized treatment.";
+    $("#product-results-title").hidden = recommendedIngredients.length === 0;
+    if (recommendedIngredients.length) {
+      $("#product-results-title").textContent = "Ingredients to look for";
+      productDisclaimer.textContent = predictionResult.recommendation_disclaimer || "Ingredient information is general and non-medical, not a diagnosis or treatment plan.";
       productDisclaimer.hidden = false;
     } else {
+      clearIngredientRecommendationUI();
       productDisclaimer.hidden = true;
     }
     if (isUnknown) {
-      $("#result-guidance-title").textContent = "No supported class recognized";
+      $("#result-guidance-title").textContent = scanMode === "hair"
+        ? "Uncertain scalp result"
+        : scanMode === "nail" ? "Uncertain nail result" : "No supported class recognized";
       $("#result-guidance-note").textContent = highConcern
-        ? (predictionResult.safety?.message || "A model signal warrants professional review. Product suggestions are withheld.")
-        : "This model has not accepted the selected output. No tailored skincare tips are shown; contact a qualified clinician about a changing or concerning area.";
+        ? (predictionResult.safety?.message || "A model signal warrants professional review. Ingredient suggestions are withheld.")
+        : scanMode === "hair"
+          ? "This image does not clearly match a supported scalp class. Use gentle, fragrance-free scalp care, avoid acne spot treatments, and consult a dermatologist if the area persists or changes."
+          : scanMode === "nail"
+            ? "This image does not clearly match a supported nail class. Avoid irritating products and consult a qualified clinician about persistent or changing nail changes."
+            : "This model has not accepted the selected output. No tailored skincare tips are shown; contact a qualified clinician about a changing or concerning area.";
     } else if (highConcern) {
       $("#result-guidance-title").textContent = "Professional assessment recommended";
-      $("#result-guidance-note").textContent = predictionResult.safety?.message || "A model signal warrants professional review. It is not a diagnosis or cancer probability; product suggestions are withheld.";
+      $("#result-guidance-note").textContent = predictionResult.safety?.message ||
+        (["changing", "worsening"].includes(predictionResult.context_change)
+          ? "You reported that this area is new, changing, or worsening. Consider professional assessment. This image result is not a diagnosis."
+          : "A model signal warrants professional review. It is not a diagnosis or cancer probability; ingredient suggestions are withheld.");
     } else {
       $("#result-guidance-title").textContent = scanMode === "hair"
         ? "Hair & scalp information"
-        : "General skincare tips";
+        : scanMode === "nail" ? "Nail image information" : "General skincare tips";
       $("#result-guidance-note").textContent = scanMode === "hair"
         ? "This dataset-label prediction is educational, not a diagnosis or treatment recommendation. A clinician can assess hair loss or scalp symptoms."
-        : predictionResult.disclaimer || "General information only; these tips are not a diagnosis or treatment plan.";
+        : scanMode === "nail"
+          ? "This dataset-label prediction is educational, not a diagnosis or treatment recommendation. Ask a qualified clinician about a new or changing nail mark."
+          : predictionResult.disclaimer || "General information only; these tips are not a diagnosis or treatment plan.";
     }
     const historyLabel = dualResult
-      ? (isUnknown ? "Unknown / uncertain" : displayLabel(selectedResult.label))
+      ? (isUnknown ? `Uncertain · ${displayLabel(selectedResult.candidate_label)}` : displayLabel(selectedResult.label))
       : (isUnknown ? "Unknown / uncertain" : predictionResult ? displayLabel(predictionResult.predicted_class) : "No model result");
     const historyEntry = {
       id: createScanId(),
@@ -1742,18 +1782,22 @@
       createdAt: new Date().toISOString(),
       tracked: false,
       concern: Boolean(highConcern || isUnknown),
+      symptoms: {
+        change: predictionResult.context?.change === "worsening" ? "Getting worse"
+          : predictionResult.context?.change === "changing" ? "New or changing"
+            : predictionResult.context?.change === "stable" ? "Stable" : "",
+        duration: predictionResult.context?.duration || predictionResult.context_duration || ""
+      },
       guidanceTitle: $("#result-guidance-title").textContent,
       guidanceNote: $("#result-guidance-note").textContent,
       skincareTips,
-      productTitle: recommendedProducts.length ? $("#product-results-title").textContent : "",
-      products: recommendedProducts.map((product) => ({
-        category: product.category || "Product type",
-        name: product.name || "Skincare product type",
-        description: product.description || "General product information.",
-        image: product.image || ""
+      productTitle: recommendedIngredients.length ? $("#product-results-title").textContent : "",
+      ingredients: recommendedIngredients.map((recommendation) => ({
+        ingredient: recommendation.ingredient || "",
+        why: recommendation.why || ""
       })),
-      productDisclaimer: recommendedProducts.length
-        ? predictionResult.product_disclaimer || "Product types are general information, not individualized treatment."
+      productDisclaimer: recommendedIngredients.length
+        ? predictionResult.recommendation_disclaimer || "Ingredient information is general and non-medical, not a diagnosis or treatment plan."
         : ""
     };
     if (predictionResult) {
@@ -1964,7 +2008,8 @@
       const date = new Date(entry.createdAt).toLocaleString();
       const title = entry.mode === "hair"
         ? "Hair & scalp analysis"
-        : entry.mode === "condition" ? "Skin condition & risk assessment" : "Skin care & cosmetic analysis";
+        : entry.mode === "nail" ? "Nail analysis"
+          : entry.mode === "condition" ? "Skin condition & risk assessment" : "Skin care & cosmetic analysis";
       const status = entry.concern
         ? "Model signal needs professional assessment. No product suggestions were provided."
         : "Model output is informational only and is not a diagnosis.";
@@ -1999,7 +2044,8 @@
     list.innerHTML = trackedScans.map(({ entry, index }) => {
       const title = entry.mode === "hair"
         ? "Hair & scalp analysis"
-        : entry.mode === "condition" ? "Skin condition analysis" : "Skin care analysis";
+        : entry.mode === "nail" ? "Nail analysis"
+          : entry.mode === "condition" ? "Skin condition analysis" : "Skin care analysis";
       const date = new Date(entry.createdAt);
       const day = Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString(undefined, { day: "2-digit" });
       const month = Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString(undefined, { month: "short" });
@@ -2054,7 +2100,7 @@
   function openProgressDetail(index) {
     const scans = getScans();
     const entry = scans[index];
-    if (!entry || !entry.tracked || !["skincare", "condition", "hair"].includes(entry.mode)) return;
+    if (!entry || !entry.tracked || !["skincare", "condition", "hair", "nail"].includes(entry.mode)) return;
     if (typeof entry.id !== "string" || !entry.id) {
       entry.id = createScanId();
       localStorage.setItem("skinwise.scans", JSON.stringify(scans));
@@ -2064,7 +2110,8 @@
     const date = new Date(entry.createdAt);
     const title = entry.mode === "hair"
       ? "Hair & scalp analysis"
-      : entry.mode === "condition" ? "Skin condition analysis" : "Skin care analysis";
+      : entry.mode === "nail" ? "Nail analysis"
+        : entry.mode === "condition" ? "Skin condition analysis" : "Skin care analysis";
     const score = Math.max(0, Math.min(100, Math.round(Number(entry.confidence) || 0)));
     $("#progress-detail-date").textContent = Number.isNaN(date.getTime()) ? "Saved analysis" : date.toLocaleString();
     $("#progress-detail-title").textContent = String(entry.label || "Unknown / uncertain");
@@ -2091,24 +2138,25 @@
     });
     tipsSection.hidden = tips.length === 0;
 
-    const products = Array.isArray(entry.products) ? entry.products : [];
+    const ingredients = entry.mode === "skincare" && Array.isArray(entry.ingredients)
+      ? entry.ingredients : [];
     const productsSection = $("#progress-detail-products-section");
     const productsList = $("#progress-detail-products");
     productsList.replaceChildren();
-    products.forEach((product) => {
+    ingredients.forEach((recommendation) => {
       const card = document.createElement("article");
       card.className = "progress-detail-product";
       const category = document.createElement("small");
-      category.textContent = String(product.category || "Product type");
+      category.textContent = "Ingredient";
       const name = document.createElement("strong");
-      name.textContent = String(product.name || "Skincare product type");
+      name.textContent = String(recommendation.ingredient || "Skincare ingredient");
       const description = document.createElement("p");
-      description.textContent = String(product.description || "General product information.");
+      description.textContent = String(recommendation.why || "General ingredient information.");
       card.append(category, name, description);
       productsList.append(card);
     });
-    productsSection.hidden = products.length === 0;
-    $("#progress-detail-products-title").textContent = String(entry.productTitle || "Product ideas");
+    productsSection.hidden = ingredients.length === 0;
+    $("#progress-detail-products-title").textContent = String(entry.productTitle || "Ingredients to look for");
     $("#progress-detail-product-note").textContent = String(entry.productDisclaimer || "");
     const followUp = entry.followUp && typeof entry.followUp === "object" ? entry.followUp : {};
     $("#progress-followup-change").value = typeof followUp.change === "string" ? followUp.change : "";
@@ -2129,7 +2177,7 @@
   function openHistoryResult(index) {
     const scans = getScans();
     const entry = scans[index];
-    if (!entry || !["skincare", "condition", "hair"].includes(entry.mode)) return;
+    if (!entry || !["skincare", "condition", "hair", "nail"].includes(entry.mode)) return;
     const confidence = Number(entry.confidence);
     if (!Number.isFinite(confidence)) return;
 
@@ -2138,6 +2186,8 @@
       localStorage.setItem("skinwise.scans", JSON.stringify(scans));
     }
     scanMode = entry.mode;
+    $("#scan-category").value = entry.mode;
+    refreshAnimatedDropdown($("#scan-category"));
     resetScanFlow();
     activeHistoryEntryId = entry.id;
     switchView("scan");
@@ -2154,7 +2204,7 @@
     $("#result-summary").textContent = `${modeTitle(entry.mode)} · Saved result`;
     $("#result-guidance-title").textContent = entry.guidanceTitle || (entry.concern
       ? "Professional assessment recommended"
-      : entry.mode === "hair" ? "Hair & scalp information" : "General care ideas");
+      : entry.mode === "hair" ? "Hair & scalp information" : entry.mode === "nail" ? "Nail information" : "General care ideas");
     $("#result-guidance-note").textContent = entry.guidanceNote || (entry.concern
       ? "This saved result was flagged for professional assessment. It is not a diagnosis."
       : "Care ideas were not saved for this older analysis. This result is informational and is not a diagnosis.");
@@ -2172,34 +2222,32 @@
       tipsList.append(item);
     });
     tipsList.hidden = tipsList.children.length === 0;
-    const products = Array.isArray(entry.products) ? entry.products : [];
+    const ingredients = entry.mode === "skincare" && Array.isArray(entry.ingredients)
+      ? entry.ingredients : [];
     const productContainer = $("#analysis-products");
     productContainer.replaceChildren();
-    products.forEach((product) => {
+    ingredients.forEach((recommendation) => {
       const card = document.createElement("article");
       card.className = "analysis-product";
-      const imageFrame = document.createElement("div");
-      imageFrame.className = "analysis-product-image";
-      appendProductImage(imageFrame, product);
       const category = document.createElement("span");
-      category.textContent = String(product.category || "Product type");
+      category.textContent = "Ingredient";
       const name = document.createElement("h4");
-      name.textContent = String(product.name || "Skincare product type");
+      name.textContent = String(recommendation.ingredient || "Skincare ingredient");
       const description = document.createElement("p");
-      description.textContent = String(product.description || "General product information.");
+      description.textContent = String(recommendation.why || "General ingredient information.");
       const content = document.createElement("div");
       content.className = "analysis-product-content";
       content.append(category, name, description);
-      card.append(imageFrame, content);
+      card.append(content);
       productContainer.append(card);
     });
     refreshAnalysisProductCarousel();
     const productTitle = $("#product-results-title");
-    productTitle.textContent = entry.productTitle || "Product ideas";
-    productTitle.hidden = products.length === 0;
+    productTitle.textContent = ingredients.length ? (entry.productTitle || "Ingredients to look for") : "";
+    productTitle.hidden = ingredients.length === 0;
     const productDisclaimer = $("#product-disclaimer");
-    productDisclaimer.textContent = entry.productDisclaimer || "";
-    productDisclaimer.hidden = products.length === 0 || !entry.productDisclaimer;
+    productDisclaimer.textContent = ingredients.length ? (entry.productDisclaimer || "") : "";
+    productDisclaimer.hidden = ingredients.length === 0 || !entry.productDisclaimer;
     $("#result-confidence").dataset.count = String(score);
     $("#result-confidence").dataset.suffix = "%";
     runCounters($("#step-result"));
