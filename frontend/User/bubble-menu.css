@@ -33,11 +33,11 @@
 
 .bubble-menu .toggle-bubble { position: relative; isolation: isolate; will-change: transform; }
 .bubble-menu .toggle-bubble {
-  width: 58px;
-  height: 58px;
+  width: 64px;
+  height: 64px;
   overflow: visible;
-  box-shadow: 0 14px 32px rgba(36,57,50,.24), inset 0 1px 0 rgba(255,255,255,.95);
-  transition: transform .24s cubic-bezier(.2,.75,.25,1), box-shadow .24s ease;
+  box-shadow: none;
+  transition: transform .24s cubic-bezier(.2,.75,.25,1);
 }
 .bubble-menu .toggle-bubble::before {
   content: "";
@@ -52,8 +52,8 @@
   opacity: 0;
   transition: opacity .16s ease;
   pointer-events: none;
+  display: none;
 }
-.bubble-menu .toggle-bubble:hover::before { opacity: .7; }
 
 .bubble-menu .toggle-bubble::after {
   content: "";
@@ -71,49 +71,35 @@
   opacity: .88;
   animation: menu-specular-orbit 3.2s linear infinite;
   pointer-events: none;
+  display: none;
 }
 
 .bubble-menu .toggle-bubble:hover {
   transform: translateY(-4px) scale(1.08);
-  box-shadow: 0 20px 42px rgba(36,57,50,.3), inset 0 1px 0 rgba(255,255,255,.95);
+  box-shadow: none;
 }
 .bubble-menu .toggle-bubble:focus-visible { outline: 3px solid rgba(111,158,120,.58); outline-offset: 7px; }
 .bubble-menu .toggle-bubble:active { transform: scale(.94); }
 
-.bubble-menu .menu-orb {
+.bubble-menu .menu-pet-animation {
   position: absolute;
-  left: var(--orb-x, 50%);
-  top: var(--orb-y, 50%);
-  z-index: 1;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
+  top: 50%;
+  left: 50%;
+  z-index: 2;
+  width: 70%;
+  height: 70%;
   transform: translate(-50%, -50%);
-  transition: left .28s cubic-bezier(.2,.75,.25,1), top .28s cubic-bezier(.2,.75,.25,1);
+  object-fit: contain;
   pointer-events: none;
-}
-.bubble-menu .menu-orb::before,
-.bubble-menu .menu-orb::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-}
-.bubble-menu .menu-orb::before {
-  background: radial-gradient(circle at 38% 32%, #fff 0%, rgba(198,239,205,.96) 18%, rgba(86,177,112,.78) 48%, rgba(58,139,87,.16) 82%, transparent 100%);
-  box-shadow: 0 0 8px rgba(139,222,158,.9), 0 0 20px rgba(91,188,119,.68), 0 0 34px rgba(78,163,105,.34);
-  animation: menu-orb-pulse 1.8s ease-in-out infinite;
-}
-.bubble-menu .menu-orb::after {
-  border: 1px solid rgba(136,210,153,.78);
-  box-shadow: 0 0 10px rgba(103,191,126,.38);
-  animation: menu-orb-ripple 2.2s ease-out infinite;
 }
 
 .bubble-menu .menu-btn {
-  border: 1px solid rgba(255,255,255,.92);
-  background: linear-gradient(145deg, rgba(255,255,255,.72), var(--menu-bg, #fff));
+  border: 0;
+  background-color: transparent;
+  background-image: url("assets/skinwise-bubble-menu-button.png?v=1");
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
   cursor: pointer;
   display: grid;
   place-items: center;
@@ -153,22 +139,11 @@
   to { transform: rotate(1turn); }
 }
 
-@keyframes menu-orb-pulse {
-  50% { transform: scale(.76); filter: brightness(.82); }
-}
-
-@keyframes menu-orb-ripple {
-  0% { transform: scale(.7); opacity: .9; }
-  100% { transform: scale(1.7); opacity: 0; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .bubble-menu .toggle-bubble,
-  .bubble-menu .menu-orb { transition: none; }
+  .bubble-menu .menu-pet-animation { transition: none; }
   .bubble-menu .toggle-bubble:hover { transform: none; }
   .bubble-menu .toggle-bubble::after { animation: none; }
-  .bubble-menu .menu-orb::before,
-  .bubble-menu .menu-orb::after { animation: none; }
   .bubble-menu .specular-sweep-line { display: none; }
 }
 

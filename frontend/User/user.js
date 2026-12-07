@@ -87,6 +87,69 @@
     return;
   }
 
+  function syncDashboardPetWalkFrames() {
+    if (
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      new URLSearchParams(location.search).has("static")
+    ) return;
+
+    const walker = $(".skinwise-pet-walker");
+    if (!walker) return;
+
+    const walkCycleMs = 43600;
+    const gifCycleMs = 5450;
+    const finalFrameHoldMs = 500;
+    const frameStepMs = 50;
+    const frameWidth = 160;
+    const frameHeight = 198;
+    const sheetColumns = 10;
+    const sprites = $$(".skinwise-pet-sprite--right, .skinwise-pet-sprite--left", walker)
+      .map((canvas) => {
+        const context = canvas.getContext("2d");
+        const sheet = new Image();
+        sheet.onload = () => { lastFrame = -1; };
+        sheet.src = new URL(canvas.dataset.petSheet, document.baseURI).href;
+        return { canvas, context, sheet };
+      });
+    let lastFrame = -1;
+    let startedAt = performance.now();
+
+    const drawFrame = () => {
+      const walkAnimation = walker.getAnimations().find(
+        (animation) => animation.animationName === "skinwise-pet-walk"
+      );
+      const currentTime = Number.isFinite(walkAnimation?.currentTime)
+        ? walkAnimation.currentTime
+        : performance.now() - startedAt;
+      const cycleTime = ((currentTime % walkCycleMs) + walkCycleMs) % walkCycleMs;
+      const gifTime = cycleTime % gifCycleMs;
+      const frame = gifTime >= gifCycleMs - finalFrameHoldMs
+        ? 99
+        : Math.min(98, Math.floor(gifTime / frameStepMs));
+      walker.dataset.petFacing = cycleTime < walkCycleMs / 2 ? "right" : "left";
+
+      if (frame !== lastFrame) {
+        sprites.forEach(({ canvas, context, sheet }) => {
+          if (!context || !sheet.complete || !sheet.naturalWidth) return;
+          const sourceX = (frame % sheetColumns) * frameWidth;
+          const sourceY = Math.floor(frame / sheetColumns) * frameHeight;
+          context.clearRect(0, 0, frameWidth, frameHeight);
+          context.drawImage(
+            sheet,
+            sourceX, sourceY, frameWidth, frameHeight,
+            0, 0, canvas.width, canvas.height
+          );
+        });
+        lastFrame = frame;
+      }
+      window.requestAnimationFrame(drawFrame);
+    };
+
+    drawFrame();
+  }
+
+  syncDashboardPetWalkFrames();
+
   const dropdownRecords = [];
   const dropdownBySelect = new WeakMap();
   const reduceDropdownMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
