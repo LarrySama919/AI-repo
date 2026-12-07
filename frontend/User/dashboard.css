@@ -141,11 +141,19 @@ img { max-width: 100%; }
   filter: drop-shadow(0 3px 2px rgba(36, 57, 50, .12));
   animation: skinwise-pet-walk 43.6s linear infinite;
   will-change: left;
+  pointer-events: auto;
 }
 .skinwise-pet-sprite { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; }
-.skinwise-pet-sprite--right { opacity: 1; animation: skinwise-pet-face-right 43.6s steps(1, end) infinite; }
-.skinwise-pet-sprite--left { opacity: 0; animation: skinwise-pet-face-left 43.6s steps(1, end) infinite; }
+.skinwise-pet-sprite--right { opacity: 1; }
+.skinwise-pet-sprite--left { opacity: 0; }
+.skinwise-pet-walker[data-pet-facing="left"] .skinwise-pet-sprite--right { opacity: 0; }
+.skinwise-pet-walker[data-pet-facing="left"] .skinwise-pet-sprite--left { opacity: 1; }
+.skinwise-pet-sprite--idle { display: none; }
 .skinwise-pet-sprite--still { display: none; }
+.skinwise-pet-walker:hover { animation-play-state: paused; }
+.skinwise-pet-walker:hover .skinwise-pet-sprite--right,
+.skinwise-pet-walker:hover .skinwise-pet-sprite--left { display: none; }
+.skinwise-pet-walker:hover .skinwise-pet-sprite--idle { display: block; }
 @keyframes skinwise-pet-walk {
   0% { left: 0; transform: translateY(0); }
   3.7844% { left: 0; transform: translateY(0); }
@@ -173,19 +181,13 @@ img { max-width: 100%; }
   97.133% { left: 0; transform: translateY(0); }
   100% { left: 0; transform: translateY(0); }
 }
-@keyframes skinwise-pet-face-right {
-  0%, 49.999% { opacity: 1; }
-  50%, 100% { opacity: 0; }
-}
-@keyframes skinwise-pet-face-left {
-  0%, 49.999% { opacity: 0; }
-  50%, 100% { opacity: 1; }
-}
 @media (max-width: 900px) { .skinwise-pet-lane { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   .skinwise-pet-walker { left: 50%; transform: translateX(-50%); animation: none; will-change: auto; }
   .skinwise-pet-sprite { display: none; animation: none; }
   .skinwise-pet-sprite--still { display: block; opacity: 1; }
+  .skinwise-pet-walker:hover .skinwise-pet-sprite--idle { display: none; }
+  .skinwise-pet-walker:hover .skinwise-pet-sprite--still { display: block; }
 }
 .topbar-wordmark { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; overflow: hidden; }
 .topbar-wordmark img { position: absolute; top: calc(50% + 9px); left: 50%; width: 260px; max-width: none; height: auto; transform: translate(-50%, -50%); }

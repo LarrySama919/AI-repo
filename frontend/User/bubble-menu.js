@@ -25,7 +25,6 @@ function BubbleMenu({
   const overlayRef = useRef(null);
   const backdropRef = useRef(null);
   const toggleRef = useRef(null);
-  const togglePointerOverRef = useRef(false);
   const bubblesRef = useRef([]);
   const labelRefs = useRef([]);
 
@@ -43,51 +42,6 @@ function BubbleMenu({
     setIsMenuOpen(nextState);
     if (onMenuClick) onMenuClick(nextState);
   };
-
-  const handleTogglePointerEnter = (event) => {
-    if (event.pointerType === "touch") return;
-    togglePointerOverRef.current = true;
-  };
-
-  const handleTogglePointerMove = (event) => {
-    if (event.pointerType === "touch") return;
-    togglePointerOverRef.current = true;
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const x = ((event.clientX - bounds.left) / bounds.width) * 100;
-    const y = ((event.clientY - bounds.top) / bounds.height) * 100;
-    event.currentTarget.style.setProperty("--specular-x", `${x}%`);
-    event.currentTarget.style.setProperty("--specular-y", `${y}%`);
-    event.currentTarget.style.setProperty("--orb-x", `${event.clientX - bounds.left}px`);
-    event.currentTarget.style.setProperty("--orb-y", `${event.clientY - bounds.top}px`);
-  };
-
-  const resetTogglePointer = (event) => {
-    if (event.pointerType === "touch") return;
-    togglePointerOverRef.current = false;
-    event.currentTarget.style.removeProperty("--specular-x");
-    event.currentTarget.style.removeProperty("--specular-y");
-    event.currentTarget.style.removeProperty("--orb-x");
-    event.currentTarget.style.removeProperty("--orb-y");
-  };
-
-  useEffect(() => {
-    const button = toggleRef.current;
-    if (!button || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-    let idleMotionTimeout;
-    const driftOrb = () => {
-      if (!togglePointerOverRef.current) {
-        const x = button.clientWidth / 2 + (Math.random() * 2 - 1) * button.clientWidth * 0.2;
-        const y = button.clientHeight / 2 + (Math.random() * 2 - 1) * button.clientHeight * 0.2;
-        button.style.setProperty("--orb-x", `${x}px`);
-        button.style.setProperty("--orb-y", `${y}px`);
-      }
-      idleMotionTimeout = window.setTimeout(driftOrb, 700 + Math.random() * 800);
-    };
-
-    driftOrb();
-    return () => window.clearTimeout(idleMotionTimeout);
-  }, []);
 
   useEffect(() => {
     const button = toggleRef.current;
@@ -211,16 +165,13 @@ function BubbleMenu({
           type="button"
           className=${`bubble toggle-bubble menu-btn ${isMenuOpen ? "open" : ""}`}
           onClick=${handleToggle}
-          onPointerEnter=${handleTogglePointerEnter}
-          onPointerMove=${handleTogglePointerMove}
-          onPointerLeave=${resetTogglePointer}
           ref=${toggleRef}
           aria-label=${menuAriaLabel}
           aria-pressed=${isMenuOpen}
           style=${{ "--menu-bg": menuBg }}
         >
           <span className="specular-sweep" aria-hidden="true"><span className="specular-sweep-line"></span></span>
-          <span className="menu-orb" aria-hidden="true"></span>
+          <img className="menu-pet-animation" src="assets/skinwise-menu-button-animation.gif" alt="" aria-hidden="true" />
         </button>
       </nav>
       ${showOverlay && html`
