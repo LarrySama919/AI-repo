@@ -937,11 +937,24 @@
   const pmOverlay = $("#product-modal");
   let pmCurrent = null;
   let pmRating = 0;
+  const productCatalogById = new Map();
+  const productCatalogReviews = new Map();
+  const productCategoryEmoji = (category = "") => {
+    const value = category.toLowerCase();
+    if (value.includes("moist")) return "🧴";
+    if (value.includes("toner")) return "💧";
+    if (value.includes("wash") || value.includes("clean")) return "🫧";
+    if (value.includes("sun") || value.includes("spf")) return "☀️";
+    if (value.includes("serum")) return "✨";
+    if (value.includes("eye")) return "🌿";
+    return "🧴";
+  };
 
   const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   function renderPmReviews(p) {
-    $("#pm-review-list").innerHTML = p.reviews.map((r) => `
+    const reviews = Array.isArray(p.reviews) ? p.reviews : [];
+    $("#pm-review-list").innerHTML = reviews.length ? reviews.map((r) => `
       <article class="card review-card">
         <span class="avatar avatar-sm">${esc(r.init)}</span>
         <div>
@@ -949,7 +962,7 @@
           <p>“${esc(r.text)}”</p>
           <small>${esc(r.meta)}</small>
         </div>
-      </article>`).join("");
+      </article>`).join("") : '<p class="lede">No sample reviews are available for this catalog item.</p>';
   }
 
   const pmInfo = document.querySelector(".pm-info");
@@ -973,7 +986,20 @@
   }
 
   function openProduct(id) {
-    const p = PRODUCTS[id];
+    const catalogProduct = productCatalogById.get(String(id));
+    const p = catalogProduct ? {
+      emoji: productCategoryEmoji(catalogProduct.category),
+      name: catalogProduct.product_name,
+      price: Number.isFinite(Number(catalogProduct.price))
+        ? `${catalogProduct.currency || "USD"} ${Number(catalogProduct.price).toFixed(2)}`
+        : "Price not listed",
+      match: "Sample catalog item",
+      stars: "—",
+      rating: "",
+      count: "No rating data",
+      desc: catalogProduct.description || catalogProduct.ingredients || "No additional catalog details are listed.",
+      reviews: productCatalogReviews.get(String(id)) || [],
+    } : PRODUCTS[id];
     if (!p) return;
     pmCurrent = id;
     pmRating = 0;
@@ -1004,6 +1030,119 @@
     const opener = e.target.closest("[data-open-product]");
     if (opener) openProduct(opener.dataset.openProduct);
   });
+
+  const productCategoryGrid = $("#product-category-grid");
+  const productGrid = $("#product-grid");
+  const productCatalogStatus = $("#product-catalog-status");
+  let activeProductCategoryId = null;
+  let productRequestId = 0;
+
+  async function selectProductCategory(categoryId) {
+    activeProductCategoryId = String(categoryId);
+    productCategoryGrid.querySelectorAll("[data-product-category]").forEach((button) => {
+      const active = button.dataset.productCategory === activeProductCategoryId;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+    const requestId = ++productRequestId;
+    productGrid.replaceChildren();
+    $("#products-pagination").hidden = true;
+    productCatalogStatus.textContent = "Loading products in this category…";
+    try {
+      const response = await fetch(`/api/products?category_id=${encodeURIComponent(categoryId)}`);
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || "Products are temporarily unavailable.");
+      if (requestId !== productRequestId) return;
+      const products = Array.isArray(result.products) ? result.products : [];
+      productGrid.replaceChildren();
+      products.forEach((product) => {
+        productCatalogById.set(String(product.product_id), product);
+        const card = document.createElement("article");
+        card.className = "card product-card";
+        card.dataset.openProduct = String(product.product_id);
+        card.tabIndex = 0;
+        card.setAttribute("role", "button");
+        card.setAttribute("aria-label", `View details for ${product.product_name}`);
+        const emoji = document.createElement("span");
+        emoji.className = "product-emoji";
+        emoji.textContent = productCategoryEmoji(product.category);
+        const category = document.createElement("span");
+        category.className = "pill pill-match";
+        category.textContent = product.category || "Sample product";
+        const title = document.createElement("h3");
+        title.textContent = product.product_name || "Sample product";
+        const description = document.createElement("p");
+        description.textContent = product.description || "Open for informational catalog details.";
+        const footer = document.createElement("div");
+        footer.className = "product-foot";
+        const brand = document.createElement("span");
+        brand.className = "rec-stars";
+        brand.textContent = product.brand || "Sample catalog";
+        const price = document.createElement("strong");
+        price.textContent = Number.isFinite(Number(product.price))
+          ? `${product.currency || "USD"} ${Number(product.price).toFixed(2)}`
+          : "Price not listed";
+        footer.append(brand, price);
+        card.append(emoji, category, title, description, footer);
+        productGrid.append(card);
+      });
+      setupPagination(productGrid, $("#products-pagination"), {
+        threshold: 8, pageSize: 8, reset: true,
+      });
+      productCatalogStatus.textContent = products.length
+        ? `${products.length} sample ${products.length === 1 ? "item" : "items"} in this category. Informational only; not medical advice.`
+        : "No sample products are available in this category yet.";
+    } catch (error) {
+      if (requestId !== productRequestId) return;
+      productGrid.replaceChildren();
+      productCatalogStatus.textContent = error.message || "Products are temporarily unavailable.";
+    }
+  }
+
+  productCategoryGrid.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-product-category]");
+    if (button) selectProductCategory(button.dataset.productCategory);
+  });
+  productGrid.addEventListener("keydown", (event) => {
+    const card = event.target.closest("[data-open-product]");
+    if (card && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      openProduct(card.dataset.openProduct);
+    }
+  });
+
+  async function loadProductCategories() {
+    productCatalogStatus.textContent = "Loading product categories…";
+    try {
+      const response = await fetch("/api/product-categories");
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || "Product categories are temporarily unavailable.");
+      const categories = Array.isArray(result.categories) ? result.categories : [];
+      productCategoryGrid.replaceChildren();
+      categories.forEach((category) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "card product-category-card";
+        button.dataset.productCategory = String(category.category_id);
+        button.setAttribute("aria-pressed", "false");
+        const name = document.createElement("strong");
+        name.textContent = category.category_name;
+        const count = document.createElement("small");
+        const productCount = Number(category.product_count) || 0;
+        count.textContent = `${productCount} sample ${productCount === 1 ? "item" : "items"}`;
+        button.append(name, count);
+        productCategoryGrid.append(button);
+      });
+      if (!categories.length) {
+        productCatalogStatus.textContent = "No product categories are available yet.";
+        return;
+      }
+      await selectProductCategory(categories[0].category_id);
+    } catch (error) {
+      productCategoryGrid.replaceChildren();
+      productCatalogStatus.textContent = error.message || "Product categories are temporarily unavailable.";
+    }
+  }
   pmOverlay.addEventListener("click", (e) => { if (e.target === pmOverlay) closeProduct(); });
 
   const pmStars = $("#pm-star-input");
@@ -1044,8 +1183,16 @@
     if (!pmCurrent) return;
     if (!pmRating) { toast("Pick a star rating first"); return; }
     const text = $("#pm-text").value.trim() || "Rating only — no written comments.";
-    PRODUCTS[pmCurrent].reviews.unshift({ init: initials, name: displayName, stars: pmRating.toFixed(1), text, meta: "Just now · You" });
-    renderPmReviews(PRODUCTS[pmCurrent]);
+    const review = { init: initials, name: displayName, stars: pmRating.toFixed(1), text, meta: "Just now · You" };
+    if (productCatalogById.has(String(pmCurrent))) {
+      const reviews = productCatalogReviews.get(String(pmCurrent)) || [];
+      reviews.unshift(review);
+      productCatalogReviews.set(String(pmCurrent), reviews);
+      renderPmReviews({ reviews });
+    } else {
+      PRODUCTS[pmCurrent].reviews.unshift(review);
+      renderPmReviews(PRODUCTS[pmCurrent]);
+    }
     $("#pm-text").value = "";
     pmRating = 0;
     $$("#pm-star-input button").forEach((b) => { b.classList.remove("lit"); b.style.transform = ""; });
@@ -2362,6 +2509,7 @@
     threshold: 8,
     pageSize: 8,
   });
+  loadProductCategories();
   if ($("#doctor-grid")) loadDoctors();
 
   // Components are already in the DOM by this point, so run immediately
