@@ -13,6 +13,30 @@
         <p class="lede">Upload or take a clear photo to begin the image analysis.</p>
 
         <section class="scan-photo-panel scan-photo-only" aria-labelledby="scan-photo-title">
+        <label class="scan-category-label" for="scan-category">What are you photographing?</label>
+        <select id="scan-category" class="scan-category">
+          <option value="skincare">Facial skin concern (acne, dark spots, redness)</option>
+          <option value="condition">Skin mark or lesion</option>
+          <option value="hair">Hair or scalp</option>
+          <option value="nail">Nail</option>
+        </select>
+        <p id="scan-category-status" class="scan-category-status" aria-live="polite">Active scan: Facial skin concern (acne, dark spots, redness)</p>
+        <div class="scan-context-fields">
+          <label for="scan-context-change">Has the area changed?</label>
+          <select id="scan-context-change" class="scan-category">
+            <option value="">Choose an answer (optional)</option>
+            <option value="stable">No, it seems stable</option>
+            <option value="changing">Yes, it is new or changing</option>
+            <option value="worsening">It is getting worse</option>
+          </select>
+          <label for="scan-context-duration">How long have you noticed it?</label>
+          <select id="scan-context-duration" class="scan-category">
+            <option value="">Choose a timeframe (optional)</option>
+            <option value="under_2_weeks">Less than 2 weeks</option>
+            <option value="2_weeks_to_3_months">2 weeks to 3 months</option>
+            <option value="over_3_months">More than 3 months</option>
+          </select>
+        </div>
         <div class="scan-section-heading">
           <div>
             <p class="scan-kicker">Your image</p>
@@ -78,9 +102,9 @@
     </div>
   </div>
 
-  <div class="scan-step" id="step-processing">
+  <div class="scan-step" id="step-processing" aria-hidden="true" inert>
     <p class="eyebrow"><span class="eyebrow-dot"></span> Preparing your analysis</p>
-    <h2>Your scan is <em>underway.</em></h2>
+    <h2 tabindex="-1">Your scan is <em>underway.</em></h2>
     <div class="proc-visual">
       <div class="proc-frame">
         <img id="proc-preview" src="assets/face-scan.png" alt="" />
@@ -95,12 +119,12 @@
     </ul>
   </div>
 
-  <div class="scan-step" id="step-result">
+  <div class="scan-step" id="step-result" aria-hidden="true" inert>
     <p class="eyebrow"><span class="eyebrow-dot"></span> Your results</p>
     <div class="result-banner">
       <span class="result-check">✓</span>
       <div>
-        <h2>Report <em>ready.</em></h2>
+        <h2 tabindex="-1">Report <em>ready.</em></h2>
         <p id="result-summary">Skin scan · Prediction results are ready</p>
       </div>
       <div class="result-score">
@@ -133,15 +157,15 @@
         <h3 id="result-guidance-title">General care ideas</h3>
         <p id="result-guidance-note" class="lede">Suggestions are general information, not a treatment plan.</p>
         <ul id="skincare-tips" class="result-list" hidden></ul>
-        <h4 id="product-results-title" hidden>Product ideas</h4>
-        <div id="analysis-product-carousel" class="analysis-product-carousel" role="region" aria-label="Product ideas" aria-roledescription="carousel" hidden>
+        <h4 id="product-results-title" hidden>Ingredients to look for</h4>
+        <div id="analysis-product-carousel" class="analysis-product-carousel" role="region" aria-label="Ingredient guidance" aria-roledescription="carousel" hidden>
           <div id="analysis-products" class="analysis-products" aria-live="polite"></div>
           <div class="analysis-carousel-controls">
-            <button class="analysis-carousel-arrow" id="analysis-products-previous" type="button" aria-label="Previous product" disabled>
+            <button class="analysis-carousel-arrow" id="analysis-products-previous" type="button" aria-label="Previous ingredient" disabled>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m14.5 5-7 7 7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
             </button>
-            <div class="analysis-carousel-pagination" id="analysis-products-pagination" role="group" aria-label="Choose a product"></div>
-            <button class="analysis-carousel-arrow" id="analysis-products-next" type="button" aria-label="Next product" disabled>
+            <div class="analysis-carousel-pagination" id="analysis-products-pagination" role="group" aria-label="Choose an ingredient"></div>
+            <button class="analysis-carousel-arrow" id="analysis-products-next" type="button" aria-label="Next ingredient" disabled>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9.5 5 7 7-7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
             </button>
           </div>

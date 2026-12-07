@@ -1,0 +1,140 @@
+{
+  "dataset": "dataset\\Nail Disease Detection\\data",
+  "model": "nail_disease_model.keras",
+  "labels": [
+    "Acral_Lentiginous_Melanoma",
+    "Healthy_Nail",
+    "Onychogryphosis",
+    "blue_finger",
+    "clubbing",
+    "pitting"
+  ],
+  "image_size": 128,
+  "seed": 42,
+  "epochs_requested": 6,
+  "train_counts": {
+    "Acral_Lentiginous_Melanoma": 735,
+    "Healthy_Nail": 323,
+    "Onychogryphosis": 677,
+    "blue_finger": 603,
+    "clubbing": 767,
+    "pitting": 639
+  },
+  "validation_counts": {
+    "Acral_Lentiginous_Melanoma": 15,
+    "Healthy_Nail": 20,
+    "Onychogryphosis": 12,
+    "blue_finger": 9,
+    "clubbing": 16,
+    "pitting": 16
+  },
+  "validation_loss": 0.35179540514945984,
+  "validation_accuracy": 0.8863636255264282,
+  "validation_classification_report": {
+    "Acral_Lentiginous_Melanoma": {
+      "precision": 0.75,
+      "recall": 1.0,
+      "f1-score": 0.8571428571428571,
+      "support": 15.0
+    },
+    "Healthy_Nail": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 20.0
+    },
+    "Onychogryphosis": {
+      "precision": 0.9,
+      "recall": 0.75,
+      "f1-score": 0.8181818181818182,
+      "support": 12.0
+    },
+    "blue_finger": {
+      "precision": 0.875,
+      "recall": 0.7777777777777778,
+      "f1-score": 0.8235294117647058,
+      "support": 9.0
+    },
+    "clubbing": {
+      "precision": 0.8461538461538461,
+      "recall": 0.6875,
+      "f1-score": 0.7586206896551724,
+      "support": 16.0
+    },
+    "pitting": {
+      "precision": 0.9411764705882353,
+      "recall": 1.0,
+      "f1-score": 0.9696969696969697,
+      "support": 16.0
+    },
+    "accuracy": 0.8863636363636364,
+    "macro avg": {
+      "precision": 0.8853883861236803,
+      "recall": 0.8692129629629629,
+      "f1-score": 0.8711952910735873,
+      "support": 88.0
+    },
+    "weighted avg": {
+      "precision": 0.8922986939531057,
+      "recall": 0.8863636363636364,
+      "f1-score": 0.8834110446686512,
+      "support": 88.0
+    }
+  },
+  "validation_confusion_matrix": [
+    [
+      15,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      20,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      1,
+      0,
+      9,
+      0,
+      2,
+      0
+    ],
+    [
+      2,
+      0,
+      0,
+      7,
+      0,
+      0
+    ],
+    [
+      2,
+      0,
+      1,
+      1,
+      11,
+      1
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      16
+    ]
+  ],
+  "limitations": [
+    "The supplied dataset has train and validation splits, but no independent test split.",
+    "Folder labels are not clinician-confirmed and validation performance is not clinical validation.",
+    "The model is educational and is not a diagnosis or treatment recommendation.",
+    "The runtime confidence floor is a heuristic and is not calibrated for out-of-distribution rejection."
+  ]
+}
