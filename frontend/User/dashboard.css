@@ -578,6 +578,7 @@ img { max-width: 100%; }
 .pagination button:hover:not(:disabled) { border-color: var(--green); color: var(--green); transform: translateY(-1px); }
 .pagination button.is-active { border-color: var(--green); background: var(--green); color: #fff; }
 .pagination button:disabled { opacity: .38; cursor: default; }
+.pagination-ellipsis { display: inline-flex; align-items: center; justify-content: center; min-width: 38px; height: 38px; padding: 0 10px; border: 1.5px solid var(--line); border-radius: 11px; background: #fff; color: var(--ink-soft); font-size: 12px; font-weight: 800; line-height: 1; cursor: default; user-select: none; }
 
 .product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 18px; }
 .product-category-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin: 24px 0 16px; }

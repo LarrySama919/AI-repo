@@ -656,6 +656,29 @@
   /* ---------------- collection pagination ---------------- */
   const paginationStates = new WeakMap();
 
+  function getPaginationPages(totalPages, currentPage) {
+    if (totalPages <= 5) return Array.from({ length: totalPages }, (_, index) => index + 1);
+    return [...new Set([1, currentPage - 1, currentPage, currentPage + 1, totalPages])]
+      .filter((page) => page >= 1 && page <= totalPages)
+      .sort((left, right) => left - right);
+  }
+
+  function renderPaginationPages(totalPages, currentPage) {
+    const pages = getPaginationPages(totalPages, currentPage);
+    const controls = [];
+    let previousPage = 0;
+    pages.forEach((page) => {
+      if (previousPage && page - previousPage > 1) {
+        controls.push('<span class="pagination-ellipsis" aria-hidden="true">...</span>');
+      }
+      controls.push(
+        `<button type="button" data-page="${page}" class="${currentPage === page ? "is-active" : ""}" aria-label="Page ${page}" ${currentPage === page ? 'aria-current="page"' : ""}>${page}</button>`
+      );
+      previousPage = page;
+    });
+    return controls.join("");
+  }
+
   function setupPagination(container, nav, {
     threshold = 6,
     pageSize = 6,
@@ -691,9 +714,7 @@
 
     nav.innerHTML = `
       <button type="button" data-page-action="prev" ${state.page === 1 ? "disabled" : ""} aria-label="Previous page">←</button>
-      ${Array.from({ length: totalPages }, (_, index) => `
-        <button type="button" data-page="${index + 1}" class="${state.page === index + 1 ? "is-active" : ""}" aria-label="Page ${index + 1}" ${state.page === index + 1 ? 'aria-current="page"' : ""}>${index + 1}</button>
-      `).join("")}
+      ${renderPaginationPages(totalPages, state.page)}
       <button type="button" data-page-action="next" ${state.page === totalPages ? "disabled" : ""} aria-label="Next page">→</button>`;
   }
 
@@ -1034,8 +1055,29 @@
   const productCategoryGrid = $("#product-category-grid");
   const productGrid = $("#product-grid");
   const productCatalogStatus = $("#product-catalog-status");
+  const productApiBase = (() => {
+    const configuredBase = window.SKINWISE_API_BASE_URL;
+    if (typeof configuredBase === "string" && configuredBase.trim()) {
+      return configuredBase.trim().replace(/\/+$/, "");
+    }
+    const isLocalHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+    if (window.location.protocol === "http:" && isLocalHost && window.location.port && window.location.port !== "8000") {
+      return `${window.location.protocol}//${window.location.hostname}:8000`;
+    }
+    return "";
+  })();
+  const productApiUrl = (path) => `${productApiBase}${path}`;
   let activeProductCategoryId = null;
   let productRequestId = 0;
+
+  function productApiError(response, result, section) {
+    if (response.status === 404) {
+      return new Error(
+        "The Product guide API route was not found. Restart or update the Skinwise backend serving this page, then reload."
+      );
+    }
+    return new Error(result?.detail || `${section} are temporarily unavailable.`);
+  }
 
   async function selectProductCategory(categoryId) {
     activeProductCategoryId = String(categoryId);
@@ -1049,9 +1091,9 @@
     $("#products-pagination").hidden = true;
     productCatalogStatus.textContent = "Loading products in this category…";
     try {
-      const response = await fetch(`/api/products?category_id=${encodeURIComponent(categoryId)}`);
+      const response = await fetch(productApiUrl(`/api/products?category_id=${encodeURIComponent(categoryId)}`));
       const result = await response.json();
-      if (!response.ok) throw new Error(result.detail || "Products are temporarily unavailable.");
+      if (!response.ok) throw productApiError(response, result, "Products");
       if (requestId !== productRequestId) return;
       const products = Array.isArray(result.products) ? result.products : [];
       productGrid.replaceChildren();
@@ -1114,9 +1156,9 @@
   async function loadProductCategories() {
     productCatalogStatus.textContent = "Loading product categories…";
     try {
-      const response = await fetch("/api/product-categories");
+      const response = await fetch(productApiUrl("/api/product-categories"));
       const result = await response.json();
-      if (!response.ok) throw new Error(result.detail || "Product categories are temporarily unavailable.");
+      if (!response.ok) throw productApiError(response, result, "Product categories");
       const categories = Array.isArray(result.categories) ? result.categories : [];
       productCategoryGrid.replaceChildren();
       categories.forEach((category) => {
