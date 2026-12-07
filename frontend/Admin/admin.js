@@ -21,6 +21,8 @@
   const sidebar = document.querySelector("#sidebar");
   const toastEl = document.querySelector("#toast");
   const dialog = document.querySelector("#detail-dialog");
+  const issueWorkflowDialog = document.querySelector("#issue-workflow-dialog");
+  const issueWorkflowForm = document.querySelector("#issue-workflow-form");
   const productDetailsDialog = document.querySelector("#product-details-dialog");
   const productDialog = document.querySelector("#product-dialog");
   const productCategoryDialog = document.querySelector("#product-category-dialog");
@@ -33,16 +35,43 @@
   let reviewPage = 1;
   let reviewTotalPages = 1;
   let reviewPageSize = 10;
+  let logRecords = [];
+  let logPage = 1;
+  let logSearchQuery = "";
+  let aiSampleActive = false;
+  let savedScanRecords = null;
+  let savedIssueRecords = null;
+  let overviewResponseData = null;
+  let analysisSummaryData = null;
+  let aiSampleIssueStatus = "open";
+  let aiSampleIssueNote = "";
+  const closedIssueStatuses = new Set(["reviewed", "resolved"]);
+  const logPageSize = 10;
 
   async function adminApi(path, options = {}) {
-    const response = await fetch(`${adminApiBase}${path}`, {
-      ...options,
-      headers: {
-        Accept: "application/json",
-        ...(options.headers || {}),
-        Authorization: `Bearer ${accessToken}`,
-      },
-    });
+    const requestController = options.signal ? null : new AbortController();
+    const requestTimeout = requestController
+      ? window.setTimeout(() => requestController.abort(), 20000)
+      : null;
+    let response;
+    try {
+      response = await fetch(`${adminApiBase}${path}`, {
+        ...options,
+        ...(requestController ? { signal: requestController.signal } : {}),
+        headers: {
+          Accept: "application/json",
+          ...(options.headers || {}),
+          Authorization: `Bearer ${accessToken}`,
+        },
+      });
+    } catch (error) {
+      if (requestController && requestController.signal.aborted) {
+        throw new Error("The admin request timed out. Check the connection and try again.");
+      }
+      throw error;
+    } finally {
+      if (requestTimeout !== null) window.clearTimeout(requestTimeout);
+    }
     if (response.status === 401 || response.status === 403) {
       authStorage.removeItem("skinwise.access_token");
       authStorage.removeItem("skinwise.user");
@@ -66,6 +95,74 @@
   }
 
   const numberFormat = new Intl.NumberFormat();
+  const aiDemoCompletedAt = new Date();
+  const aiDemoCreatedAt = new Date(aiDemoCompletedAt.getTime() - 2400);
+  const aiDemoScan = {
+    analysis_id: "900001",
+    analysis_type: "lesion",
+    status: "completed",
+    model_version: "sample-v1",
+    error_code: null,
+    error_message: null,
+    guidance_text: "Sample informational result for checking the admin workflow. Not a medical diagnosis.",
+    created_at: aiDemoCreatedAt.toISOString(),
+    completed_at: aiDemoCompletedAt.toISOString(),
+    user_name: "Sample User",
+  };
+
+  const aiDemoIssue = {
+    issue_type: "image",
+    target_id: "900002",
+    analysis_id: aiDemoScan.analysis_id,
+    user_name: aiDemoScan.user_name,
+    issue: "Image quality check failed",
+    details: "The first upload failed its quality check; the user retried and completed the scan.",
+    detected_at: aiDemoCreatedAt.toISOString(),
+    severity: "Medium",
+    review_status: "open",
+    sample: true,
+  };
+
+  function getSampleAnalysisSummary() {
+    return {
+      summary: {
+        total: 1,
+        completed: 1,
+        failed: 0,
+        in_progress: 0,
+        average_seconds: 2.4,
+      },
+      images: { total: 2, passed: 1, failed: 1 },
+      latest: aiDemoScan,
+      processing_trend: [{
+        activity_date: aiDemoCompletedAt.toISOString().slice(0, 10),
+        average_seconds: 2.4,
+      }],
+    };
+  }
+
+  function renderAnalysisSummaryWithSample(data) {
+    analysisSummaryData = data;
+    const showSample = aiSampleActive && Number(data.summary.total) === 0;
+    renderAnalysisSummary(showSample ? getSampleAnalysisSummary() : data);
+  }
+
+  function renderAIReviewQueue(issues) {
+    const displayIssues = aiSampleActive && issues.length === 0
+      ? [{
+        ...aiDemoIssue,
+        review_status: aiSampleIssueStatus,
+        review_note: aiSampleIssueNote,
+      }]
+      : issues;
+    renderTable("#view-detection-errors tbody", displayIssues, createIssueRow, "No analysis issues found.");
+    updateAIReviewCount();
+    if (aiSampleActive && issues.length === 0) {
+      document.querySelector("#view-detection-errors .table-toolbar .muted").textContent =
+        "Use the sample to try each follow-up state and add an admin note. Sample changes reset on refresh.";
+    }
+  }
+
   const demoProducts = [
     {
       product_id: "demo-hydra",
@@ -166,6 +263,11 @@
     });
   }
 
+  function setUsageReportsDescription(description) {
+    const element = document.querySelector("#view-usage-reports .card .muted");
+    if (element) element.textContent = description;
+  }
+
   function addTextCell(row, value, { strong = false, secondary = "" } = {}) {
     const cell = document.createElement("td");
     const content = strong ? document.createElement("strong") : document.createElement("span");
@@ -192,6 +294,8 @@
     const button = document.createElement("button");
     button.type = "button";
     button.className = "table-action";
+    if (action === "ban") button.classList.add("btn-flow", "btn-flow-danger");
+    else if (action === "promote" || action === "demote") button.classList.add("btn-flow");
     button.dataset.action = action;
     Object.entries(values).forEach(([key, value]) => {
       if (value !== undefined && value !== null) button.dataset[key] = String(value);
@@ -257,17 +361,101 @@
       completed: "Complete",
       failed: "Failed",
       in_progress: "In progress",
+      investigating: "Investigating",
+      waiting_user: "Waiting for user",
+      escalated: "Escalated",
       resolved: "Resolved",
       dismissed: "Dismissed",
       open: "Open",
-      reviewed: "Reviewed",
+      reviewed: "Reviewed (legacy)",
     })[status] || status;
   }
 
   function statusTone(status) {
     if (["active", "completed", "resolved", "reviewed"].includes(status)) return "good";
-    if (["suspended", "failed", "pending", "in_progress", "open"].includes(status)) return "warn";
+    if (["suspended", "failed", "pending", "in_progress", "open", "escalated"].includes(status)) return "warn";
     return "soft";
+  }
+
+  function logActionLabel(log) {
+    if (log.source === "login") {
+      return log.result === "success" ? "Successful sign-in" : "Sign-in failed";
+    }
+    return ({
+      admin_profile_updated: "Updated admin profile",
+      moderator_profile_updated: "Updated moderator profile",
+      product_created: "Added a product",
+      product_updated: "Updated a product",
+      user_updated: "Updated a user account",
+      user_suspended: "Suspended a user account",
+      user_reactivated: "Reactivated a user account",
+      product_review_hidden: "Hid a product review",
+      product_review_restored: "Restored a product review",
+      admin_issue_status: "Updated AI issue follow-up",
+      review_report_status_changed: "Updated a review report",
+      support_report_status_changed: "Updated a support report",
+    })[log.action] || String(log.action || "System event").replaceAll("_", " ");
+  }
+
+  function logFailureReason(reason) {
+    const reasons = {
+      invalid_credentials: "Email or password was incorrect",
+      invalid_otp: "Verification code was incorrect",
+      expired_otp: "Verification code expired",
+      account_suspended: "Account is suspended",
+      locked_invalid_credentials: "Too many incorrect email or password attempts",
+      locked_invalid_otp: "Too many incorrect verification codes",
+    };
+    return reasons[reason] || String(reason || "Sign-in was unsuccessful").replaceAll("_", " ");
+  }
+
+  function logDetailEntries(details) {
+    if (typeof details === "string") {
+      try {
+        details = JSON.parse(details);
+      } catch {
+        return details ? [["Details", details]] : [];
+      }
+    }
+    if (!details || typeof details !== "object" || Array.isArray(details)) return [];
+    const labels = {
+      account_status: "Account status",
+      category: "Category",
+      currency: "Currency",
+      description: "Description",
+      email: "Email",
+      full_name: "Name",
+      image_path: "Product image",
+      ingredients: "Ingredients",
+      is_active: "Product availability",
+      price: "Price",
+      product_name: "Product name",
+      previous_status: "Previous status",
+      reason: "Reason",
+      restored_status: "Restored status",
+      role: "Role",
+      status: "Status",
+    };
+    return Object.entries(details).map(([key, value]) => {
+      let displayValue = value;
+      if (key === "description" || key === "ingredients") {
+        displayValue = "Updated";
+      } else if (key === "image_path") {
+        displayValue = value ? "Updated" : "Removed";
+      } else if (key === "is_active") {
+        displayValue = value ? "Available" : "Hidden";
+      } else if (typeof value === "boolean") {
+        displayValue = value ? "Yes" : "No";
+      } else if (typeof value === "string") {
+        displayValue = value.replaceAll("_", " ");
+      } else if (value && typeof value === "object") {
+        displayValue = JSON.stringify(value);
+      }
+      displayValue = String(displayValue ?? "—");
+      if (displayValue.length > 100) displayValue = `${displayValue.slice(0, 97)}…`;
+      const label = labels[key] || key.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+      return [label, displayValue];
+    });
   }
 
   function safeImageUrl(value) {
@@ -352,6 +540,11 @@
       .find((row) => row.dataset.userId === String(userId)) || null;
   }
 
+  function findModeratorRow(userId) {
+    return [...document.querySelectorAll("#view-moderators tbody tr")]
+      .find((row) => row.dataset.userId === String(userId)) || null;
+  }
+
   function createManagementCard(row, kind) {
     const identity = row.cells[0];
     const name = identity.querySelector("strong")?.textContent || "Unknown account";
@@ -411,6 +604,8 @@
       const button = document.createElement("button");
       button.type = "button";
       button.className = `management-profile-action ${className}`;
+      if (action === "ban") button.classList.add("btn-flow", "btn-flow-danger");
+      else if (action === "promote" || action === "demote") button.classList.add("btn-flow");
       button.dataset.action = action;
       button.dataset.userId = row.dataset.userId;
       button.dataset.user = name;
@@ -540,7 +735,7 @@
   function applyManagementFilters(viewSelector) {
     const view = document.querySelector(viewSelector);
     const filter = view.querySelector(".table-filter")?.value.toLowerCase() || "all";
-    const query = document.querySelector("#global-search").value.trim().toLowerCase();
+    const query = document.querySelector("#global-search")?.value.trim().toLowerCase() || "";
     view.querySelectorAll("tbody tr[data-user-id]").forEach((row) => {
       const matchesFilter = filter === "all"
         || row.dataset.status === filter
@@ -797,7 +992,7 @@
     if (!grid) return;
     const activeView = document.querySelector(".view.is-active");
     const search = searchQuery ?? (activeView?.id === "view-products"
-      ? document.querySelector("#global-search").value.trim().toLowerCase()
+      ? document.querySelector("#global-search")?.value.trim().toLowerCase() || ""
       : "");
     const filter = document.querySelector("#view-products .table-filter").value.toLowerCase();
     const productRows = [...document.querySelectorAll("#view-products tbody tr[data-product-id]")];
@@ -985,7 +1180,7 @@
       button.textContent = label;
       actions.append(button);
     };
-    addDetailAction("Edit product", "edit", "btn-primary");
+    addDetailAction("Edit product", "edit", "btn-primary btn-flow");
     if (row.dataset.isDemo === "true") {
       addDetailAction("Remove sample", "delete-sample-product", "btn-ghost danger-text");
     } else {
@@ -1030,6 +1225,7 @@
     row.dataset.issueType = issue.issue_type;
     row.dataset.targetId = issue.target_id;
     row.dataset.status = issue.review_status;
+    row.dataset.sample = String(Boolean(issue.sample));
     addTextCell(row, `ISS-${issue.issue_type === "analysis" ? "A" : "I"}-${issue.target_id}`, { strong: true });
     addTextCell(row, `SC-${issue.analysis_id}`);
     addTextCell(row, issue.issue, { secondary: issue.details || "" });
@@ -1039,11 +1235,39 @@
     row.append(severity);
     const status = document.createElement("td");
     addPill(status, statusLabel(issue.review_status), statusTone(issue.review_status), "issue-status");
+    status.querySelector(".issue-status").dataset.status = issue.review_status;
+    if (issue.review_note) {
+      const note = document.createElement("small");
+      note.textContent = `Latest note: ${issue.review_note}`;
+      status.append(note);
+    }
     row.append(status);
     const actions = document.createElement("td");
-    addAction(actions, issue.review_status === "reviewed" ? "Reopen" : "Mark reviewed", "resolve", {
+    const issueId = `ISS-${issue.issue_type === "analysis" ? "A" : "I"}-${issue.target_id}`;
+    const inspectionDetails = [
+      `Issue: ${issue.issue}`,
+      `Related scan: SC-${issue.analysis_id}`,
+      `User: ${issue.user_name || "Unavailable"}`,
+      `Detected: ${formatDate(issue.detected_at, true)}`,
+      `Severity: ${issue.severity}`,
+      `Current status: ${statusLabel(issue.review_status)}`,
+      `Details: ${issue.details || "No additional technical details were provided."}`,
+      issue.sample
+        ? "Suggested follow-up: the user retried and the related scan completed. Verify the record, then set Resolved with a note if no further action is needed."
+        : issue.issue_type === "image"
+          ? "Suggested follow-up: if a new photo is needed, contact the user through your usual support channel and set Waiting for user. This dashboard does not send a message."
+          : "Suggested follow-up: record the technical symptoms and set Escalated if engineering help is needed. This dashboard cannot retry the analysis.",
+      issue.review_note ? `Latest admin note: ${issue.review_note}` : "",
+      "This is operational monitoring, not a medical diagnosis.",
+    ].join("\n");
+    addAction(actions, "Inspect", "details", { user: issueId, details: inspectionDetails });
+    addAction(actions, "Update follow-up", "issue-follow-up", {
       issueType: issue.issue_type,
       targetId: issue.target_id,
+      issueName: issueId,
+      status: issue.review_status,
+      note: issue.review_note || "",
+      sample: issue.sample ? "true" : undefined,
     });
     row.append(actions);
     return row;
@@ -1074,16 +1298,68 @@
   function createLogRow(log) {
     const row = document.createElement("tr");
     addTextCell(row, formatDate(log.created_at, true));
-    addTextCell(row, log.actor_name);
-    const action = String(log.action || "").replaceAll("_", " ");
-    addTextCell(row, action, {
-      secondary: log.details ? JSON.stringify(log.details) : "",
-    });
-    addTextCell(row, log.target_type
-      ? `${log.target_type}${log.target_id ? ` #${log.target_id}` : ""}`
+    const identity = [log.actor_email, log.actor_role]
+      .filter(Boolean)
+      .map((value) => value === "admin" ? "Administrator" : value === "moderator" ? "Moderator" : value)
+      .join(" · ");
+    addTextCell(row, log.actor_name || "Unknown account", { strong: true, secondary: identity });
+
+    const eventCell = document.createElement("td");
+    eventCell.className = "log-event-cell";
+    const eventTitle = document.createElement("strong");
+    eventTitle.textContent = logActionLabel(log);
+    eventCell.append(eventTitle);
+    if (log.source === "login") {
+      const reason = document.createElement("small");
+      reason.textContent = log.result === "failure"
+        ? `Why: ${logFailureReason(log.failure_reason)}`
+        : "Password and verification code accepted";
+      eventCell.append(reason);
+    } else {
+      const entries = logDetailEntries(log.details);
+      if (entries.length) {
+        const preview = document.createElement("small");
+        preview.className = "log-change-preview";
+        preview.textContent = entries.slice(0, 2).map(([label, value]) => `${label}: ${value}`).join(" · ");
+        eventCell.append(preview);
+        if (entries.length > 2) {
+          const disclosure = document.createElement("details");
+          disclosure.className = "log-change-details";
+          const summary = document.createElement("summary");
+          summary.textContent = `View all ${entries.length} changes`;
+          const list = document.createElement("ul");
+          entries.forEach(([label, value]) => {
+            const item = document.createElement("li");
+            const field = document.createElement("strong");
+            field.textContent = `${label}: `;
+            item.append(field, document.createTextNode(value));
+            list.append(item);
+          });
+          disclosure.append(summary, list);
+          eventCell.append(disclosure);
+        }
+      }
+    }
+    row.append(eventCell);
+
+    const targetLabels = {
+      analysis_issue: "Analysis issue",
+      image_issue: "Image issue",
+      login: "Sign-in",
+      product: "Product",
+      product_review: "Product review",
+      review_report: "Review report",
+      support_report: "Support report",
+      user: "User account",
+    };
+    const targetType = targetLabels[log.target_type] || log.target_type;
+    addTextCell(row, targetType
+      ? `${targetType}${log.target_id ? ` #${log.target_id}` : ""}`
       : "Platform");
     const result = document.createElement("td");
-    addPill(result, "Recorded", "good");
+    const isLogin = log.source === "login";
+    const succeeded = isLogin ? log.result === "success" : true;
+    addPill(result, isLogin ? (succeeded ? "Success" : "Failed") : "Saved", succeeded ? "good" : "warn");
     row.append(result);
     return row;
   }
@@ -1102,7 +1378,7 @@
       const item = document.createElement("div");
       const text = document.createElement("span");
       text.innerHTML = '<strong></strong><small></small>';
-      text.querySelector("strong").textContent = String(log.action).replaceAll("_", " ");
+      text.querySelector("strong").textContent = logActionLabel(log);
       text.querySelector("small").textContent = `${log.actor_name} · ${formatDate(log.created_at, true)}`;
       const badge = document.createElement("span");
       badge.className = "pill pill-good";
@@ -1144,6 +1420,7 @@
   }
 
   function renderOverview(data) {
+    overviewResponseData = data;
     const users = data.users;
     const products = data.products;
     const scans = data.scans;
@@ -1166,7 +1443,7 @@
       numberFormat.format(data.open_issues),
       scans.average_processing_seconds == null ? "—" : `${Number(scans.average_processing_seconds).toFixed(1)}s`,
       completion,
-    ], ["Scans this month", "Need review", "Avg. processing", "Completion rate"]);
+    ], ["Scans this month", "Open issues", "Avg. processing", "Completion rate"]);
     setStats("usage-reports", [
       numberFormat.format(scans.scans_this_month),
       numberFormat.format(data.monthly_active_users),
@@ -1189,18 +1466,11 @@
       item.querySelector("strong").textContent = attention[index][0];
       item.querySelector("small").textContent = attention[index][1];
     });
-    document.querySelector("#view-overview .date-stamp b").textContent = "Live database data";
+    setOverviewLoading(false);
     document.querySelector("#view-ai-overview .date-stamp").firstChild.textContent = "AI ANALYSIS DATA ";
     document.querySelector("#view-ai-overview .date-stamp b").textContent = "Connected";
     document.querySelector("#ai-review-count").textContent = String(data.open_issues);
-    document.querySelector("#ai-review-shortcut-count").textContent = data.open_issues
-      ? `${data.open_issues} ${data.open_issues === 1 ? "item needs" : "items need"} attention`
-      : "No open items";
-    document.querySelector("#ai-review-summary").textContent = data.open_issues
-      ? `${data.open_issues} ${data.open_issues === 1 ? "issue needs" : "issues need"} a closer look`
-      : "Everything is up to date";
-    document.querySelector("#ai-review-summary-copy").textContent =
-      "Open the review queue to check failed analyses or image-quality checks. AI results are informational, not a medical diagnosis.";
+    renderAIReviewFocus(data.open_issues);
     window.skinwiseAdminNotificationCounts = {
       reviewReports: Number(data.pending_review_reports),
       issues: Number(data.open_issues),
@@ -1209,6 +1479,7 @@
     window.dispatchEvent(new CustomEvent("skinwise-admin-notifications", {
       detail: window.skinwiseAdminNotificationCounts,
     }));
+    if (savedIssueRecords !== null) updateAIReviewCount();
   }
 
   function renderAnalysisSummary(data) {
@@ -1287,17 +1558,84 @@
     renderBarChart("#view-ai-performance .chart-bars", data.processing_trend, "s");
   }
 
+  function setOverviewLoading(isLoading) {
+    const overview = document.querySelector("#view-overview");
+    overview.classList.toggle("overview-loading", isLoading);
+    overview.setAttribute("aria-busy", String(isLoading));
+    overview.querySelector(".admin-stats").setAttribute("aria-busy", String(isLoading));
+    overview.querySelector(".attention-list").setAttribute("aria-busy", String(isLoading));
+    overview.querySelectorAll(
+      ".admin-stats .overview-skeleton-number, .attention-list .overview-skeleton-attention-title, .attention-list .overview-skeleton-attention-detail",
+    ).forEach((element) => {
+      element.classList.toggle("overview-skeleton", isLoading);
+    });
+  }
+
+  const pageLoadingCounts = new WeakMap();
+
+  function beginPageLoading(viewOrSelector) {
+    const view = typeof viewOrSelector === "string"
+      ? document.querySelector(viewOrSelector)
+      : viewOrSelector;
+    if (!view || view.id === "view-overview") return () => {};
+
+    const count = pageLoadingCounts.get(view) || 0;
+    pageLoadingCounts.set(view, count + 1);
+    if (count === 0) {
+      const skeleton = document.querySelector("#admin-page-skeleton-template").content.cloneNode(true);
+      view.prepend(skeleton);
+      view.classList.add("admin-page-loading");
+      view.setAttribute("aria-busy", "true");
+    }
+
+    let finished = false;
+    return () => {
+      if (finished) return;
+      finished = true;
+      const remaining = (pageLoadingCounts.get(view) || 1) - 1;
+      if (remaining > 0) {
+        pageLoadingCounts.set(view, remaining);
+        return;
+      }
+      pageLoadingCounts.delete(view);
+      view.querySelector(":scope > .admin-page-skeleton")?.remove();
+      view.classList.remove("admin-page-loading");
+      view.setAttribute("aria-busy", "false");
+    };
+  }
+
   async function loadOverview() {
+    const finishAIOverviewLoading = beginPageLoading("#view-ai-overview");
+    const requestController = new AbortController();
+    const requestTimeout = window.setTimeout(() => requestController.abort(), 20000);
+    setOverviewLoading(true);
     try {
-      const response = await adminApi("/api/admin/overview");
-      renderOverview(await response.json());
+      const response = await adminApi("/api/admin/overview", { signal: requestController.signal });
+      const data = await response.json();
+      renderOverview(data);
     } catch (error) {
-      const state = document.querySelector("#view-overview .date-stamp b");
-      state.textContent = error.message || "Database data unavailable";
+      overviewResponseData = null;
+      setOverviewLoading(false);
+      document.querySelectorAll("#view-overview .stat-num").forEach((number) => {
+        number.textContent = "—";
+      });
+      document.querySelectorAll("#view-overview .attention-list li:not(.glass-empty-state)").forEach((item) => {
+        item.querySelector("strong").textContent = "Data unavailable";
+        item.querySelector("small").textContent = "Could not load this information.";
+      });
+      document.querySelectorAll("#view-ai-overview .stat-num").forEach((number) => {
+        number.textContent = "—";
+      });
+      document.querySelector("#ai-review-summary").textContent = "AI summary unavailable";
+      document.querySelector("#view-ai-overview .date-stamp b").textContent = "Data unavailable";
+    } finally {
+      window.clearTimeout(requestTimeout);
+      finishAIOverviewLoading();
     }
   }
 
   async function loadProducts() {
+    const finishLoading = beginPageLoading("#view-products");
     try {
       const response = await adminApi("/api/admin/products");
       const data = await response.json();
@@ -1316,6 +1654,8 @@
       productCatalogItems = [];
       renderTable("#view-products tbody", [], createProductRow, "", error.message || "Products could not be loaded.");
       renderProductCards([], error.message || "Products could not be loaded.");
+    } finally {
+      finishLoading();
     }
   }
 
@@ -1339,9 +1679,9 @@
 
   async function loadIssues() {
     return loadAdminView("/api/admin/issues", (data) => {
-      renderTable("#view-detection-errors tbody", data.issues, createIssueRow, "No analysis issues found.");
-      updateAIReviewCount(data.issues);
-    }, "#view-detection-errors tbody");
+      savedIssueRecords = data.issues;
+      renderAIReviewQueue(savedIssueRecords);
+    }, "#view-detection-errors tbody", null, ["#view-ai-overview"]);
   }
 
   async function loadReports() {
@@ -1361,12 +1701,122 @@
   }
 
   async function loadLogs() {
-    return loadAdminView("/api/admin/logs", (data) => renderTable(
-      "#view-logs tbody", data.logs, createLogRow, "No administrative audit events found."
-    ), "#view-logs tbody");
+    return loadAdminView("/api/admin/logs", (data) => {
+      logRecords = Array.isArray(data.logs) ? data.logs : [];
+      logPage = 1;
+      renderLogs();
+    }, "#view-logs tbody", () => {
+      logRecords = [];
+      logPage = 1;
+      renderLogPagination(0);
+    });
   }
 
-  async function loadAdminView(path, render, errorSelector, onError) {
+  function filteredLogRecords() {
+    const query = logSearchQuery.trim().toLowerCase();
+    return logRecords.filter((log) => {
+      if (!query) return true;
+      const details = logDetailEntries(log.details).flat().join(" ");
+      return [
+        log.actor_name,
+        log.actor_email,
+        log.actor_role,
+        logActionLabel(log),
+        logFailureReason(log.failure_reason),
+        log.target_type,
+        log.target_id,
+        details,
+      ].join(" ").toLowerCase().includes(query);
+    });
+  }
+
+  function renderLogs() {
+    const records = filteredLogRecords();
+    const pageCount = Math.max(1, Math.ceil(records.length / logPageSize));
+    logPage = Math.min(Math.max(1, logPage), pageCount);
+    const start = (logPage - 1) * logPageSize;
+    renderTable(
+      "#view-logs tbody",
+      records.slice(start, start + logPageSize),
+      createLogRow,
+      logSearchQuery ? "No events match your search." : "No sign-ins or staff activity have been recorded yet."
+    );
+    renderLogPagination(records.length);
+  }
+
+  function renderLogPagination(total) {
+    const pageCount = Math.max(1, Math.ceil(total / logPageSize));
+    logPage = Math.min(Math.max(1, logPage), pageCount);
+    const start = total ? (logPage - 1) * logPageSize + 1 : 0;
+    const end = Math.min(logPage * logPageSize, total);
+    document.querySelector("#log-page-summary").textContent =
+      `${start}-${end} of ${total} events · Page ${logPage} of ${pageCount}`;
+    document.querySelector("#log-prev-page").disabled = logPage <= 1;
+    document.querySelector("#log-next-page").disabled = logPage >= pageCount || total === 0;
+
+    const pageButtons = document.querySelector("#log-page-buttons");
+    pageButtons.replaceChildren();
+    let visiblePages;
+    if (pageCount <= 7) {
+      visiblePages = Array.from({ length: pageCount }, (_, index) => index + 1);
+    } else if (logPage <= 4) {
+      visiblePages = [1, 2, 3, 4, 5, "ellipsis", pageCount];
+    } else if (logPage >= pageCount - 3) {
+      visiblePages = [1, "ellipsis", ...Array.from({ length: 5 }, (_, index) => pageCount - 4 + index)];
+    } else {
+      visiblePages = [1, "ellipsis", logPage - 1, logPage, logPage + 1, "ellipsis", pageCount];
+    }
+
+    visiblePages.forEach((page) => {
+      if (page === "ellipsis") {
+        const ellipsis = document.createElement("span");
+        ellipsis.className = "log-page-ellipsis";
+        ellipsis.textContent = "…";
+        ellipsis.setAttribute("aria-hidden", "true");
+        pageButtons.append(ellipsis);
+        return;
+      }
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "log-page-button";
+      button.dataset.logPage = String(page);
+      button.textContent = String(page);
+      button.setAttribute("aria-label", `Page ${page}`);
+      if (page === logPage) button.setAttribute("aria-current", "page");
+      pageButtons.append(button);
+    });
+  }
+
+  document.querySelector("#log-prev-page").addEventListener("click", () => {
+    if (logPage > 1) {
+      logPage -= 1;
+      renderLogs();
+    }
+  });
+  document.querySelector("#log-next-page").addEventListener("click", () => {
+    const total = filteredLogRecords().length;
+    if (logPage < Math.ceil(total / logPageSize)) {
+      logPage += 1;
+      renderLogs();
+    }
+  });
+  document.querySelector("#log-page-buttons").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-log-page]");
+    if (!button) return;
+    const page = Number(button.dataset.logPage);
+    const pageCount = Math.max(1, Math.ceil(filteredLogRecords().length / logPageSize));
+    if (page >= 1 && page <= pageCount && page !== logPage) {
+      logPage = page;
+      renderLogs();
+    }
+  });
+
+  async function loadAdminView(path, render, errorSelector, onError, additionalLoadingViews = []) {
+    const targetView = document.querySelector(errorSelector)?.closest(".view");
+    const loadingViews = [targetView, ...additionalLoadingViews
+      .map((selector) => document.querySelector(selector)?.closest(".view"))]
+      .filter((view, index, views) => view && views.indexOf(view) === index);
+    const finishLoading = loadingViews.map((view) => beginPageLoading(view));
     try {
       const response = await adminApi(path);
       render(await response.json());
@@ -1383,6 +1833,8 @@
       } else if (target) {
         target.textContent = error.message || "Data could not be loaded.";
       }
+    } finally {
+      finishLoading.forEach((finish) => finish());
     }
   }
 
@@ -1392,7 +1844,6 @@
     document.querySelectorAll(".chart-bars").forEach((chart) => chart.replaceChildren());
     document.querySelectorAll("#view-analysis-results .outcome-list b").forEach((value) => { value.textContent = "—"; });
     document.querySelectorAll("#view-analysis-results .outcome-list em").forEach((bar) => { bar.style.width = "0%"; });
-    document.querySelector("#view-overview .date-stamp b").textContent = "Loading database data";
     document.querySelector("#view-ai-overview .date-stamp").firstChild.textContent = "AI ANALYSIS DATA ";
     document.querySelector("#view-ai-overview .date-stamp b").textContent = "Loading";
     document.querySelector("#view-ai-performance .date-stamp b").textContent = "Loading analysis data";
@@ -1404,26 +1855,41 @@
       "Role changes are saved in the database and recorded in the system log.";
     document.querySelector("#view-moderators th:nth-child(2)").textContent = "Joined";
     document.querySelector("#view-ai-overview .lede").textContent =
-      "Review scan activity, analysis outcomes, and issues recorded in the database.";
+      "Monitor saved scans, follow up on flagged issues, and review overall system performance.";
     document.querySelector("#view-ai-performance .lede").textContent =
       "Review saved analysis completion rates, processing times, and image-quality checks.";
     document.querySelector("#view-user-reports .lede").textContent =
       "Review account, privacy, product, or other support reports submitted by users.";
-    document.querySelector("#view-usage-reports .card .muted").textContent =
-      "Scan submissions from the database · last 7 days.";
+    setUsageReportsDescription("Scan submissions from the database · last 7 days.");
     await Promise.all([
       loadOverview(),
       loadUsers(),
       loadModerators(),
       loadProducts(),
-      loadAdminView("/api/admin/scan-records", (data) => renderTable(
-        "#view-scan-records tbody", data.scans, createScanRow, "No scan records found."
-      ), "#view-scan-records tbody"),
+      loadAdminView("/api/admin/scan-records", (data) => {
+        savedScanRecords = data.scans;
+        aiSampleActive = savedScanRecords.length === 0;
+        renderTable(
+          "#view-scan-records tbody",
+          aiSampleActive ? [aiDemoScan] : data.scans,
+          createScanRow,
+          "No scan records found."
+        );
+        if (savedIssueRecords !== null) renderAIReviewQueue(savedIssueRecords);
+        if (overviewResponseData) renderOverview(overviewResponseData);
+        if (analysisSummaryData) renderAnalysisSummaryWithSample(analysisSummaryData);
+      }, "#view-scan-records tbody"),
       loadIssues(),
       loadReports(),
       loadReviewReports(),
       loadLogs(),
-      loadAdminView("/api/admin/analysis-summary", renderAnalysisSummary, "#view-analysis-results .result-preview"),
+      loadAdminView(
+        "/api/admin/analysis-summary",
+        renderAnalysisSummaryWithSample,
+        "#view-analysis-results .result-preview",
+        null,
+        ["#view-ai-performance"],
+      ),
       loadProfile(),
     ]);
   }
@@ -1571,20 +2037,21 @@
   }
 
   async function loadProductReviews() {
+    const finishLoading = beginPageLoading("#view-reviews");
     const message = document.querySelector("#review-report-message");
-    const params = new URLSearchParams({
-      page: String(reviewPage),
-      page_size: String(reviewPageSize),
-    });
-    const dateFrom = document.querySelector("#review-date-from").value;
-    const dateTo = document.querySelector("#review-date-to").value;
-    if (dateFrom) params.set("date_from", dateFrom);
-    if (dateTo) params.set("date_to", dateTo);
-    params.set("status", document.querySelector("#review-visibility").value);
-    message.textContent = "Loading reviews…";
-    message.classList.remove("is-error");
-
     try {
+      const params = new URLSearchParams({
+        page: String(reviewPage),
+        page_size: String(reviewPageSize),
+      });
+      const dateFrom = document.querySelector("#review-date-from").value;
+      const dateTo = document.querySelector("#review-date-to").value;
+      if (dateFrom) params.set("date_from", dateFrom);
+      if (dateTo) params.set("date_to", dateTo);
+      params.set("status", document.querySelector("#review-visibility").value);
+      message.textContent = "Loading reviews…";
+      message.classList.remove("is-error");
+
       const response = await adminApi(`/api/admin/product-reviews?${params}`);
       const result = await response.json();
       if (reviewPage > result.total_pages) {
@@ -1602,6 +2069,8 @@
     } catch (error) {
       message.textContent = error.message || "Product reviews could not be loaded.";
       message.classList.add("is-error");
+    } finally {
+      finishLoading();
     }
   }
 
@@ -1641,23 +2110,32 @@
   });
 
   function updateAIReviewCount() {
-    const openIssues = [...document.querySelectorAll("#view-detection-errors .issue-status")]
-      .filter((status) => status.textContent !== "Reviewed").length;
+    const queueOpenIssues = [...document.querySelectorAll("#view-detection-errors .issue-status")]
+      .filter((status) => !closedIssueStatuses.has(status.dataset.status)).length;
     const openBadge = document.querySelector("#detection-open-count");
-    if (openBadge) openBadge.textContent = `${openIssues} open`;
-    document.querySelector("#ai-review-count").textContent = String(openIssues);
-    document.querySelector("#ai-review-shortcut-count").textContent = openIssues
-      ? `${openIssues} ${openIssues === 1 ? "item needs" : "items need"} attention`
-      : "No open items";
-    document.querySelector("#ai-review-summary").textContent = openIssues
-      ? `${openIssues} ${openIssues === 1 ? "issue needs" : "issues need"} a closer look`
-      : "Everything is up to date";
-    document.querySelector("#ai-review-summary-copy").textContent = openIssues
-      ? "Open the review queue to check image quality or processing issues. AI results are informational, not a medical diagnosis."
-      : "There are no open issues. AI results are informational, not a medical diagnosis.";
-    const openCount = document.querySelector("#detection-open-count");
-    openCount.textContent = `${openIssues} open`;
-    openCount.className = `pill ${openIssues ? "pill-warn" : "pill-good"}`;
+    if (openBadge) {
+      openBadge.textContent = `${queueOpenIssues} open`;
+      openBadge.className = `pill ${queueOpenIssues ? "pill-warn" : "pill-good"}`;
+    }
+
+    if (!overviewResponseData) return;
+    const liveOpenIssues = Number(overviewResponseData.open_issues);
+    document.querySelector("#ai-review-count").textContent = String(liveOpenIssues);
+    renderAIReviewFocus(liveOpenIssues);
+  }
+
+  function renderAIReviewFocus(openIssues) {
+    const hasOpenIssues = Number(openIssues) > 0;
+    const focusCard = document.querySelector(".ai-issue-focus");
+    const focusIcon = focusCard.querySelector(".ai-issue-focus-mark use");
+    focusCard.dataset.state = hasOpenIssues ? "attention" : "clear";
+    focusIcon.setAttribute("href", hasOpenIssues ? "#i-alert" : "#i-check");
+    document.querySelector("#ai-review-summary").textContent = hasOpenIssues
+      ? `${openIssues} ${openIssues === 1 ? "issue needs" : "issues need"} follow-up`
+      : "All clear";
+    document.querySelector("#ai-review-summary-copy").textContent = hasOpenIssues
+      ? "Inspect saved failures in the issue queue, update their follow-up status, and record an admin note."
+      : "No open issue records currently need Admin follow-up.";
   }
 
   const profileForm = document.querySelector("#profile-form");
@@ -1700,6 +2178,7 @@
   }
 
   async function loadProfile() {
+    const finishLoading = beginPageLoading("#view-settings");
     try {
       const response = await adminApi("/api/admin/me");
       const profile = await response.json();
@@ -1714,6 +2193,8 @@
       renderProfile(currentProfile);
     } catch (error) {
       notify(error.message || "Your admin profile could not be loaded.");
+    } finally {
+      finishLoading();
     }
   }
 
@@ -1935,7 +2416,8 @@
     if (!view) return;
     document.querySelectorAll(".view").forEach((item) => item.classList.toggle("is-active", item === view));
     document.querySelectorAll(".side-item[data-view]").forEach((item) => item.classList.toggle("is-active", item.dataset.view === name));
-    document.querySelector("#global-search").value = "";
+    const globalSearch = document.querySelector("#global-search");
+    if (globalSearch) globalSearch.value = "";
     document.querySelectorAll(`#view-${name} tbody tr`).forEach((row) => row.hidden = false);
     if (view.id === "view-users") {
       cardPages.users = 1;
@@ -1985,26 +2467,17 @@
   });
 
   const collapseButton = document.querySelector("#collapse-btn");
-  const sidebarBrand = sidebar.querySelector(".brand");
   const setSidebarCollapsed = (collapsed) => {
     app.classList.toggle("collapsed", collapsed);
     collapseButton.setAttribute("aria-expanded", String(!collapsed));
     collapseButton.setAttribute("aria-label", collapsed ? "Expand sidebar" : "Collapse sidebar");
     collapseButton.title = collapsed ? "Expand sidebar" : "Collapse sidebar";
-    sidebarBrand.setAttribute("aria-label", collapsed ? "Expand sidebar" : "Skinwise home");
-    sidebarBrand.title = collapsed ? "Expand sidebar" : "Skinwise home";
   };
   collapseButton.addEventListener("click", () => {
     setSidebarCollapsed(!app.classList.contains("collapsed"));
   });
-  sidebarBrand.addEventListener("click", (event) => {
-    if (app.classList.contains("collapsed")) {
-      event.preventDefault();
-      setSidebarCollapsed(false);
-    }
-  });
   document.querySelector("#menu-toggle").addEventListener("click", () => sidebar.classList.toggle("open"));
-  document.querySelector("#global-search").addEventListener("input", (event) => {
+  document.querySelector("#global-search")?.addEventListener("input", (event) => {
     const query = event.target.value.trim().toLowerCase();
     const activeView = document.querySelector(".view.is-active");
     if (activeView.id === "view-users") {
@@ -2013,6 +2486,10 @@
     } else if (activeView.id === "view-moderators") {
       cardPages.moderators = 1;
       applyManagementFilters("#view-moderators");
+    } else if (activeView.id === "view-logs") {
+      logSearchQuery = query;
+      logPage = 1;
+      renderLogs();
     } else {
       activeView.querySelectorAll("tbody tr").forEach((row) => row.hidden = !row.textContent.toLowerCase().includes(query));
       if (activeView.id === "view-products") {
@@ -2210,8 +2687,7 @@
     "Failed analyses and rejected image-quality checks from the database.";
   document.querySelector("#view-logs .table-toolbar p.muted").textContent =
     "Administrative actions recorded in the database.";
-  document.querySelector("#view-usage-reports .card .muted").textContent =
-    "Scan submissions from the database · last 7 days.";
+  setUsageReportsDescription("Scan submissions from the database · last 7 days.");
   document.querySelector("#view-ai-overview .date-stamp").firstChild.textContent = "AI ANALYSIS DATA ";
   const userSuspendedOption = document.querySelector('#view-users .table-filter option[value="banned"]');
   if (userSuspendedOption) {
@@ -2408,10 +2884,56 @@
   document.querySelectorAll("[data-close-product]").forEach((button) => button.addEventListener("click", () => closeAnimatedDialog(productDialog)));
   document.querySelectorAll("[data-close-product-category]").forEach((button) => button.addEventListener("click", () => closeAnimatedDialog(productCategoryDialog)));
   document.querySelectorAll("[data-close-product-details]").forEach((button) => button.addEventListener("click", () => closeAnimatedDialog(productDetailsDialog)));
-  [dialog, productDialog, productDetailsDialog, productCategoryDialog].forEach((target) => target.addEventListener("cancel", (event) => {
+  document.querySelectorAll("[data-close-issue-workflow]").forEach((button) => {
+    button.addEventListener("click", () => closeAnimatedDialog(issueWorkflowDialog));
+  });
+  [dialog, issueWorkflowDialog, productDialog, productDetailsDialog, productCategoryDialog].forEach((target) => target.addEventListener("cancel", (event) => {
     event.preventDefault();
     closeAnimatedDialog(target);
   }));
+  issueWorkflowDialog.addEventListener("close", () => {
+    issueWorkflowForm.reset();
+    document.querySelector("#issue-workflow-error").hidden = true;
+  });
+  issueWorkflowForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const status = document.querySelector("#issue-workflow-status").value;
+    const note = document.querySelector("#issue-workflow-note").value.trim();
+    const error = document.querySelector("#issue-workflow-error");
+    const submitButton = issueWorkflowForm.querySelector('button[type="submit"]');
+    error.hidden = true;
+    if (!note) {
+      error.textContent = "Add a note describing the follow-up before saving.";
+      error.hidden = false;
+      return;
+    }
+
+    submitButton.disabled = true;
+    try {
+      if (issueWorkflowForm.dataset.sample === "true") {
+        aiSampleIssueStatus = status;
+        aiSampleIssueNote = note;
+        renderAIReviewQueue(savedIssueRecords || []);
+        closeAnimatedDialog(issueWorkflowDialog);
+        notify("Sample follow-up saved locally. It resets when you refresh.");
+        return;
+      }
+
+      await adminJson(
+        `/api/admin/issues/${encodeURIComponent(issueWorkflowForm.dataset.issueType)}/${encodeURIComponent(issueWorkflowForm.dataset.targetId)}`,
+        "PATCH",
+        { status, note },
+      );
+      await Promise.all([loadIssues(), loadOverview()]);
+      closeAnimatedDialog(issueWorkflowDialog);
+      notify(`Follow-up saved as ${statusLabel(status)}.`);
+    } catch (requestError) {
+      error.textContent = requestError.message || "The follow-up could not be saved.";
+      error.hidden = false;
+    } finally {
+      submitButton.disabled = false;
+    }
+  });
   productDialog.addEventListener("close", () => {
     productForm.reset();
     releaseProductImagePreview();
@@ -2428,7 +2950,7 @@
     if (!button) return;
     const action = button.dataset.action;
     const row = button.closest("tr, .review-entry")
-      || (button.dataset.userId ? findUserRow(button.dataset.userId) : null)
+      || (button.dataset.userId ? findUserRow(button.dataset.userId) || findModeratorRow(button.dataset.userId) : null)
       || findProductRow(button.dataset.productId);
     const name = button.dataset.user || button.dataset.productName
       || row?.querySelector("td strong, .review-head strong")?.textContent || "this record";
@@ -2455,6 +2977,22 @@
         ? "This is a user-submitted product review. Users can publish reviews directly; administrators only inspect and remove content that violates platform rules."
         : button.dataset.details || row?.dataset.details || "No additional details are available for this record.";
       dialog.showModal();
+      return;
+    }
+    if (action === "issue-follow-up" && row?.closest("#view-detection-errors")) {
+      const issueType = button.dataset.issueType;
+      document.querySelector("#issue-workflow-title").textContent = `Follow up: ${button.dataset.issueName}`;
+      document.querySelector("#issue-workflow-record").value = button.dataset.issueName;
+      document.querySelector("#issue-workflow-status").value = button.dataset.status || "open";
+      document.querySelector("#issue-workflow-note").value = button.dataset.note || "";
+      document.querySelector("#issue-workflow-guidance").textContent = issueType === "image"
+        ? "Check the image-quality reason. If a new photo is needed, contact the user through your usual support channel, then record Waiting for user. No message is sent by this dashboard."
+        : "Check the failure reason. Record what you investigated, and use Escalated if technical support is needed. This dashboard cannot retry the analysis.";
+      issueWorkflowForm.dataset.issueType = issueType;
+      issueWorkflowForm.dataset.targetId = button.dataset.targetId;
+      issueWorkflowForm.dataset.sample = button.dataset.sample || "false";
+      document.querySelector("#issue-workflow-error").hidden = true;
+      issueWorkflowDialog.showModal();
       return;
     }
     if (action === "ban" || action === "demote" || action === "delete" || action === "hide" || action === "remove-review") {
@@ -2560,21 +3098,6 @@
       }
       return;
     }
-    if (action === "resolve" && row?.closest("#view-detection-errors")) {
-      const reviewed = row.dataset.status === "reviewed";
-      try {
-        await adminJson(
-          `/api/admin/issues/${encodeURIComponent(row.dataset.issueType)}/${encodeURIComponent(row.dataset.targetId)}`,
-          "PATCH",
-          { status: reviewed ? "open" : "reviewed" },
-        );
-        await Promise.all([loadIssues(), loadOverview()]);
-        notify(reviewed ? "Issue reopened." : "Issue marked reviewed.");
-      } catch (error) {
-        notify(error.message || "The issue status could not be changed.");
-      }
-      return;
-    }
     if (action === "resolve" && row?.closest("#view-user-reports")) {
       const isOpen = ["pending", "in_progress"].includes(row.dataset.reportStatus);
       const status = isOpen ? "resolved" : "pending";
@@ -2671,12 +3194,16 @@
     }
     */
     if (action === "export") {
-      const table = document.querySelector(".view.is-active table");
+      const activeView = document.querySelector(".view.is-active");
+      const table = activeView.querySelector("table");
       if (!table) {
         notify("No tabular data is available to export in this view.");
         return;
       }
-      const csv = [...table.rows].map((tr) => [...tr.cells].map((cell) => `"${cell.innerText.replace(/"/g, '""').replace(/\s+/g, " ").trim()}"`).join(",")).join("\r\n");
+      const rows = activeView.id === "view-logs"
+        ? [table.tHead.rows[0], ...logRecords.map((record) => createLogRow(record))]
+        : [...table.rows];
+      const csv = rows.map((tr) => [...tr.cells].map((cell) => `"${cell.innerText.replace(/"/g, '""').replace(/\s+/g, " ").trim()}"`).join(",")).join("\r\n");
       const link = document.createElement("a");
       link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
       link.download = `${document.querySelector(".view.is-active").dataset.title.toLowerCase().replace(/\s+/g, "-")}.csv`;

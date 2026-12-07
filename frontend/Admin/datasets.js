@@ -50,8 +50,8 @@
     const results = ds.results;
     const list = results ? `<ul class="ds-results">${results.map((r) => `<li class="${r.ok ? "is-ok" : "is-bad"}">${UI.icon(r.ok ? "check" : "alert")}<span><strong>${esc(r.label)}</strong>${r.note ? `<small>${esc(r.note)}</small>` : ""}</span></li>`).join("")}</ul>` : "";
     const next = ds.status === "attention"
-      ? `<div class="ds-next"><strong>What should I do?</strong><p>Do not edit or remove source files. Share this result with the technical team. They can investigate and tell you when to check again.</p><button class="btn-primary" type="button" data-ds-notify ${ds.notified ? "disabled" : ""}>${ds.notified ? "Marked as shared" : "Mark as shared with the team"}</button></div>` : "";
-    return `${list}${next}<div class="action-row"><button class="btn-${results ? "ghost" : "primary"}" type="button" data-ds-check>${UI.icon("pulse")}${results ? "Run the check again" : "Run health check"}</button></div><p class="ds-hint">A health check only looks. It never changes or deletes anything.</p>`;
+      ? `<div class="ds-next"><strong>What should I do?</strong><p>Do not edit or remove source files. Share this result with the technical team. They can investigate and tell you when to check again.</p><button class="btn-primary btn-flow" type="button" data-ds-notify ${ds.notified ? "disabled" : ""}>${ds.notified ? "Marked as shared" : "Mark as shared with the team"}</button></div>` : "";
+    return `${list}${next}<div class="action-row"><button class="btn-${results ? "ghost" : "primary"}${results ? "" : " btn-flow"}" type="button" data-ds-check>${UI.icon("pulse")}${results ? "Run the check again" : "Run health check"}</button></div><p class="ds-hint">A health check only looks. It never changes or deletes anything.</p>`;
   }
 
   function renderDetail(animate) {
@@ -106,7 +106,7 @@
           <label class="form-field" data-new-only>How many items?<input name="count" type="number" min="0" step="1" value="0" required /></label>
         </div>
         <p class="form-error" role="alert"></p>
-        <div class="action-row"><button class="btn-primary" type="submit"></button><button class="btn-ghost" type="button" data-ds-close>Cancel</button></div>
+        <div class="action-row"><button class="btn-primary btn-flow" type="submit"></button><button class="btn-ghost" type="button" data-ds-close>Cancel</button></div>
       </form></dialog>`);
     dialog = $("#ds-form-dialog", document);
     dialog.querySelectorAll("[data-ds-close]").forEach((b) => b.addEventListener("click", () => UI.closeDialog(dialog)));

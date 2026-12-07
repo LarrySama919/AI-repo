@@ -30,7 +30,7 @@
       <span class="confirm-mark" id="sw-confirm-mark"></span>
       <h2 id="sw-confirm-title"></h2>
       <p class="muted" id="sw-confirm-copy"></p>
-      <div class="action-row"><button class="btn-primary" type="button" id="sw-confirm-ok"></button><button class="btn-ghost" type="button" id="sw-confirm-cancel">Cancel</button></div>
+      <div class="action-row"><button class="btn-primary btn-flow" type="button" id="sw-confirm-ok"></button><button class="btn-ghost" type="button" id="sw-confirm-cancel">Cancel</button></div>
     </dialog>
     <div class="undo-toast" id="sw-undo" role="status" aria-live="polite"><span></span><button type="button">Undo</button></div>
     <div class="scrim" id="sw-scrim"></div>
@@ -51,7 +51,7 @@
         <span class="confirm-mark is-good">${icon("check")}</span>
         <h2 id="sw-signout-title">You're logged out</h2>
         <p class="muted">Your ${role} session has ended. Thanks for keeping Skinwise safe.</p>
-        <button class="btn-primary" type="button" id="sw-signin">Sign in again</button>
+        <button class="btn-primary btn-flow" type="button" id="sw-signin">Sign in again</button>
       </div>
     </div>`);
 
@@ -486,7 +486,7 @@
     themeToggle.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
     themeToggle.title = dark ? "Switch to light mode" : "Switch to dark mode";
     const themeColor = document.querySelector('meta[name="theme-color"]');
-    if (themeColor) themeColor.content = dark ? "#101b18" : "#e9eee4";
+    if (themeColor) themeColor.content = dark ? "#1F2B24" : "#F7F6F0";
   }
 
   applyTheme(savedTheme === "light" || savedTheme === "dark"
@@ -518,21 +518,8 @@
   const overview = app.querySelector("#view-overview");
   if (!overview) return;
 
-  const trendValues = [
-    { value: "▲ 12%", className: "glass-trend-up", label: "Illustrative increase of 12 percent" },
-    { value: "▼ 4%", className: "glass-trend-down", label: "Illustrative decrease of 4 percent" },
-    { value: "▲ 8%", className: "glass-trend-up", label: "Illustrative increase of 8 percent" },
-    { value: "▲ 3%", className: "glass-trend-up", label: "Illustrative increase of 3 percent" },
-  ];
-  const sparklinePaths = [
-    "M2 19 L14 16 L25 17 L37 10 L49 13 L61 6 L72 3",
-    "M2 4 L14 7 L25 5 L37 13 L49 10 L61 18 L72 20",
-    "M2 18 L14 12 L25 15 L37 8 L49 10 L61 5 L72 3",
-    "M2 16 L14 17 L25 10 L37 12 L49 7 L61 8 L72 3",
-  ];
-
   function updateStats() {
-    overview.querySelectorAll(".stat").forEach((card, index) => {
+    overview.querySelectorAll(".stat").forEach((card) => {
       const number = card.querySelector(".stat-num");
       if (!number) return;
       const value = number.textContent.trim();
@@ -540,41 +527,17 @@
       const numeric = Number(value.replace(/[,%s]/g, "").replace(/,/g, ""));
       const noData = value === "—" || value === "-" || numeric === 0;
       let hint = card.querySelector(".glass-no-data");
-      let meta = card.querySelector(".glass-stat-meta");
-
-      if (noData) {
-        if (!hint) {
-          hint = document.createElement("small");
-          hint.className = "glass-no-data";
-          hint.textContent = "No data yet";
-          number.after(hint);
-        }
-        hint.hidden = false;
-        if (meta) meta.hidden = true;
+      if (!noData) {
+        if (hint) hint.hidden = true;
         return;
       }
-
-      if (hint) hint.hidden = true;
-      if (!meta) {
-        meta = document.createElement("div");
-        meta.className = "glass-stat-meta";
-        const sparkline = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-        sparkline.setAttribute("viewBox", "0 0 74 24");
-        sparkline.setAttribute("class", "glass-sparkline");
-        sparkline.setAttribute("aria-hidden", "true");
-        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-        path.setAttribute("d", sparklinePaths[index % sparklinePaths.length]);
-        sparkline.append(path);
-        const trend = document.createElement("span");
-        const trendValue = trendValues[index % trendValues.length];
-        trend.className = `glass-trend ${trendValue.className}`;
-        trend.textContent = trendValue.value;
-        trend.title = trendValue.label;
-        trend.setAttribute("aria-label", trendValue.label);
-        meta.append(sparkline, trend);
-        number.after(meta);
+      if (!hint) {
+        hint = document.createElement("small");
+        hint.className = "glass-no-data";
+        hint.textContent = "No data yet";
+        number.after(hint);
       }
-      meta.hidden = false;
+      hint.hidden = false;
     });
   }
 
@@ -586,15 +549,6 @@
   });
 
   let chartId = 0;
-  const samplePoints = [
-    { label: "Mon", value: 18 },
-    { label: "Tue", value: 31 },
-    { label: "Wed", value: 25 },
-    { label: "Thu", value: 48 },
-    { label: "Fri", value: 39 },
-    { label: "Sat", value: 66 },
-    { label: "Sun", value: 57 },
-  ];
 
   function svgNode(name, attributes = {}) {
     const node = document.createElementNS("http://www.w3.org/2000/svg", name);
@@ -603,9 +557,9 @@
   }
 
   function renderAreaChart(host) {
-    if (host.firstElementChild?.classList.contains("glass-area-chart")) return;
+    if (host.firstElementChild?.matches(".glass-area-chart, .glass-chart-empty")) return;
     const bars = Array.from(host.children).filter((child) => child.matches("div"));
-    let points = bars.map((bar, index) => {
+    const points = bars.map((bar, index) => {
       const stem = bar.querySelector("i");
       const label = bar.querySelector("small")?.textContent.trim();
       const source = stem?.title || stem?.style.getPropertyValue("--height") || "";
@@ -614,8 +568,15 @@
         value: Number.parseFloat(source.replace(/,/g, "")) || 0,
       };
     });
-    const sample = points.length < 2 || points.every((point) => point.value <= 0);
-    if (sample) points = samplePoints;
+    if (points.length < 2) return;
+    if (points.every((point) => point.value <= 0)) {
+      const empty = document.createElement("p");
+      empty.className = "glass-chart-empty";
+      empty.setAttribute("role", "status");
+      empty.textContent = "No scan activity recorded in the last 7 days.";
+      host.replaceChildren(empty);
+      return;
+    }
 
     const maximum = Math.max(...points.map((point) => point.value), 1);
     const left = 44;
@@ -642,10 +603,10 @@
       class: "glass-area-chart",
       viewBox: "0 0 720 232",
       role: "img",
-      "aria-label": `Platform usage area chart. ${sample ? "Sample data." : "Live data."}`,
+      "aria-label": "Platform usage area chart from saved scan records.",
     });
     const title = svgNode("title");
-    title.textContent = `Platform usage ${sample ? "sample" : "live"} data`;
+    title.textContent = "Platform usage from saved scan records";
     const defs = svgNode("defs");
     const gradient = svgNode("linearGradient", { id: gradientId, x1: "0", y1: "0", x2: "0", y2: "1" });
     gradient.append(
@@ -681,19 +642,6 @@
     });
     svg.append(title, defs, grid, fill, line, pointGroup, labelGroup);
     host.replaceChildren(svg);
-
-    const existingBadge = host.nextElementSibling;
-    if (sample) {
-      const badge = existingBadge?.classList.contains("glass-chart-sample")
-        ? existingBadge
-        : document.createElement("span");
-      badge.className = "glass-chart-sample";
-      badge.textContent = "Sample data";
-      badge.setAttribute("aria-label", "Sample data shown because no scan history is available");
-      if (badge !== existingBadge) host.after(badge);
-    } else if (existingBadge?.classList.contains("glass-chart-sample")) {
-      existingBadge.remove();
-    }
   }
 
   app.querySelectorAll("#view-overview .chart-bars, #view-usage-reports .chart-bars").forEach((host) => {

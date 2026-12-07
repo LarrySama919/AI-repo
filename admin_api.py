@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, File, HTTPException, Path, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from pymysql.err import IntegrityError
 from pydantic import BaseModel, Field
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from dotenv import load_dotenv
@@ -43,7 +44,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "PATCH"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type", "Accept"],
 )
 
@@ -288,6 +289,38 @@ class ProductUpdate(BaseModel):
     is_active: bool | None = None
 
 
+class DoctorCreate(BaseModel):
+    display_name: str = Field(..., min_length=1, max_length=160)
+    specialties: str = Field(..., min_length=1, max_length=255)
+    special_interests: str | None = None
+    clinic_name: str = Field(..., min_length=1, max_length=200)
+    city: str = Field(..., min_length=1, max_length=120)
+    address: str = Field(..., min_length=1, max_length=500)
+    phone: str | None = Field(default=None, max_length=40)
+    consultation_hours: str | None = Field(default=None, max_length=255)
+    township: str | None = Field(default=None, max_length=120)
+    source_url: str | None = Field(default=None, max_length=512)
+    listing_key: str | None = Field(default=None, max_length=100)
+    clinic_email: str | None = Field(default=None, max_length=254)
+    clinic_website: str | None = Field(default=None, max_length=512)
+
+
+class DoctorUpdate(BaseModel):
+    display_name: str | None = Field(default=None, min_length=1, max_length=160)
+    specialties: str | None = Field(default=None, min_length=1, max_length=255)
+    special_interests: str | None = None
+    clinic_name: str | None = Field(default=None, min_length=1, max_length=200)
+    city: str | None = Field(default=None, min_length=1, max_length=120)
+    address: str | None = Field(default=None, min_length=1, max_length=500)
+    phone: str | None = Field(default=None, max_length=40)
+    consultation_hours: str | None = Field(default=None, max_length=255)
+    township: str | None = Field(default=None, max_length=120)
+    source_url: str | None = Field(default=None, max_length=512)
+    listing_key: str | None = Field(default=None, max_length=100)
+    clinic_email: str | None = Field(default=None, max_length=254)
+    clinic_website: str | None = Field(default=None, max_length=512)
+
+
 class ProductCategorySync(BaseModel):
     categories: list[str] = Field(default_factory=list, max_length=500)
 
@@ -320,7 +353,8 @@ class ReviewHideRequest(BaseModel):
 
 
 class IssueUpdate(BaseModel):
-    status: Literal["open", "reviewed"]
+    status: Literal["open", "investigating", "waiting_user", "escalated", "resolved", "reviewed"]
+    note: str = Field(..., min_length=1, max_length=1000)
 
 
 class ProfileUpdate(BaseModel):
@@ -445,14 +479,14 @@ def fetch_admin_overview() -> dict:
                 "SELECT JSON_UNQUOTE(JSON_EXTRACT(l.details, '$.status')) "
                 "FROM staff_audit_logs l WHERE l.action = 'admin_issue_status' "
                 "AND l.target_type = 'analysis_issue' AND l.target_id = a.analysis_id "
-                "ORDER BY l.log_id DESC LIMIT 1), 'open') <> 'reviewed' "
+                "ORDER BY l.log_id DESC LIMIT 1), 'open') NOT IN ('reviewed', 'resolved') "
                 "UNION ALL "
                 "SELECT i.image_id AS issue_id FROM skin_images i "
                 "WHERE i.quality_passed = 0 AND COALESCE(("
                 "SELECT JSON_UNQUOTE(JSON_EXTRACT(l.details, '$.status')) "
                 "FROM staff_audit_logs l WHERE l.action = 'admin_issue_status' "
                 "AND l.target_type = 'image_issue' AND l.target_id = i.image_id "
-                "ORDER BY l.log_id DESC LIMIT 1), 'open') <> 'reviewed'"
+                "ORDER BY l.log_id DESC LIMIT 1), 'open') NOT IN ('reviewed', 'resolved')"
                 ") AS issues"
             )
             issues = cursor.fetchone()
@@ -657,7 +691,11 @@ def fetch_admin_issues() -> list[dict]:
                 "COALESCE((SELECT JSON_UNQUOTE(JSON_EXTRACT(l.details, '$.status')) "
                 "FROM staff_audit_logs l WHERE l.action = 'admin_issue_status' "
                 "AND l.target_type = 'analysis_issue' AND l.target_id = a.analysis_id "
-                "ORDER BY l.log_id DESC LIMIT 1), 'open') AS review_status "
+                "ORDER BY l.log_id DESC LIMIT 1), 'open') AS review_status, "
+                "(SELECT JSON_UNQUOTE(JSON_EXTRACT(l.details, '$.note')) "
+                "FROM staff_audit_logs l WHERE l.action = 'admin_issue_status' "
+                "AND l.target_type = 'analysis_issue' AND l.target_id = a.analysis_id "
+                "ORDER BY l.log_id DESC LIMIT 1) AS review_note "
                 "FROM skin_analyses a JOIN users u ON u.user_id = a.user_id "
                 "WHERE a.status = 'failed' "
                 "UNION ALL "
@@ -668,7 +706,11 @@ def fetch_admin_issues() -> list[dict]:
                 "COALESCE((SELECT JSON_UNQUOTE(JSON_EXTRACT(l.details, '$.status')) "
                 "FROM staff_audit_logs l WHERE l.action = 'admin_issue_status' "
                 "AND l.target_type = 'image_issue' AND l.target_id = i.image_id "
-                "ORDER BY l.log_id DESC LIMIT 1), 'open') AS review_status "
+                "ORDER BY l.log_id DESC LIMIT 1), 'open') AS review_status, "
+                "(SELECT JSON_UNQUOTE(JSON_EXTRACT(l.details, '$.note')) "
+                "FROM staff_audit_logs l WHERE l.action = 'admin_issue_status' "
+                "AND l.target_type = 'image_issue' AND l.target_id = i.image_id "
+                "ORDER BY l.log_id DESC LIMIT 1) AS review_note "
                 "FROM skin_images i JOIN skin_analyses a ON a.analysis_id = i.analysis_id "
                 "JOIN users u ON u.user_id = a.user_id WHERE i.quality_passed = 0 "
                 "ORDER BY detected_at DESC LIMIT 200"
@@ -710,11 +752,33 @@ def fetch_admin_logs() -> list[dict]:
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT l.log_id, l.action, l.target_type, l.target_id, l.details, "
-                "l.created_at, u.full_name AS actor_name "
-                "FROM staff_audit_logs l JOIN users u ON u.user_id = l.actor_id "
+                "l.created_at, u.full_name AS actor_name, u.email AS actor_email, "
+                "u.role AS actor_role "
+                "FROM staff_audit_logs l LEFT JOIN users u ON u.user_id = l.actor_id "
                 "ORDER BY l.created_at DESC, l.log_id DESC LIMIT 200"
             )
-            return normalize_dates(cursor.fetchall())
+            staff_logs = normalize_dates(cursor.fetchall())
+            cursor.execute(
+                "SELECT l.log_id, l.result, l.failure_reason, l.created_at, "
+                "COALESCE(u.full_name, 'Unknown account') AS actor_name, "
+                "u.email AS actor_email, u.role AS actor_role "
+                "FROM login_logs l LEFT JOIN users u ON u.user_id = l.user_id "
+                "ORDER BY l.created_at DESC, l.log_id DESC LIMIT 200"
+            )
+            login_logs = normalize_dates(cursor.fetchall())
+
+    for log in staff_logs:
+        log["source"] = "staff"
+        log["result"] = "recorded"
+    for log in login_logs:
+        log["source"] = "login"
+        log["action"] = "login_" + log["result"]
+        log["target_type"] = "login"
+        log["target_id"] = None
+
+    logs = staff_logs + login_logs
+    logs.sort(key=lambda log: (log["created_at"], int(log["log_id"])), reverse=True)
+    return logs[:200]
 
 
 @app.get("/api/admin/overview")
@@ -778,21 +842,11 @@ def admin_sync_product_categories(
     try:
         with database_connection() as connection:
             with connection.cursor() as cursor:
-                cursor.execute(
-                    "SELECT DISTINCT category FROM products "
-                    "WHERE category IS NOT NULL AND TRIM(category) <> ''"
-                )
-                product_categories = {
-                    row["category"].strip().casefold()
-                    for row in cursor.fetchall()
-                    if row["category"] and row["category"].strip()
-                }
                 for category in categories:
-                    if category.casefold() not in product_categories:
-                        cursor.execute(
-                            "INSERT IGNORE INTO product_categories (category_name) VALUES (%s)",
-                            (category,),
-                        )
+                    cursor.execute(
+                        "INSERT IGNORE INTO product_categories (category_name) VALUES (%s)",
+                        (category,),
+                    )
                 cursor.execute(
                     "SELECT category_name FROM product_categories ORDER BY category_name"
                 )
@@ -813,6 +867,164 @@ def admin_products(_admin: dict = Depends(require_admin)):
     except Exception:
         logger.exception("Admin product list could not be loaded.")
         raise HTTPException(status_code=503, detail="Product data is temporarily unavailable.") from None
+
+
+doctor_columns = (
+    "display_name",
+    "specialties",
+    "special_interests",
+    "clinic_name",
+    "city",
+    "address",
+    "phone",
+    "consultation_hours",
+    "township",
+    "source_url",
+    "listing_key",
+    "clinic_email",
+    "clinic_website",
+)
+required_doctor_columns = {"display_name", "specialties", "clinic_name", "city", "address"}
+
+
+def normalize_doctor_fields(fields: dict, *, required_fields: set[str]) -> dict:
+    for name, value in fields.items():
+        if isinstance(value, str):
+            value = value.strip()
+        if name in required_fields and not value:
+            raise HTTPException(status_code=422, detail=f"{name.replace('_', ' ').capitalize()} cannot be blank.")
+        if value == "":
+            value = None
+        fields[name] = value
+    return fields
+
+
+@app.get("/api/admin/doctors")
+def admin_doctors(_admin: dict = Depends(require_admin)):
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT doctor_id, display_name, specialties, special_interests, clinic_name, "
+                    "city, address, phone, consultation_hours, township, source_url, listing_key, "
+                    "clinic_email, clinic_website FROM doctors ORDER BY display_name, doctor_id"
+                )
+                doctors = cursor.fetchall()
+        return {"doctors": doctors}
+    except Exception:
+        logger.exception("Admin doctor directory could not be loaded.")
+        raise HTTPException(status_code=503, detail="Doctor data is temporarily unavailable.") from None
+
+
+@app.post("/api/admin/doctors", status_code=201)
+def admin_create_doctor(doctor: DoctorCreate, admin: dict = Depends(require_admin)):
+    fields = normalize_doctor_fields(doctor.model_dump(), required_fields=required_doctor_columns)
+    columns = ", ".join(doctor_columns)
+    placeholders = ", ".join(["%s"] * len(doctor_columns))
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    f"INSERT INTO doctors ({columns}) VALUES ({placeholders})",
+                    tuple(fields.get(column) for column in doctor_columns),
+                )
+                doctor_id = cursor.lastrowid
+                write_audit_log(
+                    cursor,
+                    admin["user_id"],
+                    "doctor_created",
+                    "doctor",
+                    doctor_id,
+                    {"display_name": fields["display_name"]},
+                )
+            connection.commit()
+        return {"doctor_id": doctor_id}
+    except IntegrityError as error:
+        if error.args and error.args[0] == 1062:
+            raise HTTPException(status_code=409, detail="That listing key is already in use.") from None
+        logger.exception("Admin could not create a doctor listing.")
+        raise HTTPException(status_code=503, detail="The doctor listing could not be saved.") from None
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Admin could not create a doctor listing.")
+        raise HTTPException(status_code=503, detail="The doctor listing could not be saved.") from None
+
+
+@app.patch("/api/admin/doctors/{doctor_id}")
+def admin_update_doctor(
+    update: DoctorUpdate,
+    doctor_id: int = Path(..., gt=0),
+    admin: dict = Depends(require_admin),
+):
+    fields = update.model_dump(exclude_unset=True)
+    if not fields:
+        raise HTTPException(status_code=422, detail="Provide at least one doctor field to update.")
+    fields = normalize_doctor_fields(fields, required_fields=required_doctor_columns)
+    assignments = ", ".join(f"{column} = %s" for column in fields)
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT doctor_id FROM doctors WHERE doctor_id = %s FOR UPDATE",
+                    (doctor_id,),
+                )
+                if cursor.fetchone() is None:
+                    raise HTTPException(status_code=404, detail="Doctor listing not found.")
+                cursor.execute(
+                    f"UPDATE doctors SET {assignments} WHERE doctor_id = %s",
+                    (*fields.values(), doctor_id),
+                )
+                write_audit_log(
+                    cursor,
+                    admin["user_id"],
+                    "doctor_updated",
+                    "doctor",
+                    doctor_id,
+                    {"updated_fields": list(fields)},
+                )
+            connection.commit()
+        return {"doctor_id": doctor_id}
+    except IntegrityError as error:
+        if error.args and error.args[0] == 1062:
+            raise HTTPException(status_code=409, detail="That listing key is already in use.") from None
+        logger.exception("Admin could not update a doctor listing.")
+        raise HTTPException(status_code=503, detail="The doctor listing could not be updated.") from None
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Admin could not update a doctor listing.")
+        raise HTTPException(status_code=503, detail="The doctor listing could not be updated.") from None
+
+
+@app.delete("/api/admin/doctors/{doctor_id}")
+def admin_delete_doctor(doctor_id: int = Path(..., gt=0), admin: dict = Depends(require_admin)):
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT display_name FROM doctors WHERE doctor_id = %s FOR UPDATE",
+                    (doctor_id,),
+                )
+                doctor = cursor.fetchone()
+                if doctor is None:
+                    raise HTTPException(status_code=404, detail="Doctor listing not found.")
+                cursor.execute("DELETE FROM doctors WHERE doctor_id = %s", (doctor_id,))
+                write_audit_log(
+                    cursor,
+                    admin["user_id"],
+                    "doctor_deleted",
+                    "doctor",
+                    doctor_id,
+                    {"display_name": doctor["display_name"]},
+                )
+            connection.commit()
+        return {"doctor_id": doctor_id}
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Admin could not delete a doctor listing.")
+        raise HTTPException(status_code=503, detail="The doctor listing could not be deleted.") from None
 
 
 @app.post("/api/admin/product-images", status_code=201)
@@ -1003,6 +1215,9 @@ def admin_update_issue(
     target_id: int = Path(..., gt=0),
     admin: dict = Depends(require_admin),
 ):
+    note = update.note.strip()
+    if not note:
+        raise HTTPException(status_code=422, detail="Add a short note describing the follow-up.")
     target_table = "skin_analyses" if issue_type == "analysis" else "skin_images"
     target_column = "analysis_id" if issue_type == "analysis" else "image_id"
     issue_filter = "status = 'failed'" if issue_type == "analysis" else "quality_passed = 0"
@@ -1023,10 +1238,15 @@ def admin_update_issue(
                     "admin_issue_status",
                     target_type,
                     target_id,
-                    {"status": update.status},
+                    {"status": update.status, "note": note},
                 )
             connection.commit()
-        return {"issue_type": issue_type, "target_id": target_id, "status": update.status}
+        return {
+            "issue_type": issue_type,
+            "target_id": target_id,
+            "status": update.status,
+            "note": note,
+        }
     except HTTPException:
         raise
     except Exception:

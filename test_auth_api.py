@@ -86,6 +86,15 @@ class AuthTests(unittest.TestCase):
             self.verify(challenge)
         self.assertEqual(self.db.execute("SELECT result FROM login_logs").fetchone()[0], "success")
 
+    def test_failed_login_without_account_records_failure_without_email(self):
+        unknown = auth.LoginInput(email=" Missing@Example.com ", password="wrong password")
+        with self.assertRaises(HTTPException):
+            auth.login(unknown)
+        row = self.db.execute(
+            "SELECT user_id,result,failure_reason FROM login_logs ORDER BY log_id DESC LIMIT 1"
+        ).fetchone()
+        self.assertEqual(tuple(row), (None, "failure", "invalid_credentials"))
+
     def test_remember_me_expiry_and_logout(self):
         for role, remembered, lifetime in (
             ("user", True, timedelta(days=7)), ("admin", False, timedelta(minutes=30)),

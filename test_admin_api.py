@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from datetime import date, datetime
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
@@ -126,6 +126,45 @@ class AdminApiTests(unittest.TestCase):
         self.assertEqual(audit_call.args[1][1], "user_suspended")
         connection.commit.assert_called_once()
 
+    def test_system_logs_combine_staff_changes_and_login_attempts(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchall.side_effect = [
+            [{
+                "log_id": 8,
+                "action": "user_suspended",
+                "target_type": "user",
+                "target_id": 7,
+                "details": {"account_status": "suspended"},
+                "created_at": "2026-12-01T10:00:00",
+                "actor_name": "Moderator",
+                "actor_email": "mod@example.com",
+                "actor_role": "moderator",
+            }],
+            [{
+                "log_id": 2,
+                "result": "failure",
+                "failure_reason": "invalid_credentials",
+                "created_at": "2026-12-01T11:00:00",
+                "actor_name": "Unknown account",
+                "actor_email": None,
+                "actor_role": None,
+            }],
+        ]
+        context = MagicMock()
+        context.__enter__.return_value = connection
+
+        with patch.object(admin_api, "database_connection", return_value=context):
+            logs = admin_api.fetch_admin_logs()
+
+        self.assertEqual([log["source"] for log in logs], ["login", "staff"])
+        self.assertEqual(logs[0]["actor_name"], "Unknown account")
+        self.assertIsNone(logs[0]["actor_email"])
+        self.assertEqual(logs[0]["failure_reason"], "invalid_credentials")
+        self.assertEqual(logs[1]["result"], "recorded")
+        self.assertIn("u.email AS actor_email", cursor.execute.call_args_list[1].args[0])
+        self.assertNotIn("attempted_email", cursor.execute.call_args_list[1].args[0])
+
     def test_moderator_user_list_excludes_staff_roles(self):
         connection = MagicMock()
         cursor = connection.cursor.return_value.__enter__.return_value
@@ -185,6 +224,8 @@ class AdminApiTests(unittest.TestCase):
         user_query = cursor.execute.call_args_list[0].args[0]
         self.assertIn("SUM(role = 'user')", user_query)
         self.assertIn("SUM(role = 'moderator')", user_query)
+        issue_query = cursor.execute.call_args_list[6].args[0]
+        self.assertIn("NOT IN ('reviewed', 'resolved')", issue_query)
 
     def test_reviews_use_inclusive_dates_and_newest_first_order(self):
         connection = MagicMock()
@@ -269,6 +310,46 @@ class AdminApiTests(unittest.TestCase):
         self.assertIn("UPDATE product_reviews SET status = %s", update_call.args[0])
         self.assertEqual(update_call.args[1], ("approved", 11))
         connection.commit.assert_called_once()
+
+    def test_issue_follow_up_status_and_note_are_audited(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchone.return_value = {"image_id": 9}
+        context = MagicMock()
+        context.__enter__.return_value = connection
+        update = admin_api.IssueUpdate(
+            status="waiting_user",
+            note="Asked user through support to upload a clearer photo.",
+        )
+
+        with patch.object(admin_api, "database_connection", return_value=context):
+            result = admin_api.admin_update_issue(
+                update,
+                issue_type="image",
+                target_id=9,
+                admin={"user_id": 42},
+            )
+
+        audit_call = cursor.execute.call_args_list[-1]
+        self.assertIn("staff_audit_logs", audit_call.args[0])
+        self.assertEqual(
+            audit_call.args[1][-1],
+            '{"status": "waiting_user", "note": "Asked user through support to upload a clearer photo."}',
+        )
+        self.assertEqual(result["status"], "waiting_user")
+        self.assertEqual(result["note"], update.note)
+        connection.commit.assert_called_once()
+
+    def test_issue_follow_up_rejects_a_blank_note(self):
+        update = admin_api.IssueUpdate(status="investigating", note=" ")
+        with self.assertRaises(HTTPException) as raised:
+            admin_api.admin_update_issue(
+                update,
+                issue_type="analysis",
+                target_id=12,
+                admin={"user_id": 42},
+            )
+        self.assertEqual(raised.exception.status_code, 422)
 
     def test_admin_cannot_change_own_account_role(self):
         with self.assertRaises(HTTPException) as raised:
@@ -425,12 +506,12 @@ class AdminApiTests(unittest.TestCase):
             "SELECT category_name FROM product_categories ORDER BY category_name"
         )
 
-    def test_admin_product_category_sync_trims_deduplicates_and_skips_product_categories(self):
+    def test_admin_product_category_sync_trims_and_deduplicates_before_insert(self):
         connection = MagicMock()
         cursor = connection.cursor.return_value.__enter__.return_value
-        cursor.fetchall.side_effect = [
-            [{"category": "Moisturizer"}],
-            [{"category_name": "Treatment"}],
+        cursor.fetchall.return_value = [
+            {"category_name": "Moisturizer"},
+            {"category_name": "Treatment"},
         ]
         context = MagicMock()
         context.__enter__.return_value = connection
@@ -441,12 +522,24 @@ class AdminApiTests(unittest.TestCase):
         with patch.object(admin_api, "database_connection", return_value=context):
             result = admin_api.admin_sync_product_categories(request, {"user_id": 42})
 
-        self.assertEqual(result, {"categories": [{"category_name": "Treatment"}]})
-        cursor.execute.assert_any_call(
-            "INSERT IGNORE INTO product_categories (category_name) VALUES (%s)",
-            ("Treatment",),
+        self.assertEqual(
+            result,
+            {"categories": [{"category_name": "Moisturizer"}, {"category_name": "Treatment"}]},
         )
-        self.assertEqual(cursor.execute.call_count, 3)
+        self.assertEqual(
+            cursor.execute.call_args_list,
+            [
+                call(
+                    "INSERT IGNORE INTO product_categories (category_name) VALUES (%s)",
+                    ("Moisturizer",),
+                ),
+                call(
+                    "INSERT IGNORE INTO product_categories (category_name) VALUES (%s)",
+                    ("Treatment",),
+                ),
+                call("SELECT category_name FROM product_categories ORDER BY category_name"),
+            ],
+        )
         connection.commit.assert_called_once()
 
     def test_admin_product_category_sync_rejects_blank_names(self):
@@ -455,6 +548,92 @@ class AdminApiTests(unittest.TestCase):
             admin_api.admin_sync_product_categories(request, {"user_id": 42})
 
         self.assertEqual(raised.exception.status_code, 422)
+
+    def test_admin_doctors_are_loaded_from_database(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchall.return_value = [{"doctor_id": 41, "display_name": "Dr. Example"}]
+        context = MagicMock()
+        context.__enter__.return_value = connection
+
+        with patch.object(admin_api, "database_connection", return_value=context):
+            result = admin_api.admin_doctors({"user_id": 42})
+
+        self.assertEqual(result, {"doctors": [{"doctor_id": 41, "display_name": "Dr. Example"}]})
+        self.assertIn("FROM doctors ORDER BY display_name, doctor_id", cursor.execute.call_args.args[0])
+
+    def test_admin_doctor_creation_saves_database_fields(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.lastrowid = 41
+        context = MagicMock()
+        context.__enter__.return_value = connection
+        doctor = admin_api.DoctorCreate(
+            display_name=" Dr. Example ",
+            specialties=" Dermatology · Acne ",
+            clinic_name=" Example Clinic ",
+            city=" Yangon ",
+            address=" 10 Main Road ",
+        )
+
+        with patch.object(admin_api, "database_connection", return_value=context), \
+             patch.object(admin_api, "write_audit_log"):
+            result = admin_api.admin_create_doctor(doctor, {"user_id": 42})
+
+        self.assertEqual(result, {"doctor_id": 41})
+        insert_call = cursor.execute.call_args
+        self.assertIn("INSERT INTO doctors", insert_call.args[0])
+        self.assertEqual(insert_call.args[1][0], "Dr. Example")
+        self.assertEqual(insert_call.args[1][1], "Dermatology · Acne")
+        connection.commit.assert_called_once()
+
+    def test_admin_doctor_update_is_partial_and_trimmed(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchone.return_value = {"doctor_id": 41}
+        context = MagicMock()
+        context.__enter__.return_value = connection
+
+        with patch.object(admin_api, "database_connection", return_value=context), \
+             patch.object(admin_api, "write_audit_log"):
+            result = admin_api.admin_update_doctor(
+                admin_api.DoctorUpdate(city=" Mandalay "),
+                doctor_id=41,
+                admin={"user_id": 42},
+            )
+
+        self.assertEqual(result, {"doctor_id": 41})
+        cursor.execute.assert_any_call(
+            "UPDATE doctors SET city = %s WHERE doctor_id = %s",
+            ("Mandalay", 41),
+        )
+        connection.commit.assert_called_once()
+
+    def test_admin_doctor_update_rejects_blank_required_values(self):
+        with self.assertRaises(HTTPException) as raised:
+            admin_api.admin_update_doctor(
+                admin_api.DoctorUpdate(city="  "),
+                doctor_id=41,
+                admin={"user_id": 42},
+            )
+
+        self.assertEqual(raised.exception.status_code, 422)
+
+    def test_admin_doctor_delete_removes_row_and_audits_it(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchone.return_value = {"display_name": "Dr. Example"}
+        context = MagicMock()
+        context.__enter__.return_value = connection
+
+        with patch.object(admin_api, "database_connection", return_value=context), \
+             patch.object(admin_api, "write_audit_log") as write_audit_log:
+            result = admin_api.admin_delete_doctor(41, {"user_id": 42})
+
+        self.assertEqual(result, {"doctor_id": 41})
+        cursor.execute.assert_any_call("DELETE FROM doctors WHERE doctor_id = %s", (41,))
+        write_audit_log.assert_called_once()
+        connection.commit.assert_called_once()
 
 
 if __name__ == "__main__":
