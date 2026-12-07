@@ -15,54 +15,101 @@
         <section class="scan-mode-picker" aria-label="Choose what to analyze">
           <div class="scan-mode-grid" id="scan-mode-grid" role="group" aria-label="Analysis types">
             <button class="scan-mode-card scan-mode-card--skin" type="button" data-scan-mode="skincare" aria-pressed="false">
-              <span class="scan-mode-icon" aria-hidden="true">
-                <svg viewBox="0 0 48 48" focusable="false">
-                  <path class="scan-icon-skin" d="M24 11c-7 0-11 5-11 12v5c0 7 5 12 11 12s11-5 11-12v-5c0-7-4-12-11-12Z" />
-                  <path class="scan-icon-hair" d="M13 22c-1-8 3-14 11-14s12 5 12 13c-3-1-5-3-7-6-4 3-9 5-16 7Z" />
-                  <circle class="scan-icon-detail" cx="18" cy="24" r="1.1" />
-                  <circle class="scan-icon-detail" cx="30" cy="24" r="1.1" />
-                  <path class="scan-icon-line" d="M20 32c2.4 2 5.6 2 8 0" />
-                  <circle class="scan-icon-mark" cx="17" cy="29" r="1.5" />
-                  <circle class="scan-icon-mark" cx="31" cy="30" r="1.2" />
-                </svg>
+              <span class="scan-mode-top">
+                <span class="scan-mode-icon" aria-hidden="true">
+                  <svg viewBox="0 0 32 32" fill="none" focusable="false">
+                    <path class="scan-svg-soft" d="M16 6.5c-4.4 0-7.5 3.3-7.5 8v2.6c0 4.8 3.3 8.4 7.5 8.4s7.5-3.6 7.5-8.4v-2.6c0-4.7-3.1-8-7.5-8Z" />
+                    <path d="M5.5 9.5V7a1.5 1.5 0 0 1 1.5-1.5h2.5M22.5 5.5H25A1.5 1.5 0 0 1 26.5 7v2.5M9.5 26.5H7A1.5 1.5 0 0 1 5.5 25v-2.5M26.5 22.5V25a1.5 1.5 0 0 1-1.5 1.5h-2.5" />
+                    <path d="M16 8.2c-3.8 0-6.2 2.7-6.2 6.8v2.1c0 4 2.7 6.9 6.2 6.9s6.2-2.9 6.2-6.9V15c0-4.1-2.4-6.8-6.2-6.8Z" />
+                    <path d="M10.1 13.8c2-.2 3.7-1 5.1-2.4 1.2 1.2 3.4 2 6.7 2.2" />
+                    <path d="M23.5 10.5v3M22 12h3" />
+                  </svg>
+                </span>
+                <span class="scan-mode-meta">
+                  <span class="scan-mode-kicker">Complexion</span>
+                  <span class="scan-mode-arrow" aria-hidden="true">
+                    <svg viewBox="0 0 20 20" fill="none"><path d="M4.5 10h11m-4.2-4.2L15.5 10l-4.2 4.2" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                  </span>
+                </span>
               </span>
-              <span class="scan-mode-copy"><strong class="scan-mode-name">Facial skin</strong><small>Acne, dark spots, redness</small></span>
-              <span class="scan-mode-arrow" aria-hidden="true">→</span>
+              <span class="scan-mode-copy">
+                <strong class="scan-mode-name">Facial skin</strong>
+                <small>Acne, uneven tone, redness &amp; hydration cues</small>
+              </span>
             </button>
+
             <button class="scan-mode-card scan-mode-card--condition" type="button" data-scan-mode="condition" aria-pressed="false">
-              <span class="scan-mode-icon" aria-hidden="true">
-                <svg viewBox="0 0 48 48" focusable="false">
-                  <circle class="scan-icon-skin" cx="19" cy="19" r="13" />
-                  <circle class="scan-icon-lens" cx="19" cy="19" r="13" />
-                  <circle class="scan-icon-mark" cx="19" cy="19" r="3.5" />
-                  <path class="scan-icon-handle" d="m28 28 11 11" />
-                </svg>
+              <span class="scan-mode-top">
+                <span class="scan-mode-icon" aria-hidden="true">
+                  <svg viewBox="0 0 32 32" fill="none" focusable="false">
+                    <circle class="scan-svg-soft" cx="14" cy="14" r="8.2" />
+                    <circle cx="14" cy="14" r="8.2" />
+                    <circle cx="14" cy="14" r="2.6" />
+                    <path d="M14 8.3v1.6M14 18.1v1.6M8.3 14h1.6M18.1 14h1.6M20.2 20.2l5.8 5.8" />
+                  </svg>
+                </span>
+                <span class="scan-mode-meta">
+                  <span class="scan-mode-kicker">Spot check</span>
+                  <span class="scan-mode-arrow" aria-hidden="true">
+                    <svg viewBox="0 0 20 20" fill="none"><path d="M4.5 10h11m-4.2-4.2L15.5 10l-4.2 4.2" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                  </span>
+                </span>
               </span>
-              <span class="scan-mode-copy"><strong class="scan-mode-name">Skin mark</strong><small>A spot, mole, or lesion</small></span>
-              <span class="scan-mode-arrow" aria-hidden="true">→</span>
+              <span class="scan-mode-copy">
+                <strong class="scan-mode-name">Skin mark</strong>
+                <small>Focused look at a spot, mole, patch, or lesion</small>
+              </span>
             </button>
+
             <button class="scan-mode-card scan-mode-card--hair" type="button" data-scan-mode="hair" aria-pressed="false">
-              <span class="scan-mode-icon" aria-hidden="true">
-                <svg viewBox="0 0 48 48" focusable="false">
-                  <path class="scan-icon-skin" d="M14 24v-5a10 10 0 0 1 20 0v5c0 6-4 11-10 11S14 30 14 24Zm-2 17c1-5 5-8 12-8s11 3 12 8Z" />
-                  <path class="scan-icon-hair" d="M13 22c-2-9 3-16 11-16 8 0 13 6 11 16-2-2-3-4-4-7-2 2-5 3-8 3-3 0-6-1-8-3-.4 3-1 5-2 7Z" />
-                  <path class="scan-icon-line" d="M18 13c0-2 1-4 3-5m3 7c0-3 2-5 4-6m1 8c0-2 1-4 3-5" />
-                </svg>
+              <span class="scan-mode-top">
+                <span class="scan-mode-icon" aria-hidden="true">
+                  <svg viewBox="0 0 32 32" fill="none" focusable="false">
+                    <path class="scan-svg-soft" d="M6.5 23.5c2.2-3.4 5.6-5.2 9.5-5.2s7.3 1.8 9.5 5.2v2.5h-19v-2.5Z" />
+                    <path d="M6.5 23.5c2.2-3.3 5.5-5 9.5-5s7.3 1.7 9.5 5" />
+                    <path d="M11 19.6c0-5.4 1.6-10 4.8-13.1" />
+                    <path d="M16 18.5c.3-5.2 2.4-9.3 6.2-11.8" />
+                    <path d="M21 19.8c.5-3.9 2.2-6.9 5-9.1" />
+                    <circle cx="11" cy="22.8" r="1.2" />
+                    <circle cx="16" cy="22" r="1.2" />
+                    <circle cx="21" cy="22.8" r="1.2" />
+                  </svg>
+                </span>
+                <span class="scan-mode-meta">
+                  <span class="scan-mode-kicker">Follicle &amp; scalp</span>
+                  <span class="scan-mode-arrow" aria-hidden="true">
+                    <svg viewBox="0 0 20 20" fill="none"><path d="M4.5 10h11m-4.2-4.2L15.5 10l-4.2 4.2" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                  </span>
+                </span>
               </span>
-              <span class="scan-mode-copy"><strong class="scan-mode-name">Hair &amp; scalp</strong><small>Hair or scalp concerns</small></span>
-              <span class="scan-mode-arrow" aria-hidden="true">→</span>
+              <span class="scan-mode-copy">
+                <strong class="scan-mode-name">Hair &amp; scalp</strong>
+                <small>Hair density, flaking, or scalp irritation</small>
+              </span>
             </button>
+
             <button class="scan-mode-card scan-mode-card--nail" type="button" data-scan-mode="nail" aria-pressed="false">
-              <span class="scan-mode-icon" aria-hidden="true">
-                <svg viewBox="0 0 48 48" focusable="false">
-                  <path class="scan-icon-skin" d="M10 40V24a14 14 0 0 1 28 0v16c0 3-2 5-5 5H15c-3 0-5-2-5-5Z" />
-                  <path class="scan-icon-nail" d="M17 25v-8a7 7 0 0 1 14 0v8c0 4-3 6-7 6s-7-2-7-6Z" />
-                  <path class="scan-icon-line" d="M17 25v-8a7 7 0 0 1 14 0v8c0 4-3 6-7 6s-7-2-7-6ZM17 25c3 3 11 3 14 0M17 37c3-1 11-1 14 0" />
-                  <path class="scan-icon-highlight" d="M21 15c1-1.5 2.5-2.2 4-2" />
-                </svg>
+              <span class="scan-mode-top">
+                <span class="scan-mode-icon" aria-hidden="true">
+                  <svg viewBox="0 0 32 32" fill="none" focusable="false">
+                    <path class="scan-svg-soft" d="M11.2 15.6v-4.2a4.8 4.8 0 0 1 9.6 0v4.2a4.8 4.8 0 0 1-9.6 0Z" />
+                    <path d="M8 26.5V14.8a8 8 0 0 1 16 0v11.7" />
+                    <path d="M11.2 15.6v-4.2a4.8 4.8 0 0 1 9.6 0v4.2a4.8 4.8 0 0 1-9.6 0Z" />
+                    <path d="M12.2 17.5c1.2-1 2.4-1.5 3.8-1.5s2.6.5 3.8 1.5M14.2 10.1a2.6 2.6 0 0 1 2.5-1.4" />
+                    <path d="M12 23.8c2.6-.7 5.4-.7 8 0" />
+                  </svg>
+                </span>
+                <span class="scan-mode-meta">
+                  <span class="scan-mode-kicker">Nail plate</span>
+                  <span class="scan-mode-arrow" aria-hidden="true">
+                    <svg viewBox="0 0 20 20" fill="none"><path d="M4.5 10h11m-4.2-4.2L15.5 10l-4.2 4.2" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                  </span>
+                </span>
               </span>
-              <span class="scan-mode-copy"><strong class="scan-mode-name">Nail</strong><small>Nail appearance or changes</small></span>
-              <span class="scan-mode-arrow" aria-hidden="true">→</span>
+              <span class="scan-mode-copy">
+                <strong class="scan-mode-name">Nail</strong>
+                <small>Texture, ridges, or discoloration changes</small>
+              </span>
             </button>
           </div>
           <p id="scan-category-status" class="scan-category-status" aria-live="polite" hidden></p>
@@ -203,8 +250,7 @@
       <section class="result-section">
         <h3>Image analysis</h3>
         <ul class="result-list" aria-live="polite">
-          <li><strong>Skin condition:</strong> <span id="result-disease-label">Awaiting image</span><br /><small id="result-disease-detail"></small></li>
-          <li><strong>Skin care concern:</strong> <span id="result-cosmetic-label">Awaiting image</span><br /><small id="result-cosmetic-detail"></small></li>
+          <li><strong id="result-prediction-label">Skin condition:</strong> <span id="result-prediction-value">Awaiting image</span></li>
           <li id="result-prediction">Upload a photo to see the model predictions.</li>
           <li id="result-confidence-detail">Model scores will appear here after analysis.</li>
           <li><span class="pill pill-soft">Note</span> This AI result is informational and is not a medical diagnosis.</li>
