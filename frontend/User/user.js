@@ -1055,9 +1055,11 @@
   });
 
   /* ---------------- AI analysis flow ---------------- */
-  const stepIds = ["step-upload", "step-processing", "step-result"];
+  const stepIds = ["step-category", "step-upload", "step-processing", "step-result"];
   const scanPhaseViewport = $("#scan-phase-viewport");
   let scanMode = "skincare";
+  let scanModeChosen = false;
+  const scanModeCards = $$(".scan-mode-card");
   let scanStepIndex = 0;
   let stepTween = null;
   let processingTL = null;
@@ -1213,8 +1215,8 @@
 
   function setProgress() {
     const progress = $("#scan-progress-fill");
-    const phase = scanStepIndex === 0 ? 1 : 2;
-    progress.style.width = (phase / 2) * 100 + "%";
+    const phase = Math.min(scanStepIndex + 1, 3);
+    progress.style.width = (phase / 3) * 100 + "%";
     progress.parentElement.setAttribute("aria-valuenow", String(phase));
   }
 
@@ -1226,12 +1228,25 @@
   }
 
   function updateScanCategoryStatus() {
-    const select = $("#scan-category");
-    const selectedLabel = select.selectedOptions[0]?.textContent.trim() || "Unselected";
-    $("#scan-category-status").textContent = "Active scan: " + selectedLabel;
+    const selectedCard = scanModeChosen
+      ? scanModeCards.find((card) => card.dataset.scanMode === scanMode)
+      : null;
+    scanModeCards.forEach((card) => {
+      const active = card === selectedCard;
+      card.classList.toggle("is-active", active);
+      card.setAttribute("aria-pressed", String(active));
+    });
+    $("#scan-photo-panel").hidden = !selectedCard;
+    const status = $("#scan-category-status");
+    status.hidden = !selectedCard;
+    status.textContent = selectedCard
+      ? `Selected analysis: ${$(".scan-mode-name", selectedCard).textContent.trim()}`
+      : "";
   }
 
   function modePreview(mode) {
+    if (mode === "hair") return "assets/hair-scan-placeholder.svg?v=20261207-scan-detail-4";
+    if (mode === "nail") return "assets/nail-scan-placeholder.svg?v=20261207-scan-detail-4";
     return mode === "skincare" ? "assets/face-scan.png" : "assets/body-scan.png";
   }
 
@@ -1305,18 +1320,17 @@
   function beginScan() {
     const alreadyOnScanView = currentView === "scan";
     scanMode = "skincare";
-    $("#scan-category").value = "skincare";
-    refreshAnimatedDropdown($("#scan-category"));
-    updateScanCategoryStatus();
+    scanModeChosen = false;
     $("#scan-context-change").value = "";
     refreshAnimatedDropdown($("#scan-context-change"));
     $("#scan-context-duration").value = "";
     refreshAnimatedDropdown($("#scan-context-duration"));
     resetScanFlow();
+    updateScanCategoryStatus();
     switchView("scan");
-    showStep("step-upload");
+    showStep("step-category");
     if (alreadyOnScanView) {
-      $("#scan-upload-title").scrollIntoView({
+      $("#scan-category-title").scrollIntoView({
         behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
         block: "start",
       });
@@ -1377,17 +1391,33 @@
   });
   $("#quick-scan").addEventListener("click", beginScan);
   $("#new-scan-button").addEventListener("click", beginScan);
-  $("#scan-category").addEventListener("change", (event) => {
-    scanMode = event.target.value;
-    updateScanCategoryStatus();
+  $("#scan-mode-grid").addEventListener("click", (event) => {
+    const card = event.target.closest("[data-scan-mode]");
+    if (!card || !["skincare", "condition", "hair", "nail"].includes(card.dataset.scanMode)) return;
+    scanMode = card.dataset.scanMode;
+    scanModeChosen = true;
     resetScanFlow();
+    updateScanCategoryStatus();
+    showStep("step-upload");
+    gsap.fromTo(
+      $("#scan-photo-panel"),
+      { opacity: 0, y: 12 },
+      { opacity: 1, y: 0, duration: 0.35, ease: "power3.out", clearProps: "transform,opacity" }
+    );
+  });
+  $("#scan-change-mode").addEventListener("click", () => {
+    stopWebcam();
+    showStep("step-category", -1);
   });
 
   /* Upload the selected image to the prediction API. */
   const dropzone = $("#dropzone");
   async function uploadImage(file) {
     if (!file) return;
-    scanMode = $("#scan-category").value;
+    if (!scanModeChosen) {
+      toast("Choose what you’d like to analyze first.");
+      return;
+    }
     updateScanCategoryStatus();
     if (uploadController) uploadController.abort();
     uploadController = null;
@@ -2186,8 +2216,8 @@
       localStorage.setItem("skinwise.scans", JSON.stringify(scans));
     }
     scanMode = entry.mode;
-    $("#scan-category").value = entry.mode;
-    refreshAnimatedDropdown($("#scan-category"));
+    scanModeChosen = true;
+    updateScanCategoryStatus();
     resetScanFlow();
     activeHistoryEntryId = entry.id;
     switchView("scan");

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="640 470 150 150">
+  <image href="body-scan.png" width="1024" height="1024"/>
+  <!-- Subtle nail detail on the fingertip, with the same scan marker used elsewhere. -->
+  <path d="M711 584c4-2 8-2 12 0l-1 9c-3 3-7 3-10 0Z" fill="#fff8ef" stroke="#71836e" stroke-width="1.7"/>
+  <circle cx="717" cy="588" r="16" fill="none" stroke="#71836e" stroke-width="2.2" stroke-dasharray="5 4"/>
+  <circle cx="717" cy="588" r="3.2" fill="#d58b6a"/>
+</svg>
