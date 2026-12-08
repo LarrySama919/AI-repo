@@ -1,6 +1,7 @@
 <div class="pm-overlay" id="product-modal" aria-hidden="true">
   <div class="pm-panel">
     <div class="pm-media">
+      <img class="pm-product-image" id="pm-product-image" alt="" hidden>
       <span class="pm-emoji" id="pm-emoji">🧴</span>
       <span class="pill pill-match pm-match" id="pm-match">92% match</span>
     </div>
@@ -14,12 +15,12 @@
       <div class="pm-collapsible" id="pm-collapsible">
         <p class="pm-desc" id="pm-desc">Ceramide-rich cream for dry, compromised barriers.</p>
         <div class="pm-rating">
-          <span class="rec-stars" id="pm-stars">★★★★★ <em>4.8</em></span>
-          <small id="pm-count">Sample demo reviews</small>
+          <span class="rec-stars" id="pm-stars">☆☆☆☆☆ 0.0</span>
+          <small id="pm-count">No ratings yet</small>
         </div>
 
         <div class="pm-write">
-          <h3>Rate this product</h3>
+          <h3>Rate and review this product</h3>
           <div class="star-input" id="pm-star-input">
             <button type="button" data-star="1" aria-label="1 star">★</button>
             <button type="button" data-star="2" aria-label="2 stars">★</button>
@@ -27,7 +28,7 @@
             <button type="button" data-star="4" aria-label="4 stars">★</button>
             <button type="button" data-star="5" aria-label="5 stars">★</button>
           </div>
-          <textarea id="pm-text" rows="2" placeholder="How did it work for your skin?"></textarea>
+          <textarea id="pm-text" rows="2" maxlength="2000" placeholder="How did it work for your skin?"></textarea>
           <button class="btn-primary" id="pm-submit" type="button">Submit review</button>
         </div>
       </div>
@@ -38,7 +39,7 @@
       </button>
 
       <div class="pm-reviews">
-        <h3>Sample community reviews</h3>
+        <h3>Community reviews</h3>
         <div class="review-list" id="pm-review-list"></div>
       </div>
     </div>

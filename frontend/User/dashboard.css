@@ -634,6 +634,10 @@ img { max-width: 100%; }
 .pagination button:disabled { opacity: .38; cursor: default; }
 .pagination-ellipsis { display: inline-flex; align-items: center; justify-content: center; min-width: 38px; height: 38px; padding: 0 10px; border: 1.5px solid var(--line); border-radius: 11px; background: #fff; color: var(--ink-soft); font-size: 12px; font-weight: 800; line-height: 1; cursor: default; user-select: none; }
 
+.product-search { display: grid; gap: 8px; max-width: 560px; margin: 24px 0 8px; }
+.product-search label { color: var(--ink); font-size: 13px; font-weight: 750; }
+.product-search input { width: 100%; min-height: 48px; padding: 0 16px; border: 1px solid var(--line); border-radius: 14px; background: #fff; color: var(--ink); font: inherit; box-shadow: 0 3px 12px rgba(33, 58, 50, .04); }
+.product-search input:focus { outline: 3px solid color-mix(in srgb, var(--green) 18%, transparent); border-color: var(--green); }
 .product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 18px; }
 .product-category-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin: 24px 0 16px; }
 .product-category-card { min-height: 86px; padding: 16px 18px; text-align: left; color: var(--ink); cursor: pointer; border: 1px solid var(--line); transition: border-color .2s, transform .2s, box-shadow .2s; }
@@ -645,7 +649,10 @@ img { max-width: 100%; }
 .product-catalog-status:empty { display: none; }
 .product-card { position: relative; display: flex; flex-direction: column; gap: 8px; cursor: pointer; transition: transform .25s, box-shadow .25s; }
 .product-card:hover { transform: translateY(-5px); box-shadow: var(--shadow-lg); }
-.product-emoji { font-size: 40px; padding: 22px 0; border-radius: 15px; background: var(--paper); text-align: center; margin-bottom: 6px; }
+.product-visual { position: relative; display: grid; place-items: center; height: 170px; overflow: hidden; border-radius: 15px; background: var(--paper); margin-bottom: 6px; }
+.product-emoji { display: grid; place-items: center; width: 100%; height: 100%; font-size: 40px; }
+.product-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 10px; background: #fff; }
+.product-photo[hidden], .pm-product-image[hidden] { display: none; }
 .product-card h3 { font-size: 15.5px; }
 .product-card p { font-size: 12px; color: var(--ink-soft); line-height: 1.6; flex: 1; }
 .product-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -657,6 +664,7 @@ img { max-width: 100%; }
 .pm-panel { position: relative; display: grid; grid-template-columns: .85fr 1.15fr; grid-template-rows: minmax(0, 1fr); width: min(980px, 100%); height: min(92vh, 880px); border-radius: 26px; background: var(--paper); box-shadow: var(--shadow-lg); overflow: hidden; transform: translateY(24px) scale(.97); transition: transform .35s cubic-bezier(.34,1.3,.64,1); }
 .pm-overlay.is-open .pm-panel { transform: translateY(0) scale(1); }
 .pm-media { position: relative; display: flex; align-items: center; justify-content: center; min-height: 320px; background: radial-gradient(ellipse at 50% 40%, #f4e9d7 0, #e5e6d8 45%, #d2dfd0 100%); }
+.pm-product-image { position: absolute; inset: 0; width: 100%; height: 100%; padding: 28px; object-fit: contain; }
 .pm-emoji { font-size: clamp(90px, 11vw, 150px); filter: drop-shadow(0 18px 22px rgba(44,63,48,.18)); }
 .pm-match { position: absolute; top: 18px; left: 18px; }
 .pm-info { padding: 26px 30px 24px; display: flex; flex-direction: column; overflow: hidden; }
@@ -703,7 +711,7 @@ img { max-width: 100%; }
 
 /* ---------- reviews (inside modal) ---------- */
 .star-input { display: flex; gap: 6px; }
-.star-input button { border: 0; background: transparent; font-size: 30px; color: var(--paper-deep); transition: color .15s; will-change: transform; }
+.star-input button { border: 0; background: transparent; font-size: 30px; color: #a9905c; cursor: pointer; transition: color .15s; will-change: transform; }
 .star-input button.lit, .star-input button:hover { color: #e8a54b; }
 @keyframes star-pop { 0% { transform: scale(1); } 40% { transform: scale(1.45) rotate(10deg); } 100% { transform: scale(1); } }
 .star-input button.pop { animation: star-pop .45s cubic-bezier(.34, 1.56, .64, 1); }

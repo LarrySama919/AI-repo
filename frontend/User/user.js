@@ -1221,7 +1221,47 @@
           <p>“${esc(r.text)}”</p>
           <small>${esc(r.meta)}</small>
         </div>
-      </article>`).join("") : '<p class="lede">No sample reviews are available for this catalog item.</p>';
+      </article>`).join("") : '<p class="lede">No community reviews yet. Be the first to review this product.</p>';
+  }
+
+  let productReviewRequestId = 0;
+  async function loadProductReviews(productId) {
+    const requestId = ++productReviewRequestId;
+    $("#pm-count").textContent = "Loading reviews…";
+    try {
+      const token = auth.storage.getItem("skinwise.access_token");
+      const response = await fetch(productApiUrl(`/api/products/${encodeURIComponent(productId)}/reviews`), {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result?.detail || "Product reviews are temporarily unavailable.");
+      if (requestId !== productReviewRequestId || String(pmCurrent) !== String(productId)) return;
+
+      const average = Number(result.average_rating) || 0;
+      const roundedStars = Math.max(0, Math.min(5, Math.round(average)));
+      $("#pm-stars").textContent = `${"★".repeat(roundedStars)}${"☆".repeat(5 - roundedStars)} ${average.toFixed(1)}`;
+      const count = Number(result.review_count) || 0;
+      $("#pm-count").textContent = `${count} ${count === 1 ? "rating" : "ratings"}`;
+      const reviews = (Array.isArray(result.reviews) ? result.reviews : []).map((review) => {
+        const date = review.created_at ? new Date(review.created_at).toLocaleDateString() : "Recently";
+        const pending = review.status === "pending" ? " · Pending moderation" : "";
+        return {
+          init: initialsFor(String(review.reviewer_name || "User")),
+          name: String(review.reviewer_name || "User"),
+          stars: `${Number(review.rating) || 0}/5`,
+          text: String(review.review_text || "Rated this product without a written comment."),
+          meta: `${review.is_own ? "You · " : ""}${date}${pending}`,
+        };
+      });
+      productCatalogReviews.set(String(productId), reviews);
+      renderPmReviews({ reviews });
+      observeReviews();
+    } catch (error) {
+      if (requestId !== productReviewRequestId) return;
+      $("#pm-stars").textContent = "☆☆☆☆☆ 0.0";
+      $("#pm-count").textContent = "Reviews unavailable";
+      $("#pm-review-list").innerHTML = `<p class="lede">${esc(error.message || "Community reviews could not be loaded.")}</p>`;
+    }
   }
 
   const pmInfo = document.querySelector(".pm-info");
@@ -1249,13 +1289,11 @@
     const p = catalogProduct ? {
       emoji: productCategoryEmoji(catalogProduct.category),
       name: catalogProduct.product_name,
-      price: Number.isFinite(Number(catalogProduct.price))
-        ? `${catalogProduct.currency || "USD"} ${Number(catalogProduct.price).toFixed(2)}`
-        : "Price not listed",
+      price: "Informational catalog item",
       match: "Sample catalog item",
-      stars: "—",
-      rating: "",
-      count: "No rating data",
+      stars: "☆☆☆☆☆",
+      rating: "0.0",
+      count: "Loading reviews…",
       desc: catalogProduct.description || catalogProduct.ingredients || "No additional catalog details are listed.",
       reviews: productCatalogReviews.get(String(id)) || [],
     } : PRODUCTS[id];
@@ -1263,6 +1301,17 @@
     pmCurrent = id;
     pmRating = 0;
     $("#pm-emoji").textContent = p.emoji;
+    const productImage = $("#pm-product-image");
+    const productImageUrl = safeProductImageUrl(catalogProduct?.image_path);
+    productImage.alt = catalogProduct?.product_name ? `${catalogProduct.product_name} product image` : "";
+    productImage.hidden = !productImageUrl;
+    $("#pm-emoji").hidden = Boolean(productImageUrl);
+    productImage.onerror = () => {
+      productImage.hidden = true;
+      $("#pm-emoji").hidden = false;
+    };
+    if (productImageUrl) productImage.src = productImageUrl;
+    else productImage.removeAttribute("src");
     $("#pm-match").textContent = p.match;
     $("#pm-name").textContent = p.name;
     $("#pm-price").textContent = p.price;
@@ -1277,6 +1326,7 @@
     pmOverlay.setAttribute("aria-hidden", "false");
     document.body.style.overflow = "hidden";
     observeReviews();
+    if (catalogProduct) loadProductReviews(id);
   }
 
   function closeProduct() {
@@ -1317,6 +1367,67 @@
     return new Error(result?.detail || `${section} are temporarily unavailable.`);
   }
 
+  function safeProductImageUrl(value) {
+    if (typeof value !== "string" || !value.trim()) return "";
+    try {
+      const url = new URL(value.trim(), document.baseURI);
+      return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password
+        ? url.href
+        : "";
+    } catch {
+      return "";
+    }
+  }
+
+  function renderProductResults(products) {
+    productGrid.replaceChildren();
+    products.forEach((product) => {
+      productCatalogById.set(String(product.product_id), product);
+      const card = document.createElement("article");
+      card.className = "card product-card";
+      card.dataset.openProduct = String(product.product_id);
+      card.tabIndex = 0;
+      card.setAttribute("role", "button");
+      card.setAttribute("aria-label", `View details for ${product.product_name}`);
+      const emoji = document.createElement("span");
+      emoji.className = "product-emoji";
+      emoji.textContent = productCategoryEmoji(product.category);
+      const visual = document.createElement("div");
+      visual.className = "product-visual";
+      visual.append(emoji);
+      const imageUrl = safeProductImageUrl(product.image_path);
+      if (imageUrl) {
+        const image = document.createElement("img");
+        image.className = "product-photo";
+        image.src = imageUrl;
+        image.alt = product.product_name ? `${product.product_name} product image` : "Product image";
+        image.loading = "lazy";
+        image.addEventListener("error", () => { image.hidden = true; }, { once: true });
+        visual.append(image);
+      }
+      const category = document.createElement("span");
+      category.className = "pill pill-match";
+      category.textContent = product.category || "Sample product";
+      const title = document.createElement("h3");
+      title.textContent = product.product_name || "Sample product";
+      const description = document.createElement("p");
+      description.textContent = product.description || "Open for informational catalog details.";
+      const footer = document.createElement("div");
+      footer.className = "product-foot";
+      const brand = document.createElement("span");
+      brand.className = "rec-stars";
+      brand.textContent = product.brand || "Sample catalog";
+      const details = document.createElement("strong");
+      details.textContent = "View details";
+      footer.append(brand, details);
+      card.append(visual, category, title, description, footer);
+      productGrid.append(card);
+    });
+    setupPagination(productGrid, $("#products-pagination"), {
+      threshold: 8, pageSize: 8, reset: true,
+    });
+  }
+
   async function selectProductCategory(categoryId) {
     activeProductCategoryId = String(categoryId);
     productCategoryGrid.querySelectorAll("[data-product-category]").forEach((button) => {
@@ -1334,41 +1445,7 @@
       if (!response.ok) throw productApiError(response, result, "Products");
       if (requestId !== productRequestId) return;
       const products = Array.isArray(result.products) ? result.products : [];
-      productGrid.replaceChildren();
-      products.forEach((product) => {
-        productCatalogById.set(String(product.product_id), product);
-        const card = document.createElement("article");
-        card.className = "card product-card";
-        card.dataset.openProduct = String(product.product_id);
-        card.tabIndex = 0;
-        card.setAttribute("role", "button");
-        card.setAttribute("aria-label", `View details for ${product.product_name}`);
-        const emoji = document.createElement("span");
-        emoji.className = "product-emoji";
-        emoji.textContent = productCategoryEmoji(product.category);
-        const category = document.createElement("span");
-        category.className = "pill pill-match";
-        category.textContent = product.category || "Sample product";
-        const title = document.createElement("h3");
-        title.textContent = product.product_name || "Sample product";
-        const description = document.createElement("p");
-        description.textContent = product.description || "Open for informational catalog details.";
-        const footer = document.createElement("div");
-        footer.className = "product-foot";
-        const brand = document.createElement("span");
-        brand.className = "rec-stars";
-        brand.textContent = product.brand || "Sample catalog";
-        const price = document.createElement("strong");
-        price.textContent = Number.isFinite(Number(product.price))
-          ? `${product.currency || "USD"} ${Number(product.price).toFixed(2)}`
-          : "Price not listed";
-        footer.append(brand, price);
-        card.append(emoji, category, title, description, footer);
-        productGrid.append(card);
-      });
-      setupPagination(productGrid, $("#products-pagination"), {
-        threshold: 8, pageSize: 8, reset: true,
-      });
+      renderProductResults(products);
       productCatalogStatus.textContent = products.length
         ? `${products.length} sample ${products.length === 1 ? "item" : "items"} in this category. Informational only; not medical advice.`
         : "No sample products are available in this category yet.";
@@ -1381,7 +1458,47 @@
 
   productCategoryGrid.addEventListener("click", (event) => {
     const button = event.target.closest("[data-product-category]");
-    if (button) selectProductCategory(button.dataset.productCategory);
+    if (button) {
+      $("#product-ingredient-search").value = "";
+      selectProductCategory(button.dataset.productCategory);
+    }
+  });
+  const productIngredientSearch = $("#product-ingredient-search");
+  let productSearchTimer;
+  productIngredientSearch.addEventListener("input", () => {
+    clearTimeout(productSearchTimer);
+    const requestId = ++productRequestId;
+    const ingredient = productIngredientSearch.value.trim();
+    if (!ingredient) {
+      const categoryId = activeProductCategoryId || productCategoryGrid.querySelector("[data-product-category]")?.dataset.productCategory;
+      if (categoryId) selectProductCategory(categoryId);
+      return;
+    }
+    productSearchTimer = setTimeout(async () => {
+      activeProductCategoryId = null;
+      productCategoryGrid.querySelectorAll("[data-product-category]").forEach((button) => {
+        button.classList.remove("is-active");
+        button.setAttribute("aria-pressed", "false");
+      });
+      productGrid.replaceChildren();
+      $("#products-pagination").hidden = true;
+      productCatalogStatus.textContent = `Searching ingredients for “${ingredient}”…`;
+      try {
+        const response = await fetch(productApiUrl(`/api/products?ingredient=${encodeURIComponent(ingredient)}`));
+        const result = await response.json();
+        if (!response.ok) throw productApiError(response, result, "Product search");
+        if (requestId !== productRequestId) return;
+        const products = Array.isArray(result.products) ? result.products : [];
+        renderProductResults(products);
+        productCatalogStatus.textContent = products.length
+          ? `${products.length} ${products.length === 1 ? "product matches" : "products match"} “${ingredient}” in the ingredients list.`
+          : `No products contain “${ingredient}” in the ingredients list.`;
+      } catch (error) {
+        if (requestId !== productRequestId) return;
+        productGrid.replaceChildren();
+        productCatalogStatus.textContent = error.message || "Product search is temporarily unavailable.";
+      }
+    }, 250);
   });
   productGrid.addEventListener("keydown", (event) => {
     const card = event.target.closest("[data-open-product]");
@@ -1408,8 +1525,12 @@
         const name = document.createElement("strong");
         name.textContent = category.category_name;
         const count = document.createElement("small");
-        const productCount = Number(category.product_count) || 0;
-        count.textContent = `${productCount} sample ${productCount === 1 ? "item" : "items"}`;
+        if (category.product_count !== undefined && category.product_count !== null) {
+          const productCount = Number(category.product_count) || 0;
+          count.textContent = `${productCount} sample ${productCount === 1 ? "item" : "items"}`;
+        } else {
+          count.textContent = "Browse products";
+        }
         button.append(name, count);
         productCategoryGrid.append(button);
       });
@@ -1459,16 +1580,40 @@
     $$("button", pmStars).forEach((b) => { b.style.transform = ""; });
   });
 
-  $("#pm-submit").addEventListener("click", () => {
+  $("#pm-submit").addEventListener("click", async () => {
     if (!pmCurrent) return;
     if (!pmRating) { toast("Pick a star rating first"); return; }
-    const text = $("#pm-text").value.trim() || "Rating only — no written comments.";
-    const review = { init: initials, name: displayName, stars: pmRating.toFixed(1), text, meta: "Just now · You" };
+    const text = $("#pm-text").value.trim();
+    const review = {
+      init: initials, name: displayName, stars: pmRating.toFixed(1),
+      text: text || "Rated this product without a written comment.", meta: "Just now · You",
+    };
     if (productCatalogById.has(String(pmCurrent))) {
-      const reviews = productCatalogReviews.get(String(pmCurrent)) || [];
-      reviews.unshift(review);
-      productCatalogReviews.set(String(pmCurrent), reviews);
-      renderPmReviews({ reviews });
+      const submitButton = $("#pm-submit");
+      submitButton.disabled = true;
+      try {
+        const token = auth.storage.getItem("skinwise.access_token");
+        const response = await fetch(productApiUrl(`/api/products/${encodeURIComponent(pmCurrent)}/reviews`), {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ rating: pmRating, review_text: text }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result?.detail || "Your review could not be submitted.");
+        $("#pm-text").value = "";
+        pmRating = 0;
+        $$("#pm-star-input button").forEach((b) => { b.classList.remove("lit"); b.style.transform = ""; });
+        await loadProductReviews(pmCurrent);
+        toast("Your review was published.");
+      } catch (error) {
+        toast(error.message || "Your review could not be submitted.");
+      } finally {
+        submitButton.disabled = false;
+      }
+      return;
     } else {
       PRODUCTS[pmCurrent].reviews.unshift(review);
       renderPmReviews(PRODUCTS[pmCurrent]);
