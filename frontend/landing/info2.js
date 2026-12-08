@@ -191,10 +191,10 @@
     }
   });
 
-  // ── Entrance (after the CSS curtain lifts) ─────────────────────────
+  // ── Entrance (as the page-switch columns peel away) ─────────────────────────
   const heroEls = $$(".x-hero [data-x]");
   gsap.set(heroEls, { y: 36, opacity: 0 });
-  gsap.timeline({ delay: 1.05 })
+  gsap.timeline({ delay: 1.2 })
     .to(heroSplit, { yPercent: 0, rotate: 0, duration: 1.25, stagger: .02, ease: "expo.out" })
     .to(heroEls, { y: 0, opacity: 1, duration: 1, stagger: .12, ease: "power3.out" }, "-=.9");
 

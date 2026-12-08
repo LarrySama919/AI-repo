@@ -141,12 +141,8 @@
         );
         logoAnimation.onfinish = () => {
           if (!isLanding && !isFinished) {
-            if (window.SkinwiseIntro) {
-              window.SkinwiseIntro.whenDone().then(() => landLogo());
-            } else {
-              const remainingLoopTime = Math.max(0, logoLoopDuration - (performance.now() - logoPlaybackStartedAt));
-              loopTimeout = window.setTimeout(() => landLogo(), remainingLoopTime);
-            }
+            const remainingLoopTime = Math.max(0, logoLoopDuration - (performance.now() - logoPlaybackStartedAt));
+            loopTimeout = window.setTimeout(() => landLogo(), remainingLoopTime);
           }
         };
       }).catch((error) => {

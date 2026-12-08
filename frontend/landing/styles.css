@@ -674,19 +674,3 @@ html { scroll-padding-top: 96px; }
   .skinwise-scrollbar-mascot-frame--one { animation: none; visibility: visible; }
   .skinwise-scrollbar-mascot-frame--two { animation: none; visibility: hidden; }
 }
-
-/* ── Current-page indicator in the main nav ───────────────────────────── */
-.main-nav > a[aria-current="page"]:not(.header-action):not(.header-cta) { color: var(--ink); font-weight: 700; }
-.main-nav > a[aria-current="page"]:not(.header-action):not(.header-cta)::after {
-  transform: scaleX(1); transform-origin: left; height: 2px; bottom: -6px; background: var(--orange);
-}
-.main-nav > a[aria-current="page"]:not(.header-action):not(.header-cta)::before {
-  content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%;
-  background: var(--orange); box-shadow: 0 0 0 3px rgba(204, 121, 95, .2); vertical-align: 1px;
-}
-.footer-links a[aria-current="page"] {
-  position: relative; color: var(--acc, var(--orange)); font-weight: 700;
-}
-.footer-links a[aria-current="page"]::after {
-  content: ""; position: absolute; left: 0; right: 0; bottom: -5px; height: 2px; border-radius: 2px; background: currentColor;
-}
