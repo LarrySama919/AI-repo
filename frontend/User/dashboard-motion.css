@@ -48,7 +48,7 @@ body::before {
 /* ================= top bar ================= */
 .topbar { transition: background .45s ease, box-shadow .45s ease, border-color .45s ease; }
 .topbar.is-scrolled {
-  background: rgba(247, 246, 240, .8);
+  background: rgba(var(--paper-rgb, 247, 246, 240), .8);
   border-bottom-color: transparent;
   box-shadow: 0 14px 34px -24px rgba(36, 57, 50, .45);
 }
@@ -118,12 +118,12 @@ body::before {
 }
 .ai-analysis-content, .scan-photo-panel { background-color: transparent; }
 .ai-module-grid {
-  background-color: rgba(233, 238, 231, .55);
+  background-color: rgba(var(--glass-rgb, 233, 238, 231), calc(.55 * var(--glass-k, 1)));
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
 .ai-module-card { background-color: transparent; }
-.ai-module-card.is-active { background-color: rgba(255, 255, 255, .55); border-bottom-color: transparent; }
+.ai-module-card.is-active { background-color: rgba(var(--glass-rgb, 255, 255, 255), calc(.55 * var(--glass-k, 1))); border-bottom-color: transparent; }
 .ai-module-icon svg { width: 20px; height: 20px; }
 
 /* pointer spotlight + shared hover physics */
@@ -176,7 +176,7 @@ body::before {
 }
 .btn-primary::before {
   content: ""; position: absolute; inset: 0; z-index: -1;
-  background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, .3) 50%, transparent 80%);
+  background: linear-gradient(100deg, transparent 20%, rgba(var(--glass-rgb, 255, 255, 255), calc(.3 * var(--glass-k, 1))) 50%, transparent 80%);
   transform: translateX(-120%) skewX(-18deg);
   transition: transform .9s var(--ease-out);
 }
@@ -191,7 +191,7 @@ body::before {
 }
 .btn-ghost::before {
   content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
-  background: linear-gradient(180deg, rgba(216, 224, 209, .7), rgba(216, 224, 209, .95));
+  background: linear-gradient(180deg, rgba(var(--sage-rgb, 216, 224, 209), .7), rgba(var(--sage-rgb, 216, 224, 209), .95));
   transform: scaleY(0); transform-origin: 50% 100%;
   transition: transform .5s var(--ease-out);
 }
@@ -220,7 +220,7 @@ body::before {
 .pulse-tile:focus-visible { outline: 3px solid rgba(204, 121, 95, .5); outline-offset: 3px; }
 .pulse-icon {
   grid-row: span 2; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px;
-  background: rgba(216, 224, 209, .7); color: var(--green);
+  background: rgba(var(--sage-rgb, 216, 224, 209), .7); color: var(--green);
   transition: transform .55s var(--ease-spring), background .35s ease, color .35s ease;
 }
 .pulse-icon svg { width: 19px; height: 19px; }
@@ -233,11 +233,11 @@ body::before {
   white-space: nowrap; text-overflow: ellipsis;
 }
 .pulse-tile:hover .pulse-icon { transform: rotate(-10deg) scale(1.08); background: var(--green); color: #fff; }
-.pulse-tile--clay .pulse-icon { background: rgba(204, 121, 95, .15); color: #ad5a40; }
+.pulse-tile--clay .pulse-icon { background: rgba(204, 121, 95, .15); color: var(--tx-warm, #ad5a40); }
 .pulse-tile--clay:hover .pulse-icon { background: var(--orange); color: #fff; }
 
 .views .module-number {
-  position: relative; background: rgba(216, 224, 209, .75);
+  position: relative; background: rgba(var(--sage-rgb, 216, 224, 209), .75);
   transition: background .35s ease, color .35s ease, transform .55s var(--ease-spring);
 }
 .views .module-number::before {
@@ -259,7 +259,7 @@ body::before {
 .trend-dots circle.is-hot { scale: 1.65; }
 .trend-guide {
   position: absolute; top: 0; left: 0; width: 1px; height: var(--guide-h, 165px); pointer-events: none; opacity: 0;
-  background: linear-gradient(rgba(50, 79, 67, 0), rgba(50, 79, 67, .38) 20%, rgba(50, 79, 67, .38) 85%, rgba(50, 79, 67, 0));
+  background: linear-gradient(rgba(var(--green-rgb, 50, 79, 67), 0), rgba(var(--green-rgb, 50, 79, 67), .38) 20%, rgba(var(--green-rgb, 50, 79, 67), .38) 85%, rgba(var(--green-rgb, 50, 79, 67), 0));
   transition: opacity .25s ease, transform .3s var(--ease-out);
 }
 .trend-tip {
@@ -295,7 +295,7 @@ body::before {
 .scan-progress-fill { position: relative; background: linear-gradient(90deg, var(--green), #7aa184 70%, var(--orange)); }
 .scan-progress-fill::after {
   content: ""; position: absolute; top: 50%; right: -5px; width: 10px; height: 10px; border-radius: 50%;
-  background: #fff; box-shadow: 0 0 0 3px var(--orange), 0 0 14px 2px rgba(204, 121, 95, .55);
+  background: var(--surface, #fff); box-shadow: 0 0 0 3px var(--orange), 0 0 14px 2px rgba(204, 121, 95, .55);
   transform: translateY(-50%);
   animation: progress-head 1.8s ease-in-out infinite;
 }
@@ -329,7 +329,7 @@ body::before {
 
 /* ================= history ================= */
 .views .timeline::before {
-  background: linear-gradient(var(--green), rgba(204, 121, 95, .55) 60%, rgba(216, 224, 209, .2));
+  background: linear-gradient(var(--green), rgba(204, 121, 95, .55) 60%, rgba(var(--sage-rgb, 216, 224, 209), .2));
   transform: scaleY(0); transform-origin: top;
   transition: transform 1.4s var(--ease-out) .1s;
 }
@@ -359,7 +359,7 @@ body.history-modal-open { overflow: hidden; }
   display: flex; flex-direction: column;
   width: min(940px, 100%); max-height: min(90vh, 880px); overflow: hidden;
   border: 1px solid rgba(255, 255, 255, .7); border-radius: 26px;
-  background: #fbfaf6; color: #1e352b;
+  background: var(--surface, #fbfaf6); color: var(--tx-ink, #1e352b);
   box-shadow: 0 28px 90px rgba(13, 31, 23, .32);
   animation: history-panel-in .5s var(--ease-out) both;
 }
@@ -413,7 +413,7 @@ body.history-modal-open { overflow: hidden; }
 }
 .progress-stat-icon svg { width: 17px; height: 17px; }
 .views .progress-stat {
-  background-color: rgba(255, 255, 255, .075);
+  background-color: rgba(var(--glass-rgb, 255, 255, 255), calc(.075 * var(--glass-k, 1)));
   background-image: radial-gradient(220px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, calc(.16 * var(--spot))), transparent 70%);
   transition: --spot .5s ease, transform .5s var(--ease-spring), border-color .3s ease;
 }
@@ -439,10 +439,10 @@ body.history-modal-open { overflow: hidden; }
 .product-category-card:hover::after { transform: scaleX(.35); }
 .product-category-card.is-active::after { transform: scaleX(1); }
 .views .product-category-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-md); }
-.product-category-card.is-active { background-color: rgba(255, 255, 255, .82); }
+.product-category-card.is-active { background-color: rgba(var(--glass-rgb, 255, 255, 255), calc(.82 * var(--glass-k, 1))); }
 
 .product-emoji { display: block; overflow: hidden; transition: background .35s ease; }
-.product-card:hover .product-emoji { background: rgba(216, 224, 209, .55); }
+.product-card:hover .product-emoji { background: rgba(var(--sage-rgb, 216, 224, 209), .55); }
 .product-card .product-emoji { text-shadow: 0 10px 14px rgba(36, 57, 50, .14); }
 .product-card:hover .product-emoji { animation: product-float 1.8s ease-in-out infinite; }
 @keyframes product-float {
@@ -455,7 +455,7 @@ body.history-modal-open { overflow: hidden; }
 /* ================= dermatologists ================= */
 .doctor-avatar {
   position: relative;
-  background: linear-gradient(145deg, rgba(216, 224, 209, .95), rgba(238, 238, 229, .9));
+  background: linear-gradient(145deg, rgba(var(--sage-rgb, 216, 224, 209), .95), rgba(var(--glass-rgb, 238, 238, 229), calc(.9 * var(--glass-k, 1))));
   transition: transform .5s var(--ease-spring), background .35s ease, color .35s ease;
 }
 .doctor-avatar::after {
@@ -476,7 +476,7 @@ body.history-modal-open { overflow: hidden; }
 .doctor-meta:empty { display: none; }
 .doctor-meta:not(:empty) {
   display: inline-flex; width: fit-content; padding: 5px 10px; border-radius: 999px;
-  background: rgba(216, 224, 209, .55); color: var(--green); font-size: 10.5px; font-weight: 800;
+  background: rgba(var(--sage-rgb, 216, 224, 209), .55); color: var(--green); font-size: 10.5px; font-weight: 800;
 }
 .doctor-actions a { transition: transform .4s var(--ease-spring); }
 
