@@ -14,21 +14,21 @@
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link rel="stylesheet" href="../User/dashboard.css" />
-  <link rel="stylesheet" href="admin.css?v=20261207-ai-overview-redesign-v11" />
+  <link rel="stylesheet" href="admin.css?v=20261208-review-demo-v3" />
   <link rel="stylesheet" href="ui-extras.css" />
   <link rel="stylesheet" href="../shared/doctors.css?v=20261126-card-badge-layout" />
   <link rel="stylesheet" href="admin-pro.css?v=20261207-user-theme-v7" />
   <script>window.CURRENT_USER_ROLE = "Admin";</script>
   <script src="../shared/doctors-data.js?v=20261203-admin-doctor-directory-v6" defer></script>
-  <script src="admin.js?v=20261207-ai-overview-real-only-v14" defer></script>
-  <script src="ui-extras.js?v=20261207-ai-overview-real-only-v6" defer></script>
+  <script src="admin.js?v=20261208-product-review-filter-v5" defer></script>
+  <script src="ui-extras.js?v=20261208-admin-review-hide-v1" defer></script>
   <script src="../shared/pro-shell.js?v=20261127-glass-theme" defer></script>
   <!-- <script src="datasets.js" defer></script> -->
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><symbol id="i-home" viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" fill="currentColor" fill-opacity=".16" stroke="none"/><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM10 20v-5h4v5"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><path d="M5.5 8a3.5 3.5 0 1 0 7 0 3.5 3.5 0 0 0-7 0z" fill="currentColor" fill-opacity=".16" stroke="none"/><path d="M5.5 8a3.5 3.5 0 1 0 7 0 3.5 3.5 0 0 0-7 0zM2.5 20c0-3 2.7-5 6.5-5s6.5 2 6.5 5M16 4.5a3.5 3.5 0 0 1 0 7M18 15c2 .6 3.5 2.2 3.5 5"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5.5c0 4.2 2.9 7.4 7 9.5 4.1-2.1 7-5.3 7-9.5V6z" fill="currentColor" fill-opacity=".16" stroke="none"/><path d="M12 3 5 6v5.5c0 4.2 2.9 7.4 7 9.5 4.1-2.1 7-5.3 7-9.5V6zM9 12l2 2 4-4"/></symbol><symbol id="i-box" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z" fill="currentColor" fill-opacity=".16" stroke="none"/><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></symbol><symbol id="i-database" viewBox="0 0 24 24"><path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z" fill="currentColor" fill-opacity=".16" stroke="none"/><path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></symbol><symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M11 4l2 5.5L18.5 11 13 13l-2 5.5L9 13 3.5 11 9 9.5z" fill="currentColor" fill-opacity=".16" stroke="none"/><path d="M11 4l2 5.5L18.5 11 13 13l-2 5.5L9 13 3.5 11 9 9.5zM19 3v4M17 5h4M18 17v3M16.5 18.5h3"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M5 13h3v7H5zM10.5 8h3v12h-3zM16 4h3v16h-3z" fill="currentColor" fill-opacity=".16" stroke="none"/><path d="M5 13h3v7H5zM10.5 8h3v12h-3zM16 4h3v16h-3z"/></symbol><symbol id="i-trend" viewBox="0 0 24 24"><path d="M4 19V5h0z" fill="currentColor" fill-opacity=".16" stroke="none"/><path d="M4 19V5m0 14h16M7 15l4-4 3 2 5-6"/></symbol><symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 4h11l-2 4 2 4H5z" fill="currentColor" fill-opacity=".16" stroke="none"/><path d="M5 21V4h11l-2 4 2 4H5"/></symbol><symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" fill="currentColor" fill-opacity=".16" stroke="none"/><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></symbol><symbol id="i-clipboard" viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="currentColor" fill-opacity=".16" stroke="none"/><path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM9 8h6M9 12h6M9 16h4"/></symbol><symbol id="i-settings" viewBox="0 0 24 24"><path d="M13 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM7 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0z" fill="currentColor" fill-opacity=".16" stroke="none"/><path d="M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM7 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0z"/></symbol><symbol id="i-logout" viewBox="0 0 24 24"><path d="M6 4h3v16H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z" fill="currentColor" fill-opacity=".16" stroke="none"/><path d="M9 4H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h3M15 8l4 4-4 4M19 12H9"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z" fill="currentColor" fill-opacity=".16" stroke="none"/><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4"/></symbol><symbol id="i-switch" viewBox="0 0 24 24"><path d="M7 7h11l-3-3M17 17H6l3 3"/></symbol><symbol id="i-user-edit" viewBox="0 0 24 24"><path d="M5 8a4 4 0 1 0 8 0 4 4 0 0 0-8 0z" fill="currentColor" fill-opacity=".16" stroke="none"/><path d="M5 8a4 4 0 1 0 8 0 4 4 0 0 0-8 0zM3 20c0-3.3 2.7-5.5 6-5.5M14 20l.7-3 5-5 2.3 2.3-5 5z"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></symbol><symbol id="i-alert" viewBox="0 0 24 24"><path d="m12 3 10 18H2z" fill="currentColor" fill-opacity=".16" stroke="none"/><path d="m12 3 10 18H2zM12 10v4m0 3h.01"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M6 7h12l-1 13H7z" fill="currentColor" fill-opacity=".16" stroke="none"/><path d="M4 7h16M10 3h4M6 7l1 13h10l1-13M10 11v5M14 11v5"/></symbol><symbol id="i-pencil" viewBox="0 0 24 24"><path d="m4 20 1-4L16 5l3 3L8 19z" fill="currentColor" fill-opacity=".16" stroke="none"/><path d="m4 20 1-4L16 5l3 3L8 19zM14 7l3 3"/></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol><symbol id="i-file" viewBox="0 0 24 24"><path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="currentColor" fill-opacity=".16" stroke="none"/><path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v5h5M9 13h6M9 17h4"/></symbol><symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></symbol><symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z" fill="currentColor" fill-opacity=".16" stroke="none"/><path d="M4 8h3l1.5-2h7L17 8h3v11H4zM9.5 13.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 0 0-5 0z"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><path d="M4 11a7 7 0 1 0 14 0 7 7 0 0 0-14 0zM20 20l-3.5-3.5"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0z" fill="currentColor" fill-opacity=".16" stroke="none"/><path d="M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0zM12 11v5m0-8h.01"/></symbol></defs></svg>
   <div class="app" id="app" data-profile-role="admin">
-    <aside class="sidebar" id="sidebar">
+        <aside class="sidebar" id="sidebar">
       <button class="collapse-btn" id="collapse-btn" type="button" aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3" stroke="currentColor" stroke-width="1.7"/><path d="M9 5v14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path class="collapse-arrow-collapse" d="m16 9-3 3 3 3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path class="collapse-arrow-expand" d="m13 9 3 3-3 3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <nav class="side-nav" aria-label="Admin dashboard navigation">
         <a class="brand skinwise-brand" aria-label="SkinWise overview" href="#overview" data-go="overview"><span class="skinwise-mark" aria-hidden="true"><img class="skinwise-wordmark" src="../assets/skinwise-logo.gif?v=4" alt="" /></span></a>
@@ -57,7 +57,7 @@
     </aside>
 
     <main class="main">
-      <header class="topbar">
+            <header class="topbar">
         <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Toggle menu"><span></span><span></span></button>
         <div class="topbar-actions"><button class="glass-theme-toggle" type="button" aria-label="Switch to dark mode" aria-pressed="false" title="Switch to dark mode"><svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"></path></svg><svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.6 8.6 0 1 0 20.2 15.4Z"></path></svg></button><span class="demo-label">ADMIN CONSOLE</span><button class="avatar-btn admin-profile" type="button" data-go="settings" aria-label="Open profile settings"><span class="avatar" data-profile-avatar><span data-profile-initials>AD</span><img data-profile-photo alt="" hidden /></span><span class="avatar-meta"><strong data-profile-name>Skinwise Admin</strong><small>Administrator</small></span></button></div>
       </header>
@@ -119,7 +119,7 @@
           <article class="card table-card management-catalog-card">
             <div class="table-toolbar"><div><h3>All users</h3><p class="muted">Select an account to inspect or update access.</p></div><select class="table-filter" aria-label="Filter users"><option value="all">All users</option><option value="active">Active</option><option value="suspended">Suspended</option></select></div>
             <div class="management-card-grid" id="user-management-grid" role="list" aria-label="User accounts"></div>
-            <nav class="card-pagination" id="user-management-pagination" aria-label="User account pages"></nav>
+            <nav class="card-pagination admin-pagination" id="user-management-pagination" aria-label="User account pages"></nav>
             <div class="table-wrap management-data-source" hidden aria-hidden="true"><table class="data-table"><thead><tr><th>User</th><th>Joined</th><th>Scans</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
           </article>
         </section>
@@ -129,14 +129,14 @@
           <article class="card table-card management-catalog-card">
             <div class="table-toolbar"><div><h3>Moderators</h3><p class="muted">Role changes are recorded in the system log.</p></div><button class="btn-ghost" data-go="users">Manage all users</button></div>
             <div class="management-card-grid" id="moderator-management-grid" role="list" aria-label="Moderator accounts"></div>
-            <nav class="card-pagination" id="moderator-management-pagination" aria-label="Moderator account pages"></nav>
+            <nav class="card-pagination admin-pagination" id="moderator-management-pagination" aria-label="Moderator account pages"></nav>
             <div class="table-wrap management-data-source" hidden aria-hidden="true"><table class="data-table"><thead><tr><th>Moderator</th><th>Assigned</th><th>Reviews handled</th><th>Account status</th><th>Action</th></tr></thead><tbody></tbody></table></div>
           </article>
         </section>
 
         <section class="view" id="view-products" data-title="Product management">
-          <div class="view-head"><div><div class="eyebrow"><span class="eyebrow-dot"></span> Management / product database</div><h1>Product <em>management.</em></h1><p class="lede">Add a category, then add products inside it.</p></div><button class="btn-primary btn-flow" id="product-catalog-action" data-action="add-category"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg><span id="product-catalog-action-label">Add category</span></button></div>
-          <article class="card table-card product-catalog-card"><div class="table-toolbar"><div><h3 id="product-catalog-heading">Product categories</h3><p class="muted" id="product-catalog-copy">Categories sync automatically across devices.</p></div><div class="product-catalog-tools"><button class="btn-ghost product-category-back" type="button" data-action="back-product-categories" hidden>← Back to categories</button><select class="table-filter" aria-label="Filter products"><option value="all">All products</option><option value="active">Active</option><option value="archived">Inactive</option></select></div></div><div class="product-card-grid" id="product-card-grid" aria-label="Product categories"></div><nav class="card-pagination" id="product-card-pagination" aria-label="Product category pages"></nav><div class="table-wrap product-table-data" hidden aria-hidden="true"><table class="data-table"><thead><tr><th>Image</th><th>Product</th><th>Category</th><th>Price</th><th>Reviews</th><th>Status</th><th>Actions</th></tr></thead><tbody></tbody></table></div></article>
+          <div class="view-head"><div><div class="eyebrow"><span class="eyebrow-dot"></span> Management / product database</div><h1>Product <em>management.</em></h1><p class="lede">Choose an area, then a matching product category before adding a product.</p></div><button class="btn-primary btn-flow" id="product-catalog-action" data-action="add-category" hidden><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg><span id="product-catalog-action-label">Add category</span></button></div>
+          <article class="card table-card product-catalog-card"><div class="table-toolbar"><div><h3 id="product-catalog-heading">Product categories</h3><p class="muted" id="product-catalog-copy">Categories sync automatically across devices.</p></div><div class="product-catalog-tools"><button class="btn-ghost product-category-back" type="button" data-action="back-product-categories" hidden>← Back to categories</button><select class="table-filter" aria-label="Filter products"><option value="all">All products</option><option value="active">Active</option><option value="archived">Inactive</option></select></div></div><div class="product-card-grid" id="product-card-grid" aria-label="Product categories"></div><nav class="card-pagination admin-pagination" id="product-card-pagination" aria-label="Product category pages"></nav><div class="table-wrap product-table-data" hidden aria-hidden="true"><table class="data-table"><thead><tr><th>Image</th><th>Product</th><th>Category</th><th>Reviews</th><th>Status</th><th>Actions</th></tr></thead><tbody></tbody></table></div></article>
         </section>
 
         <!-- <section class="view" id="view-datasets" data-title="Dataset management">
@@ -235,13 +235,13 @@
                 </div>
               </div>
               <div class="row g-3 doctor-card-grid" id="doctor-card-grid"></div>
-              <nav class="doctor-pagination" id="doctor-pagination" aria-label="Dermatologist pages">
-                <span id="doctor-page-summary" aria-live="polite"></span>
-                <div class="doctor-pagination-controls">
-                  <button class="doctor-step-button" id="doctor-prev-page" type="button" aria-label="Previous dermatologist page">‹ Previous</button>
-                  <div class="doctor-page-buttons" id="doctor-page-buttons" role="group" aria-label="Choose dermatologist page"></div>
+              <nav class="doctor-pagination admin-pagination" id="doctor-pagination" aria-label="Dermatologist pages">
+                <span class="admin-pagination-summary" id="doctor-page-summary" aria-live="polite"></span>
+                <div class="doctor-pagination-controls admin-pagination-controls">
+                  <button class="doctor-step-button admin-pagination-step" id="doctor-prev-page" type="button" aria-label="Previous dermatologist page">‹ Previous</button>
+                  <div class="doctor-page-buttons admin-pagination-pages" id="doctor-page-buttons" role="group" aria-label="Choose dermatologist page"></div>
                   <span id="doctor-page-current" hidden></span>
-                  <button class="doctor-step-button" id="doctor-next-page" type="button" aria-label="Next dermatologist page">Next ›</button>
+                  <button class="doctor-step-button admin-pagination-step" id="doctor-next-page" type="button" aria-label="Next dermatologist page">Next ›</button>
                 </div>
               </nav>
               <div class="doctor-empty-state" id="doctor-empty-state" hidden>No doctor listings match these filters.</div>
@@ -282,47 +282,61 @@
         </section>
 
         <section class="view" id="view-ai-overview" data-title="AI analysis">
-          <div class="view-head"><div><div class="eyebrow"><span class="eyebrow-dot"></span> AI workspace</div><h1>AI <em>analysis.</em></h1><p class="lede">Track saved issue follow-up and explore scan outcomes and system trends. This overview uses saved records only.</p></div><span class="date-stamp">AI ANALYSIS DATA <b><i class="status-dot"></i> Loading</b></span></div>
-          <div class="bento admin-stats compact-stats ai-stats"><article class="card stat"><strong class="stat-num">Loading</strong><p>Scans this month</p></article><article class="card stat"><strong class="stat-num" id="ai-review-count">Loading</strong><p>Need follow-up</p></article><article class="card stat"><strong class="stat-num">Loading</strong><p>Typical response</p></article><article class="card stat"><strong class="stat-num">Loading</strong><p>Completion rate</p></article></div>
-          <article class="card ai-issue-focus" data-state="loading">
-            <span class="ai-issue-focus-mark" aria-hidden="true"><svg class="ico"><use href="#i-check"/></svg></span>
-            <div class="ai-issue-focus-copy"><span class="eyebrow">Issue follow-up · saved records</span><h2 id="ai-review-summary">Loading</h2><p id="ai-review-summary-copy">Loading current issue records.</p></div>
-            <button class="btn-primary btn-flow" type="button" data-go="detection-errors">Open issue queue</button>
-          </article>
-          <article class="card ai-flow-card">
-            <div class="card-head"><div><h3>How AI analysis works</h3><p class="muted">From a user's photo to an Admin follow-up.</p></div></div>
-            <ol class="ai-flow-steps">
-              <li><span class="ai-flow-number">01</span><div><strong>Photo submitted</strong><small>The user chooses an analysis type and uploads a photo.</small></div></li>
-              <li><span class="ai-flow-number">02</span><div><strong>Photo checked</strong><small>The server checks the file and image quality before analysis.</small></div></li>
-              <li><span class="ai-flow-number">03</span><div><strong>Model returns a result</strong><small>One or more AI models analyze the photo and return an informational result—not a diagnosis.</small></div></li>
-              <li><span class="ai-flow-number">04</span><div><strong>Admin follows up</strong><small>For saved issue records, inspect the technical context and log an update with a note.</small></div></li>
-            </ol>
-            <div class="ai-flow-note" role="note"><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg><p><strong>Why can this say “All clear”?</strong> Successful user analyses are currently saved in that user's browser, not synced to the Admin database. This overview counts only issue records available to Admin, so zero open issues does not confirm that every model run succeeded.</p></div>
-          </article>
-          <article class="card ai-shortcuts-card"><div class="card-head"><div><h3>Analysis views</h3><p class="muted">Open these when you need more detail; they are not required for every issue.</p></div></div><div class="ai-shortcuts">
-            <button class="ai-shortcut" type="button" data-go="scan-records"><span class="ai-shortcut-icon"><svg class="ico" aria-hidden="true"><use href="#i-file"/></svg></span><strong>Scan history</strong><small>Check a specific scan’s status and technical details.</small><span class="ai-shortcut-arrow" aria-hidden="true"><svg class="ico ico-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></span></button>
-            <button class="ai-shortcut" type="button" data-go="analysis-results"><span class="ai-shortcut-icon"><svg class="ico" aria-hidden="true"><use href="#i-chart"/></svg></span><strong>Result summary</strong><small>Review saved analysis outcomes and the latest result.</small><span class="ai-shortcut-arrow" aria-hidden="true"><svg class="ico ico-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></span></button>
-            <button class="ai-shortcut" type="button" data-go="ai-performance"><span class="ai-shortcut-icon"><svg class="ico" aria-hidden="true"><use href="#i-trend"/></svg></span><strong>System performance</strong><small>Check aggregate completion and processing trends.</small><span class="ai-shortcut-arrow" aria-hidden="true"><svg class="ico ico-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></span></button>
+          <div class="view-head"><div><div class="eyebrow"><span class="eyebrow-dot"></span> AI workspace</div><h1>AI <em>analysis.</em></h1><p class="lede">Review scan records already saved in the Admin database, follow up on technical issues, and check system trends. User-browser history is not synced here. DEMO rows are browser-only examples and are excluded from database metrics.</p></div><span class="date-stamp">ADMIN DATA SOURCE <b><i class="status-dot"></i> Loading</b></span></div>
+          <div class="bento admin-stats compact-stats ai-stats"><article class="card stat"><strong class="stat-num">Loading</strong><p>Saved scans this month</p></article><article class="card stat"><strong class="stat-num" id="ai-review-count">Loading</strong><p>Open issues</p></article><article class="card stat"><strong class="stat-num">Loading</strong><p>Avg. processing time</p></article><article class="card stat"><strong class="stat-num">Loading</strong><p>Completion rate</p></article></div>
+          <article class="card ai-shortcuts-card"><div class="card-head"><div><h3>Issue resolution workflow</h3><p class="muted">Start at Step 1. Each follow-up continues through status, note, and confirmation.</p></div></div><div class="ai-shortcuts">
+            <button class="ai-shortcut" type="button" data-go="detection-errors"><span class="ai-shortcut-icon"><svg class="ico" aria-hidden="true"><use href="#i-file"/></svg></span><strong>Step 1 · Review</strong><small>Select an issue or test the clearly labeled demo follow-up.</small><span class="ai-shortcut-arrow" aria-hidden="true"><svg class="ico ico-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></span></button>
+            <div class="ai-shortcut ai-shortcut-static"><span class="ai-shortcut-icon"><svg class="ico" aria-hidden="true"><use href="#i-chart"/></svg></span><strong>Step 2 · Resolve</strong><small>Choose a status and document what you did.</small></div>
+            <div class="ai-shortcut ai-shortcut-static"><span class="ai-shortcut-icon"><svg class="ico" aria-hidden="true"><use href="#i-trend"/></svg></span><strong>Step 3 · Confirm</strong><small>Review the update and save it to the issue record.</small></div>
           </div></article>
         </section>
-
-        <section class="view" id="view-scan-records" data-title="Scan history"><div class="view-head"><div><div class="eyebrow"><span class="eyebrow-dot"></span> AI analysis / scan history</div><h1>Scan <em>history.</em></h1><p class="lede">Find a scan and check whether it completed or needs review.</p></div><div class="ai-detail-actions"><button class="btn-ghost" data-go="ai-overview">Back to AI analysis</button><button class="btn-ghost" data-action="export">Export records</button></div></div><article class="card table-card"><div class="table-toolbar"><div><h3>Recent scans</h3><p class="muted">Recent scan records saved in the database.</p></div><select class="table-filter"><option value="all">All scans</option><option value="completed">Completed</option><option value="processing">Processing</option><option value="pending">Pending</option><option value="failed">Failed</option></select></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Scan ID</th><th>User</th><th>Type</th><th>Submitted</th><th>Result</th><th>Action</th></tr></thead><tbody></tbody></table></div></article></section>
-
-        <section class="view" id="view-analysis-results" data-title="AI results"><div class="view-head"><div><div class="eyebrow"><span class="eyebrow-dot"></span> AI analysis / results</div><h1>AI <em>results.</em></h1><p class="lede">See how scans completed and which ones need attention.</p></div><button class="btn-ghost" data-go="ai-overview">Back to AI analysis</button></div><div class="bento admin-stats compact-stats"><article class="card stat"><strong class="stat-num">Loading</strong><p>Results generated</p></article><article class="card stat"><strong class="stat-num">Loading</strong><p>Successful runs</p></article><article class="card stat"><strong class="stat-num">Loading</strong><p>Avg. processing</p></article><article class="card stat"><strong class="stat-num">Loading</strong><p>Needs review</p></article></div><div class="admin-grid"><article class="card"><div class="card-head"><div><h3>Result summary</h3><p class="muted">How completed scans were processed</p></div></div><div class="outcome-list"><div><span>Completed analyses</span><b>Loading</b><i><em style="width:0%"></em></i></div><div><span>Failed analyses</span><b>Loading</b><i><em class="orange-fill" style="width:0%"></em></i></div><div><span>Pending or processing</span><b>Loading</b><i><em class="error-fill" style="width:0%"></em></i></div></div></article><article class="card"><div class="card-head"><div><h3>Latest result</h3><p class="muted">No saved result loaded</p></div><span class="pill pill-good">Complete</span></div><h2 class="result-preview">Loading saved result...</h2><p class="muted">AI-generated results are informational only and are not a medical diagnosis.</p><button class="btn-ghost" data-go="scan-records">View scan history</button></article></div></section>
-
-        <section class="view" id="view-detection-errors" data-title="Issue follow-up"><div class="view-head"><div><div class="eyebrow"><span class="eyebrow-dot"></span> AI analysis / issue follow-up</div><h1>Issue <em>follow-up.</em></h1><p class="lede">Inspect the technical issue, take the appropriate follow-up, and record its status and an admin note. This dashboard does not contact users or rerun analyses.</p></div><div class="ai-detail-actions"><button class="btn-ghost" data-go="ai-overview">Back to AI analysis</button><button class="btn-ghost" data-action="export">Export issue list</button></div></div><article class="card table-card"><div class="table-toolbar"><div><h3>AI issue records</h3><p class="muted">Use Inspect for context. Update follow-up to record investigation, outside user contact, escalation, or resolution. Resolved records remain visible for audit.</p></div><span class="pill pill-warn" id="detection-open-count">Loading</span></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Event</th><th>Scan</th><th>Issue</th><th>Detected</th><th>Severity</th><th>Status</th><th>Action</th></tr></thead><tbody></tbody></table></div></article></section>
-
-        <section class="view" id="view-ai-performance" data-title="Analysis performance"><div class="view-head"><div><div class="eyebrow"><span class="eyebrow-dot"></span> AI analysis / saved data</div><h1>Analysis <em>performance.</em></h1><p class="lede">Review saved analysis completion rates, processing times, and image-quality checks.</p></div><div class="ai-detail-actions"><button class="btn-ghost" data-go="ai-overview">Back to AI analysis</button><span class="date-stamp">SAVED ANALYSIS DATA <b><i class="status-dot"></i> Loading</b></span></div></div><div class="bento admin-stats compact-stats"><article class="card stat"><strong class="stat-num">Loading</strong><p>Completion rate</p></article><article class="card stat"><strong class="stat-num">Loading</strong><p>Avg. processing</p></article><article class="card stat"><strong class="stat-num">Loading</strong><p>Success rate</p></article><article class="card stat"><strong class="stat-num">Loading</strong><p>Failure rate</p></article></div><div class="admin-grid"><article class="card"><div class="card-head"><div><h3>Saved data</h3><p class="muted">Records available from the configured database</p></div></div><div class="health-list"><div><span><i class="status-dot"></i> Saved analysis records</span><strong>Loading</strong></div><div><span><i class="status-dot"></i> Image quality checks</span><strong>Loading</strong></div><div><span><i class="status-dot"></i> Results database</span><strong>Loading</strong></div></div></article><article class="card"><div class="card-head"><div><h3>Average processing time</h3><p class="muted">Average by day</p></div></div><div class="chart-bars short-bars"></div></article></div></section>
+        <section class="view" id="view-scan-records" data-title="Scan history"><div class="view-head"><div><div class="eyebrow"><span class="eyebrow-dot"></span> AI analysis / scan history</div><h1>Scan <em>history.</em></h1><p class="lede">Find a scan and check whether it completed or needs review.</p></div><div class="ai-detail-actions"><button class="btn-ghost" data-go="ai-overview">Back to AI analysis</button><button class="btn-ghost" id="refresh-scan-records" type="button">Refresh records</button><button class="btn-ghost" data-action="export">Export records</button></div></div><article class="card table-card"><div class="table-toolbar"><div><h3>Recent scans</h3><p class="muted">Database scan records plus one clearly labeled browser-only DEMO row.</p></div><select class="table-filter"><option value="all">All scans</option><option value="completed">Completed</option><option value="processing">Processing</option><option value="pending">Pending</option><option value="failed">Failed</option></select></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Scan ID</th><th>User</th><th>Type</th><th>Submitted</th><th>Processing time</th><th>Status</th><th>Action</th></tr></thead><tbody></tbody></table></div></article></section>
+        <section class="view" id="view-analysis-results" data-title="Resolve follow-up">
+          <div class="view-head"><div><div class="eyebrow"><span class="eyebrow-dot"></span> AI analysis / resolve</div><h1>Resolve <em>follow-up.</em></h1><p class="lede">Choose a status and record the action taken. Nothing is saved until Step 3; this does not create scan results or contact a user.</p></div><button class="btn-ghost" data-go="detection-errors">Back to issue review</button></div>
+          <article class="card ai-resolution-card">
+            <form id="ai-resolution-form" novalidate>
+              <div class="ai-resolution-context"><span class="eyebrow">Selected issue</span><h2 id="ai-resolution-issue-title">Choose an issue in Step 1</h2><p class="muted" id="ai-resolution-issue-context"></p></div>
+              <div class="product-form-grid ai-resolution-fields">
+                <label class="form-field form-field-wide">Status<select id="ai-resolution-status" required>
+                  <option value="open">Open — not yet investigated</option>
+                  <option value="investigating">Investigating — checking the technical cause</option>
+                  <option value="waiting_user">Waiting for user — follow-up outside this dashboard</option>
+                  <option value="escalated">Escalated — needs technical support</option>
+                  <option value="resolved">Resolved — follow-up is complete</option>
+                  <option value="reviewed">Reviewed (legacy status)</option>
+                </select></label>
+                <label class="form-field form-field-wide">Admin note<textarea id="ai-resolution-note" rows="4" maxlength="1000" required placeholder="Record what you checked or what follow-up you took."></textarea><small>Required. Do not include medical details or sensitive personal information. No user message is sent from here.</small></label>
+              </div>
+              <p class="form-error" id="ai-resolution-error" role="alert" hidden></p>
+              <div class="ai-resolution-actions"><button class="btn-ghost" type="button" data-go="detection-errors">Back</button><button class="btn-primary btn-flow" id="ai-resolution-continue" type="submit">Continue to confirmation</button></div>
+            </form>
+          </article>
+        </section>
+        <section class="view" id="view-detection-errors" data-title="Review issues"><div class="view-head"><div><div class="eyebrow"><span class="eyebrow-dot"></span> AI analysis / step 1</div><h1>Review <em>issues.</em></h1><p class="lede">Select an issue to begin its follow-up. Review scan history separately if needed.</p></div><div class="ai-detail-actions"><button class="btn-ghost" data-go="ai-overview">Back to AI analysis</button><button class="btn-ghost" data-go="scan-records">Scan history</button><button class="btn-ghost" data-action="export">Export issue list</button></div></div><article class="card table-card"><div class="table-toolbar"><div><h3>AI issue records</h3><p class="muted">Saved issues can be updated. The clearly marked DEMO item is for testing and changes only in this browser.</p></div><span class="pill pill-warn" id="detection-open-count">Loading</span></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Event</th><th>Scan</th><th>Issue</th><th>Detected</th><th>Severity</th><th>Status</th><th>Action</th></tr></thead><tbody></tbody></table></div></article></section>
+        <section class="view" id="view-ai-performance" data-title="Confirm follow-up">
+          <div class="view-head"><div><div class="eyebrow"><span class="eyebrow-dot"></span> AI analysis / confirm</div><h1>Confirm <em>follow-up.</em></h1><p class="lede">Check the issue and note before saving the follow-up.</p></div><button class="btn-ghost" data-go="analysis-results">Back to status and note</button></div>
+          <article class="card ai-resolution-card">
+            <div id="ai-resolution-review">
+              <div class="ai-resolution-context"><span class="eyebrow">Review before saving</span><h2 id="ai-resolution-confirm-title">No issue selected</h2><p class="muted" id="ai-resolution-confirm-context"></p></div>
+              <dl class="ai-resolution-review-list"><div><dt>New status</dt><dd id="ai-resolution-confirm-status">—</dd></div><div><dt>Admin note</dt><dd id="ai-resolution-confirm-note">—</dd></div></dl>
+              <p class="muted">Confirming updates this issue record only. It does not rerun the scan or send a user message.</p>
+              <p class="ai-resolution-demo-notice" id="ai-resolution-demo-notice" hidden>This is a browser-only demo. Saving updates this sample in this browser session; it does not change database records.</p>
+              <p class="form-error" id="ai-resolution-save-error" role="alert" hidden></p>
+              <p class="ai-resolution-saved" id="ai-resolution-saved" role="status" hidden></p>
+              <div class="ai-resolution-actions"><button class="btn-ghost" type="button" data-go="analysis-results">Back to edit</button><button class="btn-primary btn-flow" id="ai-resolution-save" type="button">Confirm and save follow-up</button></div>
+            </div>
+          </article>
+        </section>
 
         <!-- Usage reports are temporarily hidden; keep this markup for later reactivation.
         <section class="view" id="view-usage-reports" data-title="Usage reports"><div class="view-head"><div><div class="eyebrow"><span class="eyebrow-dot"></span> Reports / platform usage</div><h1>Usage <em>reports.</em></h1><p class="lede">Understand account growth, scan volume, and platform activity.</p></div><button class="btn-ghost" data-action="export">Export report</button></div><div class="bento admin-stats compact-stats"><article class="card stat"><strong class="stat-num">Loading</strong><p>Scans this month</p></article><article class="card stat"><strong class="stat-num">Loading</strong><p>Monthly active users</p></article><article class="card stat"><strong class="stat-num">Loading</strong><p>Scan growth</p></article><article class="card stat"><strong class="stat-num">Loading</strong><p>Avg. analysis time</p></article></div><article class="card"><div class="card-head"><div><h3>Weekly usage</h3><p class="muted">Scan submissions · database records for the last 7 days</p></div></div><div class="chart-bars report-bars"></div></article></section>
         -->
 
-        <section class="view" id="view-user-reports" data-title="User reports"><div class="view-head"><div><div class="eyebrow"><span class="eyebrow-dot"></span> Reports / community</div><h1>User <em>reports.</em></h1><p class="lede">Review account and safety concerns submitted by the community. Open or resolved items can be changed.</p></div></div><article class="card table-card"><div class="table-toolbar"><div><h3>Submitted reports</h3><p class="muted">Open reports are prioritized for follow-up.</p></div><select class="table-filter"><option value="all">All reports</option><option value="pending">Pending</option><option value="in_progress">In progress</option><option value="resolved">Resolved</option><option value="dismissed">Dismissed</option></select></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Report</th><th>Submitted by</th><th>Category</th><th>Received</th><th>Status</th><th>Action</th></tr></thead><tbody></tbody></table></div></article></section>
+        <section class="view" id="view-user-reports" data-title="User reports"><div class="view-head"><div><div class="eyebrow"><span class="eyebrow-dot"></span> Reports / community</div><h1>User <em>reports.</em></h1><p class="lede">Review account and safety concerns submitted by the community. Open or resolved items can be changed.</p></div></div><article class="card table-card"><div class="table-toolbar"><div><h3>Submitted reports</h3><p class="muted">Real reports plus one clearly labeled browser-only DEMO row. Demo status changes are not saved.</p></div><select class="table-filter"><option value="all">All reports</option><option value="pending">Pending</option><option value="in_progress">In progress</option><option value="resolved">Resolved</option><option value="dismissed">Dismissed</option></select></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Report</th><th>Submitted by</th><th>Category</th><th>Received</th><th>Status</th><th>Action</th></tr></thead><tbody></tbody></table></div></article></section>
 
         <section class="view" id="view-reviews" data-title="Product reviews">
           <div class="view-head">
-            <div><div class="eyebrow"><span class="eyebrow-dot"></span> Customer feedback / product reviews</div><h1>Product <em>reviews.</em></h1><p class="lede">Browse the latest customer feedback and remove content that violates platform rules.</p></div>
+            <div><div class="eyebrow"><span class="eyebrow-dot"></span> Customer feedback / product reviews</div><h1>Product <em>reviews.</em></h1><p class="lede">Browse customer feedback and hide content that violates platform rules.</p></div>
           </div>
           <article class="card review-report-card">
             <div class="review-view-switch" aria-label="Review views">
@@ -334,17 +348,21 @@
               <div class="review-report-controls">
                 <label>From date<input id="review-date-from" type="date" /></label>
                 <label>To date<input id="review-date-to" type="date" /></label>
-                <label>Per page<select id="review-page-size"><option value="5">5</option><option value="10" selected>10</option><option value="20">20</option><option value="50">50</option></select></label>
+                <label>Product<select id="review-product-filter"><option value="">All products</option></select></label>
                 <label>Visibility<select id="review-visibility"><option value="public">Visible</option><option value="hidden">Hidden</option><option value="all">All</option></select></label>
                 <button class="btn-primary btn-flow" id="review-apply-filters" type="button">Apply filters</button>
                 <button class="btn-ghost" id="review-clear-filters" type="button">Clear</button>
               </div>
               <p class="review-report-message" id="review-report-message" role="status" aria-live="polite"></p>
               <div class="review-grid" id="product-review-list" aria-live="polite"></div>
-              <div class="review-pagination">
-                <span id="review-page-summary"></span>
-                <div><button class="btn-ghost" id="review-prev-page" type="button">Previous</button><button class="btn-ghost" id="review-next-page" type="button">Next</button></div>
-              </div>
+              <nav class="review-pagination admin-pagination" aria-label="Product review pages">
+                <span class="admin-pagination-summary" id="review-page-summary" aria-live="polite"></span>
+                <div class="review-pagination-controls admin-pagination-controls">
+                  <button class="review-step-button admin-pagination-step" id="review-prev-page" type="button" aria-label="Previous review page">‹ Previous</button>
+                  <div class="review-page-buttons admin-pagination-pages" id="review-page-buttons" role="group" aria-label="Choose review page"></div>
+                  <button class="review-step-button admin-pagination-step" id="review-next-page" type="button" aria-label="Next review page">Next ›</button>
+                </div>
+              </nav>
             </div>
           </article>
         </section>
@@ -366,18 +384,40 @@
               </div>
               <span class="pill pill-soft">Latest 200 events · 10 per page</span>
             </div>
+            <div class="log-filter-bar" role="group" aria-label="Filter system logs">
+              <label class="log-filter-field" for="log-date-from">
+                <span>Date from</span>
+                <input class="log-filter-control" id="log-date-from" type="date" />
+              </label>
+              <label class="log-filter-field" for="log-date-to">
+                <span>Date to</span>
+                <input class="log-filter-control" id="log-date-to" type="date" />
+              </label>
+              <label class="log-filter-field log-activity-field" for="log-activity-filter">
+                <span>Activity</span>
+                <select class="log-filter-control" id="log-activity-filter">
+                  <option value="all">All activities</option>
+                  <option value="sign-in">Sign-ins</option>
+                  <option value="account">Account &amp; role changes</option>
+                  <option value="product">Product changes</option>
+                  <option value="moderation">Reviews &amp; reports</option>
+                  <option value="other">Other staff activity</option>
+                </select>
+              </label>
+              <button class="btn-ghost log-filter-clear" id="log-clear-filters" type="button">Clear filters</button>
+            </div>
             <div class="table-wrap">
               <table class="data-table">
                 <thead><tr><th>Time</th><th>Person</th><th>Activity and details</th><th>Record</th><th>Outcome</th></tr></thead>
                 <tbody id="log-rows"></tbody>
               </table>
             </div>
-            <nav class="log-pagination" id="log-pagination" aria-label="System log pages">
-              <span id="log-page-summary" aria-live="polite"></span>
-              <div class="log-pagination-controls">
-                <button class="log-step-button" id="log-prev-page" type="button" aria-label="Previous log page">‹ Previous</button>
-                <div class="log-page-buttons" id="log-page-buttons" role="group" aria-label="Choose log page"></div>
-                <button class="log-step-button" id="log-next-page" type="button" aria-label="Next log page">Next ›</button>
+            <nav class="log-pagination admin-pagination" id="log-pagination" aria-label="System log pages">
+              <span class="admin-pagination-summary" id="log-page-summary" aria-live="polite"></span>
+              <div class="log-pagination-controls admin-pagination-controls">
+                <button class="log-step-button admin-pagination-step" id="log-prev-page" type="button" aria-label="Previous log page">‹ Previous</button>
+                <div class="log-page-buttons admin-pagination-pages" id="log-page-buttons" role="group" aria-label="Choose log page"></div>
+                <button class="log-step-button admin-pagination-step" id="log-next-page" type="button" aria-label="Next log page">Next ›</button>
               </div>
             </nav>
           </article>
@@ -419,33 +459,18 @@
         </section>
       </div>
     </main>
-    <dialog class="detail-dialog product-details-dialog" id="product-details-dialog" aria-labelledby="product-details-title"><button class="dialog-close" type="button" data-close-product-details aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button><span class="eyebrow"><span class="eyebrow-dot"></span> Product details</span><div id="product-details-content"></div><div class="product-details-actions" id="product-details-actions"></div></dialog>
+        <dialog class="detail-dialog product-details-dialog" id="product-details-dialog" aria-labelledby="product-details-title"><button class="dialog-close" type="button" data-close-product-details aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button><span class="eyebrow"><span class="eyebrow-dot"></span> Product details</span><div id="product-details-content"></div><div class="product-details-actions" id="product-details-actions"></div></dialog>
   </div>
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <dialog class="detail-dialog product-dialog issue-workflow-dialog" id="issue-workflow-dialog" aria-labelledby="issue-workflow-title">
-    <form id="issue-workflow-form" novalidate>
-      <button class="dialog-close" type="button" data-close-issue-workflow aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
-      <span class="eyebrow"><span class="eyebrow-dot"></span> Issue follow-up</span>
-      <h2 id="issue-workflow-title">Update follow-up</h2>
-      <p class="muted" id="issue-workflow-guidance"></p>
-      <div class="product-form-grid">
-        <label class="form-field form-field-wide">Issue record<input id="issue-workflow-record" type="text" readonly /></label>
-        <label class="form-field form-field-wide">Status<select id="issue-workflow-status" required>
-          <option value="open">Open — not yet investigated</option>
-          <option value="investigating">Investigating — checking the technical cause</option>
-          <option value="waiting_user">Waiting for user — follow-up outside this dashboard</option>
-          <option value="escalated">Escalated — needs technical support</option>
-          <option value="resolved">Resolved — follow-up is complete</option>
-          <option value="reviewed">Reviewed (legacy status)</option>
-        </select></label>
-        <label class="form-field form-field-wide">Admin note<textarea id="issue-workflow-note" rows="4" maxlength="1000" required placeholder="Record what you checked or what follow-up you took."></textarea><small>Required. Do not include medical details or sensitive personal information. No user message is sent from here.</small></label>
-      </div>
-      <p class="form-error" id="issue-workflow-error" role="alert" hidden></p>
-      <div class="action-row"><button class="btn-primary btn-flow" type="submit">Save follow-up</button><button class="btn-ghost" type="button" data-close-issue-workflow>Cancel</button></div>
-    </form>
-  </dialog>
-  <dialog class="detail-dialog" id="detail-dialog"><form><button class="dialog-close" type="button" data-close-dialog aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button></form><span class="eyebrow"><span class="eyebrow-dot"></span> Record details</span><h2 id="dialog-title">Details</h2><p id="dialog-copy" class="muted"></p><button class="btn-primary btn-flow" type="button" data-close-dialog>Done</button></dialog>
-  <dialog class="detail-dialog product-dialog" id="product-dialog" aria-labelledby="product-dialog-title">
+    <div class="toast" id="toast" role="status" aria-live="polite">
+      <span id="toast-icon" aria-hidden="true"><svg class="ico"><use href="#i-alert"/></svg></span>
+      <span id="toast-copy">
+        <strong id="toast-title"></strong>
+        <span id="toast-message"></span>
+      </span>
+      <button id="toast-close" type="button" aria-label="Close notification">×</button>
+    </div>
+    <dialog class="detail-dialog" id="detail-dialog"><form><button class="dialog-close" type="button" data-close-dialog aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button></form><span class="eyebrow"><span class="eyebrow-dot"></span> Record details</span><h2 id="dialog-title">Details</h2><p id="dialog-copy" class="muted"></p><button class="btn-primary btn-flow" type="button" data-close-dialog>Done</button></dialog>
+    <dialog class="detail-dialog product-dialog" id="product-dialog" aria-labelledby="product-dialog-title">
     <form id="product-form" novalidate>
       <button class="dialog-close" type="button" data-close-product aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
       <span class="eyebrow"><span class="eyebrow-dot"></span> Product catalog</span>
@@ -456,7 +481,6 @@
         <label class="form-field form-field-wide">Description<textarea name="description" rows="3" maxlength="500" required></textarea></label>
         <label class="form-field form-field-wide">Ingredients<textarea name="ingredients" rows="3" maxlength="4000" placeholder="Enter the ingredients listed on the product label"></textarea></label>
         <label class="form-field form-field-wide" id="product-category-field" hidden>Category<select name="category"></select></label>
-        <label class="form-field">Price<input name="price" type="number" min="0" step="0.01" placeholder="0.00" required /></label>
         <label class="form-field form-field-wide">Product status<select name="status"><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
         <label class="form-field form-field-wide">Suitable for skin concerns<input name="skinConditions" type="text" maxlength="120" placeholder="e.g. dry, sensitive, or acne-prone skin" /><small>Describe the intended skin type or concern; avoid medical treatment claims.</small></label>
         <label class="form-field form-field-wide">Product photo<input name="imageFile" type="file" accept="image/png,image/jpeg,image/webp" /><small>Choose a JPG, PNG, or WebP image from your device · 5 MB max</small></label>
@@ -467,18 +491,18 @@
       <div class="action-row"><button class="btn-primary btn-flow" type="submit">Save product</button><button class="btn-ghost" type="button" data-close-product>Cancel</button></div>
     </form>
   </dialog>
-  <dialog class="detail-dialog product-category-dialog" id="product-category-dialog" aria-labelledby="product-category-dialog-title">
+    <dialog class="detail-dialog product-category-dialog" id="product-category-dialog" aria-labelledby="product-category-dialog-title">
     <form id="product-category-form" novalidate>
       <button class="dialog-close" type="button" data-close-product-category aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
       <span class="eyebrow"><span class="eyebrow-dot"></span> Product catalog</span>
       <h2 id="product-category-dialog-title">Add a category</h2>
-      <p class="muted">Create a category to organize products. You can add products from its category page.</p>
+      <p class="muted">Product categories are saved in the database. The four area groups are fixed in the app; add new product categories to an area's static mapping before they appear in the area list.</p>
       <label class="form-field">Category name<input name="categoryName" type="text" maxlength="100" placeholder="e.g. Moisturizer" required /></label>
       <p class="form-error" id="product-category-form-error" role="alert"></p>
       <div class="action-row"><button class="btn-primary btn-flow" type="submit">Create category</button><button class="btn-ghost" type="button" data-close-product-category>Cancel</button></div>
     </form>
   </dialog>
-  <template id="admin-page-skeleton-template">
+    <template id="admin-page-skeleton-template">
     <div class="admin-page-skeleton" aria-hidden="true">
       <div class="admin-page-skeleton-heading">
         <span><i></i><i></i><i></i></span>

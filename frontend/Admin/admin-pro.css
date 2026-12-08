@@ -1840,8 +1840,8 @@ body::-webkit-scrollbar-thumb:hover {
 
 .app[data-profile-role="admin"] #dermatologist-management-section .doctor-pagination > span {
   color: var(--text-soft);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 10px;
+  font-weight: 650;
   text-align: center;
 }
 
@@ -1861,11 +1861,11 @@ body::-webkit-scrollbar-thumb:hover {
   align-items: center;
   justify-content: center;
   padding: 7px 11px;
-  border: 1px solid color-mix(in srgb, var(--success) 22%, var(--border));
+  border: 1px solid #c8d8ca;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--success) 5%, var(--surface));
-  color: var(--text);
-  box-shadow: var(--shadow-sm);
+  background: #f3f7f3;
+  color: #294f39;
+  box-shadow: 0 2px 6px rgba(34, 73, 49, .08);
   font-family: inherit;
   font-size: 11px;
   font-weight: 700;
@@ -1875,20 +1875,23 @@ body::-webkit-scrollbar-thumb:hover {
 .app[data-profile-role="admin"] #dermatologist-management-section .doctor-step-button:hover:not(:disabled),
 .app[data-profile-role="admin"] #dermatologist-management-section .doctor-page-button:hover {
   transform: translateY(-1px);
-  border-color: var(--success);
-  background: color-mix(in srgb, var(--success) 13%, var(--surface));
+  border-color: #7ca287;
+  background: #e1eee3;
+  color: #214a32;
 }
 
 .app[data-profile-role="admin"] #dermatologist-management-section .doctor-page-button[aria-current="page"] {
-  border-color: var(--success);
-  background: var(--success);
-  color: var(--surface);
-  box-shadow: var(--shadow-md);
+  border-color: #2f6847;
+  background: #2f6847;
+  color: #fff;
+  box-shadow: 0 4px 11px rgba(36, 87, 55, .24);
 }
 
 .app[data-profile-role="admin"] #dermatologist-management-section .doctor-step-button:disabled {
   cursor: not-allowed;
-  opacity: .48;
+  border-color: #d7dfd8;
+  background: #f4f6f4;
+  color: #96a399;
   box-shadow: none;
 }
 
@@ -1938,6 +1941,10 @@ body::-webkit-scrollbar-thumb:hover {
   padding: 16px 22px 24px;
 }
 
+.app[data-profile-role="admin"] .product-card-grid.is-product-area-overview {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .app[data-profile-role="admin"] .product-catalog-tools {
   display: flex;
   flex-wrap: wrap;
@@ -1947,6 +1954,59 @@ body::-webkit-scrollbar-thumb:hover {
 
 .app[data-profile-role="admin"] .product-category-back[hidden] {
   display: none !important;
+}
+
+html:has(.app[data-profile-role="admin"]) .product-dialog {
+  box-sizing: border-box;
+  height: min(90vh, 760px);
+  max-height: min(90vh, 760px);
+  overflow: hidden;
+  padding: 0;
+}
+
+html:has(.app[data-profile-role="admin"]) .product-dialog > #product-form {
+  box-sizing: border-box;
+  width: calc(100% - 12px);
+  height: calc(100% - 12px);
+  margin: 6px;
+  overflow-y: auto;
+  padding: 30px;
+  scrollbar-color: var(--cord-scrollbar-thumb) transparent;
+  scrollbar-width: thin;
+}
+
+html:has(.app[data-profile-role="admin"]) .product-dialog > #product-form > .dialog-close {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+html:has(.app[data-profile-role="admin"]) .product-dialog > #product-form::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+html:has(.app[data-profile-role="admin"]) .product-dialog > #product-form::-webkit-scrollbar-track {
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+}
+
+html:has(.app[data-profile-role="admin"]) .product-dialog > #product-form::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: var(--cord-scrollbar-thumb);
+  background-clip: padding-box;
+  box-shadow: none;
+}
+
+html:has(.app[data-profile-role="admin"]) .product-dialog > #product-form::-webkit-scrollbar-thumb:hover {
+  background: var(--cord-scrollbar-hover);
+}
+
+html:has(.app[data-profile-role="admin"]) .product-dialog > #product-form::-webkit-scrollbar-button {
+  display: none;
+  height: 0;
 }
 
 .app[data-profile-role="admin"] .product-category-dialog {
@@ -2022,9 +2082,38 @@ body::-webkit-scrollbar-thumb:hover {
   text-overflow: ellipsis;
 }
 
+.app[data-profile-role="admin"] .product-area-card-description {
+  color: var(--warning);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
 .app[data-profile-role="admin"] .product-category-card-count {
   color: var(--text-soft);
   font-size: 12px;
+}
+
+.app[data-profile-role="admin"] .product-area-card-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 11%, var(--surface-glass));
+  color: var(--primary);
+}
+
+.app[data-profile-role="admin"] .product-area-card-count strong {
+  font-size: 15px;
+  font-weight: 850;
+  line-height: 1;
+}
+
+.app[data-profile-role="admin"] .product-area-card-count span {
+  color: inherit;
+  font-size: 11px;
+  font-weight: 700;
 }
 
 .app[data-profile-role="admin"] .product-category-card-link {
@@ -2319,6 +2408,12 @@ body::-webkit-scrollbar-thumb:hover {
   color: var(--primary);
 }
 
+@media (max-width: 900px) {
+  .app[data-profile-role="admin"] .product-card-grid.is-product-area-overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 560px) {
   .app[data-profile-role="admin"] .product-card-grid {
     grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
@@ -2337,6 +2432,12 @@ body::-webkit-scrollbar-thumb:hover {
   .app[data-profile-role="admin"] .product-category-card {
     min-height: 148px;
     padding: 18px;
+  }
+}
+
+@media (max-width: 380px) {
+  .app[data-profile-role="admin"] .product-card-grid.is-product-area-overview {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -3925,4 +4026,178 @@ body:has(.app[data-profile-role="admin"][data-theme="dark"])::after {
   .app[data-profile-role="admin"] #dermatologist-management-section .doctor-modal .modal-header .btn-close {
     transition: none;
   }
+}
+
+.app[data-profile-role="admin"] :is(.table-action, .management-profile-action)[data-action="ban"]:is(:hover, :focus-visible) {
+  border-color: var(--danger) !important;
+  background: color-mix(in srgb, var(--danger) 16%, var(--surface)) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 28%, transparent) !important;
+}
+
+.app[data-profile-role="admin"] :is(.table-action, .management-profile-action)[data-action="promote"]:is(:hover, :focus-visible) {
+  border-color: var(--primary) !important;
+  background: color-mix(in srgb, var(--primary) 20%, var(--surface)) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 30%, transparent) !important;
+}
+
+.app[data-profile-role="admin"] :is(.table-action, .management-profile-action)[data-action="ban"]:active,
+.app[data-profile-role="admin"] :is(.table-action, .management-profile-action)[data-action="promote"]:active {
+  transform: scale(.97);
+}
+
+.app[data-profile-role="admin"] .admin-pagination {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  padding: 17px 18px 20px;
+  border-top: 1px solid var(--border);
+  color: var(--text-soft);
+  font-size: 11px;
+}
+
+.app[data-profile-role="admin"] .admin-pagination[hidden] {
+  display: none !important;
+}
+
+.app[data-profile-role="admin"] .admin-pagination-summary {
+  color: var(--text-soft);
+  font-size: 10px;
+  font-weight: 650;
+  text-align: center;
+}
+
+.app[data-profile-role="admin"] .admin-pagination-controls,
+.app[data-profile-role="admin"] .admin-pagination-pages {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.app[data-profile-role="admin"] .admin-pagination-controls {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.app[data-profile-role="admin"] .admin-pagination button {
+  display: inline-flex;
+  min-width: 38px;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 11px;
+  border: 1px solid #c8d8ca;
+  border-radius: 10px;
+  background: #f3f7f3;
+  color: #294f39;
+  box-shadow: 0 2px 6px rgba(34, 73, 49, .08);
+  font-size: 11px;
+  font-weight: 700;
+  transition: background .16s ease, color .16s ease, border-color .16s ease, transform .16s ease;
+}
+
+.app[data-profile-role="admin"] .admin-pagination .admin-pagination-step {
+  min-width: 76px;
+}
+
+.app[data-profile-role="admin"] .admin-pagination button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: #7ca287;
+  background: #e1eee3;
+  color: #214a32;
+}
+
+.app[data-profile-role="admin"] .admin-pagination button[aria-current="page"] {
+  border-color: #2f6847;
+  background: #2f6847;
+  color: #fff;
+  box-shadow: 0 4px 11px rgba(36, 87, 55, .24);
+}
+
+.app[data-profile-role="admin"] .admin-pagination button:disabled {
+  cursor: not-allowed;
+  border-color: #d7dfd8;
+  background: #f4f6f4;
+  color: #96a399;
+  box-shadow: none;
+}
+
+.app[data-profile-role="admin"] .admin-pagination-ellipsis {
+  display: inline-flex;
+  min-width: 20px;
+  align-items: center;
+  justify-content: center;
+  color: #607767;
+  font-weight: 700;
+}
+
+.app[data-profile-role="admin"][data-theme="dark"] .admin-pagination-summary,
+.app[data-profile-role="admin"][data-theme="dark"] .admin-pagination-ellipsis {
+  color: var(--text-soft);
+}
+
+.app[data-profile-role="admin"][data-theme="dark"] .admin-pagination button {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.app[data-profile-role="admin"][data-theme="dark"] .admin-pagination button:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.app[data-profile-role="admin"][data-theme="dark"] .admin-pagination button[aria-current="page"] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--bg);
+}
+
+.app[data-profile-role="admin"][data-theme="dark"] .admin-pagination button:disabled {
+  border-color: var(--border);
+  background: var(--admin-inner);
+  color: var(--text-soft);
+}
+
+@media (max-width: 560px) {
+  .app[data-profile-role="admin"] .admin-pagination {
+    padding-right: 10px;
+    padding-left: 10px;
+  }
+}
+
+.app[data-profile-role="admin"][data-theme="dark"] #dermatologist-management-section .doctor-step-button,
+.app[data-profile-role="admin"][data-theme="dark"] #dermatologist-management-section .doctor-page-button {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+
+.app[data-profile-role="admin"][data-theme="dark"] #dermatologist-management-section .doctor-step-button:hover:not(:disabled),
+.app[data-profile-role="admin"][data-theme="dark"] #dermatologist-management-section .doctor-page-button:hover {
+  border-color: var(--primary);
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.app[data-profile-role="admin"][data-theme="dark"] #dermatologist-management-section .doctor-page-button[aria-current="page"] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--bg);
+}
+
+.app[data-profile-role="admin"][data-theme="dark"] #dermatologist-management-section .doctor-step-button:disabled {
+  border-color: var(--border);
+  background: var(--admin-inner);
+  color: var(--text-soft);
+  box-shadow: none;
+}
+
+.app[data-profile-role="admin"][data-theme="dark"] #dermatologist-management-section .doctor-page-ellipsis {
+  color: var(--text-soft);
 }

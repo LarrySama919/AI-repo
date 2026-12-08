@@ -20,9 +20,10 @@
   const app = document.querySelector("#app");
   const sidebar = document.querySelector("#sidebar");
   const toastEl = document.querySelector("#toast");
+  const toastTitle = document.querySelector("#toast-title");
+  const toastMessage = document.querySelector("#toast-message");
+  const toastCloseButton = document.querySelector("#toast-close");
   const dialog = document.querySelector("#detail-dialog");
-  const issueWorkflowDialog = document.querySelector("#issue-workflow-dialog");
-  const issueWorkflowForm = document.querySelector("#issue-workflow-form");
   const productDetailsDialog = document.querySelector("#product-details-dialog");
   const productDialog = document.querySelector("#product-dialog");
   const productCategoryDialog = document.querySelector("#product-category-dialog");
@@ -34,18 +35,37 @@
   let toastTimer;
   let reviewPage = 1;
   let reviewTotalPages = 1;
-  let reviewPageSize = 10;
+  const reviewPageSize = 10;
   let logRecords = [];
   let logPage = 1;
   let logSearchQuery = "";
-  let aiSampleActive = false;
+  let logDateFrom = "";
+  let logDateTo = "";
+  let logActivityFilter = "all";
   let savedScanRecords = null;
   let savedIssueRecords = null;
+  let savedReportRecords = null;
+  let aiDemoRecords = null;
+  let demoSupportReport = null;
+  let demoProductReviews = null;
   let overviewResponseData = null;
-  let analysisSummaryData = null;
-  let aiSampleIssueStatus = "open";
-  let aiSampleIssueNote = "";
+  let selectedAIResolution = null;
+  let aiResolutionDraft = null;
+  let aiResolutionSaved = false;
   const closedIssueStatuses = new Set(["reviewed", "resolved"]);
+  const primaryLogCategoryActions = new Set([
+    "product_created",
+    "product_updated",
+    "product_deleted",
+    "product_archived",
+    "user_updated",
+    "user_suspended",
+    "user_reactivated",
+    "product_review_hidden",
+    "product_review_restored",
+    "review_report_status_changed",
+    "support_report_status_changed",
+  ]);
   const logPageSize = 10;
 
   async function adminApi(path, options = {}) {
@@ -95,72 +115,101 @@
   }
 
   const numberFormat = new Intl.NumberFormat();
-  const aiDemoCompletedAt = new Date();
-  const aiDemoCreatedAt = new Date(aiDemoCompletedAt.getTime() - 2400);
-  const aiDemoScan = {
-    analysis_id: "900001",
-    analysis_type: "lesion",
-    status: "completed",
-    model_version: "sample-v1",
-    error_code: null,
-    error_message: null,
-    guidance_text: "Sample informational result for checking the admin workflow. Not a medical diagnosis.",
-    created_at: aiDemoCreatedAt.toISOString(),
-    completed_at: aiDemoCompletedAt.toISOString(),
-    user_name: "Sample User",
+  const analysisTypeLabels = {
+    facial: "Facial skin",
+    lesion: "Skin mark",
+    hair: "Hair & scalp",
+    nail: "Nail",
+    skincare: "Facial skin",
+    condition: "Skin mark",
   };
+  function createAIDemoRecords() {
+    const now = Date.now();
+    const successStartedAt = new Date(now - 10 * 60 * 1000);
+    const successCompletedAt = new Date(successStartedAt.getTime() + 4200);
 
-  const aiDemoIssue = {
-    issue_type: "image",
-    target_id: "900002",
-    analysis_id: aiDemoScan.analysis_id,
-    user_name: aiDemoScan.user_name,
-    issue: "Image quality check failed",
-    details: "The first upload failed its quality check; the user retried and completed the scan.",
-    detected_at: aiDemoCreatedAt.toISOString(),
-    severity: "Medium",
-    review_status: "open",
-    sample: true,
-  };
-
-  function getSampleAnalysisSummary() {
     return {
-      summary: {
-        total: 1,
-        completed: 1,
-        failed: 0,
-        in_progress: 0,
-        average_seconds: 2.4,
-      },
-      images: { total: 2, passed: 1, failed: 1 },
-      latest: aiDemoScan,
-      processing_trend: [{
-        activity_date: aiDemoCompletedAt.toISOString().slice(0, 10),
-        average_seconds: 2.4,
-      }],
+      scans: [
+        {
+          analysis_id: "SUCCESS-001",
+          user_name: "Demo User",
+          analysis_type: "facial",
+          created_at: successStartedAt.toISOString(),
+          completed_at: successCompletedAt.toISOString(),
+          status: "completed",
+          demo: true,
+        },
+      ],
+      issues: [
+        {
+          issue_type: "analysis",
+          target_id: "SUCCESS-001",
+          analysis_id: "SUCCESS-001",
+          issue: "Demo follow-up — test resolution controls (not a real issue)",
+          details: "Synthetic browser-only example linked to a successful scan. It does not indicate a real failure.",
+          detected_at: successCompletedAt.toISOString(),
+          severity: "Low",
+          review_status: "open",
+          review_note: "",
+          user_name: "Demo User",
+          demo: true,
+        },
+      ],
     };
   }
 
-  function renderAnalysisSummaryWithSample(data) {
-    analysisSummaryData = data;
-    const showSample = aiSampleActive && Number(data.summary.total) === 0;
-    renderAnalysisSummary(showSample ? getSampleAnalysisSummary() : data);
+  function createDemoSupportReport() {
+    return {
+      report_id: "001",
+      reporter_name: "Demo User",
+      category: "Account access",
+      subject: "Browser-only demo report",
+      description: "Synthetic example for testing the Admin report review controls. This was not submitted by a real user and is not saved to the database.",
+      status: "pending",
+      created_at: new Date().toISOString(),
+      demo: true,
+    };
   }
 
-  function renderAIReviewQueue(issues) {
-    const displayIssues = aiSampleActive && issues.length === 0
-      ? [{
-        ...aiDemoIssue,
-        review_status: aiSampleIssueStatus,
-        review_note: aiSampleIssueNote,
-      }]
-      : issues;
-    renderTable("#view-detection-errors tbody", displayIssues, createIssueRow, "No analysis issues found.");
+  function createDemoProductReviews() {
+    const now = Date.now();
+    return [
+      {
+        review_id: "demo-review-001",
+        reviewer_name: "Avery Morgan",
+        product_name: "Hydra Barrier Cream",
+        created_at: new Date(now).toISOString(),
+        rating: 5,
+        status: "public",
+        review_text: "The texture feels lightweight, absorbs quickly, and leaves my skin comfortable.",
+        demo: true,
+      },
+      {
+        review_id: "demo-review-002",
+        reviewer_name: "Sofia Patel",
+        product_name: "Mineral SPF 50",
+        created_at: new Date(now - 86400000).toISOString(),
+        rating: 4,
+        status: "public",
+        review_text: "Easy to apply and comfortable to wear through the day. I would like a slightly smaller bottle for travel.",
+        demo: true,
+      },
+      {
+        review_id: "demo-review-003",
+        reviewer_name: "Jordan Kim",
+        product_name: "Gentle Gel Cleanser",
+        created_at: new Date(now - 2 * 86400000).toISOString(),
+        rating: 4,
+        status: "public",
+        review_text: "It rinses clean without leaving my skin feeling tight. The simple scent is a plus.",
+        demo: true,
+      },
+    ];
+  }
+
+  function renderAIReviewQueue(issues, emptyLabel = "No analysis issues found.") {
+    renderTable("#view-detection-errors tbody", issues, createIssueRow, emptyLabel);
     updateAIReviewCount();
-    if (aiSampleActive && issues.length === 0) {
-      document.querySelector("#view-detection-errors .table-toolbar .muted").textContent =
-        "Use the sample to try each follow-up state and add an admin note. Sample changes reset on refresh.";
-    }
   }
 
   const demoProducts = [
@@ -169,8 +218,6 @@
       product_name: "Hydra Barrier Cream",
       description: "Ceramide-rich cream for dry, compromised barriers.",
       category: "Moisturizer",
-      price: 24,
-      currency: "USD",
       review_count: 1284,
       rating: 4.8,
       demo_emoji: "🧴",
@@ -180,8 +227,6 @@
       product_name: "Mineral SPF 50",
       description: "Lightweight daily sunscreen, no white cast.",
       category: "Sunscreen",
-      price: 18.5,
-      currency: "USD",
       review_count: 2041,
       rating: 4.9,
       demo_emoji: "☀️",
@@ -191,8 +236,6 @@
       product_name: "Gentle Gel Cleanser",
       description: "pH-balanced cleanser for sensitive skin.",
       category: "Cleanser",
-      price: 14,
-      currency: "USD",
       review_count: 876,
       rating: 4.6,
       demo_emoji: "🫧",
@@ -202,8 +245,6 @@
       product_name: "Calm Soothing Gel",
       description: "Centella gel for irritated or rash-prone areas.",
       category: "Treatment",
-      price: 16,
-      currency: "USD",
       review_count: 654,
       rating: 4.7,
       demo_emoji: "🌿",
@@ -211,6 +252,32 @@
   ].map((product) => ({ ...product, is_demo: true, is_active: true }));
   let currentAdminUserId = Number(signedInUser.user_id || signedInUser.id || 0);
   const productCategoryStorageKey = `skinwise.admin.productCategories.${currentAdminUserId || "default"}`;
+  const productAreas = [
+    { id: "facial_skin", label: "Facial skin", description: "Cleanser, exfoliant, toner, and sun care." },
+    { id: "skin_mark", label: "Skin mark", description: "Product types for spots and dark marks." },
+    { id: "hair_scalp", label: "Hair & scalp", description: "Shampoo and scalp-specific product types." },
+    { id: "nail", label: "Nail", description: "Nail and cuticle product types." },
+  ];
+  const productAreaCategoryNames = {
+    facial_skin: [
+      "cleanser", "cleansers", "exfoliant", "eye care", "face wash & cleansers",
+      "moisturizer", "serum", "spf", "sun care", "sun cream", "suncream", "sunscreen",
+      "toner", "treatment",
+    ],
+    skin_mark: [
+      "dark spot care", "dark spot treatment", "hyperpigmentation care",
+      "hyperpigmentation treatment", "skin mark care", "skin mark treatment",
+      "skin marks", "spot care", "spot treatment",
+    ],
+    hair_scalp: [
+      "conditioner", "hair care", "hair conditioner", "hair exfoliant", "hair serum",
+      "hair treatment", "scalp care", "scalp exfoliant", "shampoo",
+    ],
+    nail: [
+      "cuticle care", "cuticle exfoliant", "nail care", "nail exfoliant", "nail treatment",
+    ],
+  };
+  let selectedProductArea = null;
   let selectedProductCategory = null;
   let productCategoryItems = [];
   let productCatalogItems = [];
@@ -377,9 +444,25 @@
     return "soft";
   }
 
+  function logDetailsObject(details) {
+    if (typeof details === "string") {
+      try {
+        details = JSON.parse(details);
+      } catch {
+        return null;
+      }
+    }
+    return details && typeof details === "object" && !Array.isArray(details) ? details : null;
+  }
+
   function logActionLabel(log) {
     if (log.source === "login") {
       return log.result === "success" ? "Successful sign-in" : "Sign-in failed";
+    }
+    if (log.action === "product_updated") {
+      const details = logDetailsObject(log.details);
+      if (details?.is_active === false) return "Archived a product";
+      if (details?.is_active === true) return "Restored a product";
     }
     return ({
       admin_profile_updated: "Updated admin profile",
@@ -394,6 +477,9 @@
       admin_issue_status: "Updated AI issue follow-up",
       review_report_status_changed: "Updated a review report",
       support_report_status_changed: "Updated a support report",
+      doctor_created: "Added a dermatologist listing",
+      doctor_updated: "Updated a dermatologist listing",
+      doctor_deleted: "Removed a dermatologist listing",
     })[log.action] || String(log.action || "System event").replaceAll("_", " ");
   }
 
@@ -421,14 +507,12 @@
     const labels = {
       account_status: "Account status",
       category: "Category",
-      currency: "Currency",
       description: "Description",
       email: "Email",
       full_name: "Name",
       image_path: "Product image",
       ingredients: "Ingredients",
       is_active: "Product availability",
-      price: "Price",
       product_name: "Product name",
       previous_status: "Previous status",
       reason: "Reason",
@@ -476,12 +560,6 @@
       description: description.slice(0, match.index).trimEnd(),
       skinConditions: match[1].trim(),
     };
-  }
-
-  function formatProductPrice(price, currency = "USD") {
-    if (price == null || price === "") return "—";
-    return new Intl.NumberFormat(undefined, { style: "currency", currency })
-      .format(Number(price));
   }
 
   function combineProductDescription(description, skinConditions) {
@@ -636,13 +714,25 @@
     return card;
   }
 
+  function getVisiblePageNumbers(currentPage, pageCount) {
+    if (pageCount <= 7) return Array.from({ length: pageCount }, (_, index) => index + 1);
+    if (currentPage <= 4) return [1, 2, 3, 4, 5, "ellipsis", pageCount];
+    if (currentPage >= pageCount - 3) {
+      return [1, "ellipsis", ...Array.from({ length: 5 }, (_, index) => pageCount - 4 + index)];
+    }
+    return [1, "ellipsis", currentPage - 1, currentPage, currentPage + 1, "ellipsis", pageCount];
+  }
+
   function renderCardPagination(key) {
     const config = cardPagination[key];
     const grid = document.querySelector(config.grid);
     const controls = document.querySelector(config.controls);
     const cards = [...grid.querySelectorAll(config.card)];
     controls.replaceChildren();
-    if (!cards.length) return;
+    if (!cards.length) {
+      controls.hidden = true;
+      return;
+    }
 
     const matchingCards = cards.filter((card) => card.dataset.filtered !== "true");
     let filteredEmpty = grid.querySelector("[data-card-filter-empty]");
@@ -655,12 +745,22 @@
         grid.append(filteredEmpty);
       }
       filteredEmpty.textContent = key === "products" && selectedProductCategory === null
-        ? "No categories match your search or filter."
+        ? selectedProductArea === null
+          ? "No areas match your search or filter."
+          : "No categories match your search or filter."
         : config.emptyLabel;
       filteredEmpty.hidden = false;
     } else if (filteredEmpty) {
       filteredEmpty.hidden = true;
     }
+    if (!matchingCards.length) {
+      cards.forEach((card) => {
+        card.hidden = true;
+      });
+      controls.hidden = true;
+      return;
+    }
+    controls.hidden = false;
 
     const pageCount = Math.max(1, Math.ceil(matchingCards.length / config.pageSize));
     cardPages[key] = Math.min(Math.max(1, cardPages[key]), pageCount);
@@ -675,32 +775,61 @@
 
     const previous = document.createElement("button");
     previous.type = "button";
-    previous.className = "card-page-button";
+    previous.className = "card-page-button admin-pagination-step";
     previous.dataset.cardPage = key;
-    previous.dataset.pageDelta = "-1";
-    previous.textContent = "Previous";
+    previous.dataset.page = String(Math.max(1, cardPages[key] - 1));
+    previous.textContent = "‹ Previous";
     previous.disabled = cardPages[key] <= 1;
     previous.setAttribute("aria-label", "Previous page");
 
     const summary = document.createElement("span");
-    summary.className = "card-pagination-summary";
+    summary.className = "card-pagination-summary admin-pagination-summary";
     summary.setAttribute("aria-live", "polite");
     const rangeStart = matchingCards.length ? firstItem + 1 : 0;
     const rangeEnd = Math.min(lastItem, matchingCards.length);
     const itemLabel = key === "products" && selectedProductCategory === null
-      ? "categories"
+      ? selectedProductArea === null ? "areas" : "categories"
       : config.itemLabel;
-    summary.textContent = `${rangeStart}-${rangeEnd} of ${matchingCards.length} ${itemLabel} · Page ${cardPages[key]} of ${pageCount}`;
+    summary.textContent = `${rangeStart}–${rangeEnd} of ${matchingCards.length} ${itemLabel} · Page ${cardPages[key]} of ${pageCount}`;
+
+    const pageControls = document.createElement("div");
+    pageControls.className = "card-pagination-controls admin-pagination-controls";
+    pageControls.append(previous);
+    const pageButtons = document.createElement("div");
+    pageButtons.className = "card-page-buttons admin-pagination-pages";
+    pageButtons.setAttribute("role", "group");
+    pageButtons.setAttribute("aria-label", "Choose page");
+    getVisiblePageNumbers(cardPages[key], pageCount).forEach((page) => {
+      if (page === "ellipsis") {
+        const ellipsis = document.createElement("span");
+        ellipsis.className = "admin-pagination-ellipsis";
+        ellipsis.textContent = "…";
+        ellipsis.setAttribute("aria-hidden", "true");
+        pageButtons.append(ellipsis);
+        return;
+      }
+      const pageButton = document.createElement("button");
+      pageButton.type = "button";
+      pageButton.className = "card-page-button admin-pagination-number";
+      pageButton.dataset.cardPage = key;
+      pageButton.dataset.page = String(page);
+      pageButton.textContent = String(page);
+      pageButton.setAttribute("aria-label", `Page ${page}`);
+      if (page === cardPages[key]) pageButton.setAttribute("aria-current", "page");
+      pageButtons.append(pageButton);
+    });
+    pageControls.append(pageButtons);
 
     const next = document.createElement("button");
     next.type = "button";
-    next.className = "card-page-button";
+    next.className = "card-page-button admin-pagination-step";
     next.dataset.cardPage = key;
-    next.dataset.pageDelta = "1";
-    next.textContent = "Next";
+    next.dataset.page = String(Math.min(pageCount, cardPages[key] + 1));
+    next.textContent = "Next ›";
     next.disabled = cardPages[key] >= pageCount;
     next.setAttribute("aria-label", "Next page");
-    controls.append(previous, summary, next);
+    pageControls.append(next);
+    controls.append(summary, pageControls);
   }
 
   function renderManagementCards(gridSelector, bodySelector, viewSelector, kind, error) {
@@ -758,8 +887,6 @@
     row.dataset.imagePath = product.image_path || "";
     row.dataset.brand = product.brand || "";
     row.dataset.category = product.category || "";
-    row.dataset.currency = product.currency || "USD";
-    row.dataset.price = product.price == null ? "" : String(product.price);
     row.dataset.rating = product.rating == null ? "" : String(product.rating);
     row.dataset.reviewCount = String(product.review_count ?? 0);
     row.dataset.createdAt = product.created_at || "";
@@ -802,7 +929,6 @@
     }
     row.append(description);
     addTextCell(row, product.category);
-    addTextCell(row, formatProductPrice(product.price, product.currency || "USD"));
     addTextCell(row, product.is_demo
       ? `${Number(product.rating).toFixed(1)} ★ · ${numberFormat.format(product.review_count)}`
       : numberFormat.format(product.review_count));
@@ -832,7 +958,6 @@
   function createProductCard(row) {
     const name = row.children[1].querySelector("strong")?.textContent || "Unnamed product";
     const category = row.dataset.category || "Uncategorized";
-    const price = formatProductPrice(row.dataset.price, row.dataset.currency);
     const card = document.createElement("button");
     card.type = "button";
     card.className = "product-card";
@@ -875,10 +1000,7 @@
     const categoryLabel = document.createElement("span");
     categoryLabel.className = "product-card-category";
     categoryLabel.textContent = category;
-    const priceLabel = document.createElement("span");
-    priceLabel.className = "product-card-price";
-    priceLabel.textContent = price;
-    content.append(title, categoryLabel, priceLabel);
+    content.append(title, categoryLabel);
     card.append(imagePanel, content);
     return card;
   }
@@ -889,6 +1011,36 @@
 
   function getProductCategoryKey(category) {
     return String(category || "").trim().toLocaleLowerCase();
+  }
+
+  function getProductCategoriesForArea(areaId) {
+    const mappedCategories = new Set(
+      (productAreaCategoryNames[areaId] || []).map(getProductCategoryKey),
+    );
+    const categories = new Map();
+    productCategoryItems.forEach((item) => {
+      const category = String(item.category_name || "").trim();
+      const key = getProductCategoryKey(category);
+      if (category && mappedCategories.has(key) && !categories.has(key)) {
+        categories.set(key, category);
+      }
+    });
+    productCatalogItems.forEach((product) => {
+      const category = String(product.category || "").trim();
+      const key = getProductCategoryKey(category);
+      if (category && mappedCategories.has(key) && !categories.has(key)) {
+        categories.set(key, category);
+      }
+    });
+    return [...categories.values()].sort((left, right) =>
+      left.localeCompare(right, undefined, { sensitivity: "base" }));
+  }
+
+  function getProductAreaForCategory(category) {
+    const categoryKey = getProductCategoryKey(category);
+    return productAreas.find((area) =>
+      (productAreaCategoryNames[area.id] || [])
+        .some((mappedCategory) => getProductCategoryKey(mappedCategory) === categoryKey)) || null;
   }
 
   function readStoredProductCategories() {
@@ -962,6 +1114,39 @@
     return card;
   }
 
+  function createProductAreaCard(area) {
+    const categories = getProductCategoriesForArea(area.id);
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "product-category-card product-area-card";
+    card.dataset.action = "open-product-area";
+    card.dataset.area = area.id;
+    card.dataset.filtered = "false";
+    card.setAttribute("aria-label", `${area.label}, ${categories.length} product categories. Browse categories.`);
+
+    const eyebrow = document.createElement("span");
+    eyebrow.className = "product-category-card-eyebrow";
+    eyebrow.textContent = "Area";
+    const name = document.createElement("span");
+    name.className = "product-category-card-name";
+    name.textContent = area.label;
+    const description = document.createElement("span");
+    description.className = "product-area-card-description";
+    description.textContent = area.description;
+    const count = document.createElement("span");
+    count.className = "product-category-card-count product-area-card-count";
+    const countValue = document.createElement("strong");
+    countValue.textContent = String(categories.length);
+    const countLabel = document.createElement("span");
+    countLabel.textContent = categories.length === 1 ? "product category" : "product categories";
+    count.append(countValue, countLabel);
+    const link = document.createElement("span");
+    link.className = "product-category-card-link";
+    link.textContent = "Browse categories";
+    card.append(eyebrow, name, description, count, link);
+    return card;
+  }
+
   function updateProductCatalogHeader() {
     const heading = document.querySelector("#product-catalog-heading");
     const copy = document.querySelector("#product-catalog-copy");
@@ -970,20 +1155,29 @@
     const catalogActionLabel = document.querySelector("#product-catalog-action-label");
     const lede = document.querySelector("#view-products .view-head .lede");
     const inCategory = selectedProductCategory !== null;
+    const area = productAreas.find((item) => item.id === selectedProductArea);
+    const grid = document.querySelector("#product-card-grid");
 
+    catalogAction.hidden = !inCategory && !area;
     catalogAction.dataset.action = inCategory ? "add-product" : "add-category";
     catalogActionLabel.textContent = inCategory ? "Add product" : "Add category";
-    heading.textContent = inCategory ? selectedProductCategory : "Product categories";
+    heading.textContent = inCategory
+      ? selectedProductCategory
+      : area ? `${area.label} categories` : "Product areas";
     copy.textContent = inCategory
       ? `Products in the ${selectedProductCategory} category.`
-      : "Categories sync automatically across devices.";
-    backButton.hidden = !inCategory;
+      : area ? `Choose a product category for ${area.label}.` : "Choose an area to browse matching product categories.";
+    backButton.hidden = !inCategory && !area;
+    backButton.textContent = inCategory ? "← Back to categories" : "← Back to areas";
     lede.textContent = inCategory
       ? `Browse and manage ${selectedProductCategory} products.`
-      : "Choose a category to browse its products, or add a category.";
-    document.querySelector("#product-card-grid").setAttribute(
+      : area
+        ? `Choose a product category for ${area.label}, or add a product category.`
+        : "Choose an area, then a matching product category before adding a product.";
+    grid.classList.toggle("is-product-area-overview", !inCategory && !area);
+    grid.setAttribute(
       "aria-label",
-      inCategory ? `${selectedProductCategory} products` : "Product categories",
+      inCategory ? `${selectedProductCategory} products` : area ? `${area.label} product categories` : "Product areas",
     );
   }
 
@@ -997,24 +1191,47 @@
     const filter = document.querySelector("#view-products .table-filter").value.toLowerCase();
     const productRows = [...document.querySelectorAll("#view-products tbody tr[data-product-id]")];
     if (selectedProductCategory === null) {
-      grid.querySelectorAll(".product-category-card").forEach((card) => {
-        const categoryRows = productRows.filter((row) =>
-          getProductCategoryKey(getProductCategoryLabel(row)) === card.dataset.categoryKey);
-        const matchingRows = categoryRows.filter((row) => {
-          const matchesStatus = filter === "all" || row.dataset.status === filter;
+      if (selectedProductArea === null) {
+        grid.querySelectorAll(".product-area-card").forEach((card) => {
+          const area = productAreas.find((item) => item.id === card.dataset.area);
+          const categoryKeys = new Set(getProductCategoriesForArea(card.dataset.area)
+            .map(getProductCategoryKey));
+          const categoryRows = productRows.filter((row) =>
+            categoryKeys.has(getProductCategoryKey(getProductCategoryLabel(row))));
+          const statusRows = categoryRows.filter((row) =>
+            filter === "all" || row.dataset.status === filter);
+          const matchingRows = statusRows.filter((row) =>
+            !search
+              || getProductCategoryLabel(row).toLowerCase().includes(search)
+              || row.textContent.toLowerCase().includes(search));
+          const matchesStatus = filter === "all" || statusRows.length > 0;
           const matchesSearch = !search
-            || getProductCategoryLabel(row).toLowerCase().includes(search)
-            || row.textContent.toLowerCase().includes(search);
-          return matchesStatus && matchesSearch;
+            || area?.label.toLowerCase().includes(search)
+            || getProductCategoriesForArea(card.dataset.area)
+              .some((category) => category.toLowerCase().includes(search))
+            || matchingRows.length > 0;
+          card.dataset.filtered = String(!matchesStatus || !matchesSearch);
         });
-        const matchesStatus = filter === "all" || categoryRows.some((row) => row.dataset.status === filter);
-        const matchesSearch = !search
-          || (card.dataset.category || "").toLowerCase().includes(search)
-          || matchingRows.length > 0;
-        card.dataset.filtered = String(!matchesStatus || !matchesSearch);
-        const count = card.querySelector(".product-category-card-count");
-        count.textContent = `${matchingRows.length} ${matchingRows.length === 1 ? "product" : "products"}`;
-      });
+      } else {
+        grid.querySelectorAll(".product-category-card").forEach((card) => {
+          const categoryRows = productRows.filter((row) =>
+            getProductCategoryKey(getProductCategoryLabel(row)) === card.dataset.categoryKey);
+          const matchingRows = categoryRows.filter((row) => {
+            const matchesStatus = filter === "all" || row.dataset.status === filter;
+            const matchesSearch = !search
+              || getProductCategoryLabel(row).toLowerCase().includes(search)
+              || row.textContent.toLowerCase().includes(search);
+            return matchesStatus && matchesSearch;
+          });
+          const matchesStatus = filter === "all" || categoryRows.some((row) => row.dataset.status === filter);
+          const matchesSearch = !search
+            || (card.dataset.category || "").toLowerCase().includes(search)
+            || matchingRows.length > 0;
+          card.dataset.filtered = String(!matchesStatus || !matchesSearch);
+          const count = card.querySelector(".product-category-card-count");
+          count.textContent = `${matchingRows.length} ${matchingRows.length === 1 ? "product" : "products"}`;
+        });
+      }
     } else {
       grid.querySelectorAll(".product-card").forEach((card) => {
         const row = findProductRow(card.dataset.productId);
@@ -1046,34 +1263,26 @@
       return;
     }
 
-    if (selectedProductCategory === null) {
-      const categories = new Map();
-      productCategoryItems.forEach((item) => {
-        const category = String(item.category_name || "").trim();
-        const key = getProductCategoryKey(category);
-        if (category && !categories.has(key)) categories.set(key, { category, products: [] });
-      });
-      rows.forEach((row) => {
-        const category = getProductCategoryLabel(row);
-        const key = getProductCategoryKey(category);
-        if (!categories.has(key)) categories.set(key, { category, products: [] });
-        categories.get(key).products.push(row);
-      });
-      if (!categories.size) {
+    if (selectedProductCategory === null && selectedProductArea === null) {
+      productAreas.forEach((area) => grid.append(createProductAreaCard(area)));
+    } else if (selectedProductCategory === null) {
+      const categories = getProductCategoriesForArea(selectedProductArea);
+      if (!categories.length) {
         const state = document.createElement("div");
         state.className = "product-card-empty";
         const message = document.createElement("p");
-        message.textContent = "No product categories are available yet.";
+        const area = productAreas.find((item) => item.id === selectedProductArea);
+        message.textContent = `No product categories are mapped to ${area?.label || "this area"} yet.`;
         state.append(message);
         grid.append(state);
         renderCardPagination("products");
         return;
       }
-      [...categories.values()]
-        .sort((left, right) => left.category.localeCompare(right.category, undefined, { sensitivity: "base" }))
-        .forEach(({ category, products: categoryProducts }) => {
-          grid.append(createProductCategoryCard(category, categoryProducts));
-        });
+      categories.forEach((category) => {
+        const categoryRows = rows.filter((row) =>
+          getProductCategoryKey(getProductCategoryLabel(row)) === getProductCategoryKey(category));
+        grid.append(createProductCategoryCard(category, categoryRows));
+      });
     } else {
       const categoryRows = rows.filter((row) =>
         getProductCategoryKey(getProductCategoryLabel(row)) === getProductCategoryKey(selectedProductCategory));
@@ -1139,7 +1348,6 @@
       facts.append(item);
     };
     addFact("Category", row.dataset.category || "");
-    addFact("Price", formatProductPrice(row.dataset.price, row.dataset.currency));
     addFact("Status", row.dataset.isActive === "true" ? "Active" : "Inactive");
     addFact("Reviews", row.dataset.reviewCount);
     if (row.dataset.rating) addFact("Rating", `${row.dataset.rating} / 5`);
@@ -1196,24 +1404,32 @@
   function createScanRow(scan) {
     const row = document.createElement("tr");
     row.dataset.status = scan.status;
-    const scanName = `SC-${scan.analysis_id}`;
+    const scanName = `${scan.demo ? "DEMO-" : ""}SC-${scan.analysis_id}`;
+    const analysisType = analysisTypeLabels[scan.analysis_type] || scan.analysis_type;
+    const processingMs = scan.completed_at && scan.created_at
+      ? Date.parse(scan.completed_at) - Date.parse(scan.created_at)
+      : NaN;
+    const processingTime = Number.isFinite(processingMs) && processingMs >= 0
+      ? `${(processingMs / 1000).toFixed(1)}s`
+      : scan.status === "processing" || scan.status === "pending" ? "In progress" : "—";
     addTextCell(row, scanName, { strong: true });
     addTextCell(row, scan.user_name);
-    addTextCell(row, scan.analysis_type === "lesion" ? "Lesion" : "Facial");
+    addTextCell(row, analysisType);
     addTextCell(row, formatDate(scan.created_at, true));
+    addTextCell(row, processingTime);
     const status = document.createElement("td");
-    addPill(status, statusLabel(scan.status), statusTone(scan.status));
+    addPill(status, scan.status === "pending" ? "Processing" : statusLabel(scan.status), statusTone(scan.status));
     row.append(status);
     const actions = document.createElement("td");
     const description = [
       `Scan ${scanName}`,
       `User: ${scan.user_name}`,
-      `Type: ${scan.analysis_type}`,
+      `Type: ${analysisType}`,
       `Status: ${scan.status}`,
-      scan.model_version ? `Model: ${scan.model_version}` : "",
+      `Processing time: ${processingTime}`,
+      scan.demo ? "Browser-only demo record; not saved to the database." : "",
       scan.error_code ? `Error code: ${scan.error_code}` : "",
       scan.error_message || "",
-      scan.guidance_text || "",
     ].filter(Boolean).join(" · ");
     addAction(actions, "View record", "details", { user: scanName, details: description });
     row.append(actions);
@@ -1225,9 +1441,9 @@
     row.dataset.issueType = issue.issue_type;
     row.dataset.targetId = issue.target_id;
     row.dataset.status = issue.review_status;
-    row.dataset.sample = String(Boolean(issue.sample));
-    addTextCell(row, `ISS-${issue.issue_type === "analysis" ? "A" : "I"}-${issue.target_id}`, { strong: true });
-    addTextCell(row, `SC-${issue.analysis_id}`);
+    const issueId = `${issue.demo ? "DEMO-" : ""}ISS-${issue.issue_type === "analysis" ? "A" : "I"}-${issue.target_id}`;
+    addTextCell(row, issueId, { strong: true });
+    addTextCell(row, `${issue.demo ? "DEMO-" : ""}SC-${issue.analysis_id}`);
     addTextCell(row, issue.issue, { secondary: issue.details || "" });
     addTextCell(row, formatDate(issue.detected_at, true));
     const severity = document.createElement("td");
@@ -1243,17 +1459,16 @@
     }
     row.append(status);
     const actions = document.createElement("td");
-    const issueId = `ISS-${issue.issue_type === "analysis" ? "A" : "I"}-${issue.target_id}`;
     const inspectionDetails = [
       `Issue: ${issue.issue}`,
-      `Related scan: SC-${issue.analysis_id}`,
+      `Related scan: ${issue.demo ? "DEMO-" : ""}SC-${issue.analysis_id}`,
       `User: ${issue.user_name || "Unavailable"}`,
       `Detected: ${formatDate(issue.detected_at, true)}`,
       `Severity: ${issue.severity}`,
       `Current status: ${statusLabel(issue.review_status)}`,
       `Details: ${issue.details || "No additional technical details were provided."}`,
-      issue.sample
-        ? "Suggested follow-up: the user retried and the related scan completed. Verify the record, then set Resolved with a note if no further action is needed."
+      issue.demo
+        ? "This synthetic browser-only demo item is linked to a successful scan and does not indicate a real failure."
         : issue.issue_type === "image"
           ? "Suggested follow-up: if a new photo is needed, contact the user through your usual support channel and set Waiting for user. This dashboard does not send a message."
           : "Suggested follow-up: record the technical symptoms and set Escalated if engineering help is needed. This dashboard cannot retry the analysis.",
@@ -1261,13 +1476,15 @@
       "This is operational monitoring, not a medical diagnosis.",
     ].join("\n");
     addAction(actions, "Inspect", "details", { user: issueId, details: inspectionDetails });
-    addAction(actions, "Update follow-up", "issue-follow-up", {
+    addAction(actions, "Start follow-up", "issue-follow-up", {
       issueType: issue.issue_type,
       targetId: issue.target_id,
       issueName: issueId,
+      scanName: `${issue.demo ? "DEMO-" : ""}SC-${issue.analysis_id}`,
       status: issue.review_status,
       note: issue.review_note || "",
-      sample: issue.sample ? "true" : undefined,
+      issue: issue.issue,
+      demo: issue.demo ? "true" : undefined,
     });
     row.append(actions);
     return row;
@@ -1278,7 +1495,8 @@
     row.dataset.reportId = report.report_id;
     row.dataset.reportStatus = report.status;
     row.dataset.status = report.status;
-    const publicId = `UR-${report.report_id}`;
+    row.dataset.demo = String(report.demo === true);
+    const publicId = `${report.demo ? "DEMO-" : ""}UR-${report.report_id}`;
     addTextCell(row, publicId, { strong: true, secondary: report.subject });
     addTextCell(row, report.reporter_name);
     addTextCell(row, report.category);
@@ -1426,6 +1644,7 @@
     const scans = data.scans;
     const attempted = Number(scans.completed_scans) + Number(scans.failed_scans);
     const completion = attempted ? `${(Number(scans.completed_scans) / attempted * 100).toFixed(1)}%` : "—";
+    const aiCompletion = attempted ? completion : "No data";
     setStats("overview", [
       numberFormat.format(users.total_users),
       numberFormat.format(users.moderators),
@@ -1441,9 +1660,9 @@
     setStats("ai-overview", [
       numberFormat.format(scans.scans_this_month),
       numberFormat.format(data.open_issues),
-      scans.average_processing_seconds == null ? "—" : `${Number(scans.average_processing_seconds).toFixed(1)}s`,
-      completion,
-    ], ["Scans this month", "Open issues", "Avg. processing", "Completion rate"]);
+      scans.average_processing_seconds == null ? "No data" : `${Number(scans.average_processing_seconds).toFixed(1)}s`,
+      aiCompletion,
+    ], ["Saved scans this month", "Open issues", "Avg. processing time", "Completion rate"]);
     setStats("usage-reports", [
       numberFormat.format(scans.scans_this_month),
       numberFormat.format(data.monthly_active_users),
@@ -1467,10 +1686,9 @@
       item.querySelector("small").textContent = attention[index][1];
     });
     setOverviewLoading(false);
-    document.querySelector("#view-ai-overview .date-stamp").firstChild.textContent = "AI ANALYSIS DATA ";
+    document.querySelector("#view-ai-overview .date-stamp").firstChild.textContent = "ADMIN DATA SOURCE ";
     document.querySelector("#view-ai-overview .date-stamp b").textContent = "Connected";
     document.querySelector("#ai-review-count").textContent = String(data.open_issues);
-    renderAIReviewFocus(data.open_issues);
     window.skinwiseAdminNotificationCounts = {
       reviewReports: Number(data.pending_review_reports),
       issues: Number(data.open_issues),
@@ -1480,82 +1698,6 @@
       detail: window.skinwiseAdminNotificationCounts,
     }));
     if (savedIssueRecords !== null) updateAIReviewCount();
-  }
-
-  function renderAnalysisSummary(data) {
-    const summary = data.summary;
-    const total = Number(summary.total);
-    const completed = Number(summary.completed);
-    const failed = Number(summary.failed);
-    const inProgress = Number(summary.in_progress);
-    const completionRate = total ? completed / total * 100 : 0;
-    const failureRate = total ? failed / total * 100 : 0;
-    const progressRate = total ? inProgress / total * 100 : 0;
-    const attempted = completed + failed;
-    const successRate = attempted ? completed / attempted * 100 : 0;
-    const average = summary.average_seconds == null ? "—" : `${Number(summary.average_seconds).toFixed(1)}s`;
-
-    setStats("analysis-results", [
-      numberFormat.format(total),
-      total ? `${completionRate.toFixed(1)}%` : "—",
-      average,
-      numberFormat.format(failed),
-    ], ["Scans", "Completion rate", "Avg. processing", "Failed"]);
-    setStats("ai-performance", [
-      total ? `${completionRate.toFixed(1)}%` : "—",
-      average,
-      total ? `${successRate.toFixed(1)}%` : "—",
-      total ? `${failureRate.toFixed(1)}%` : "—",
-    ], ["Completion rate", "Avg. processing", "Success rate", "Failure rate"]);
-
-    const outcomeRows = document.querySelectorAll("#view-analysis-results .outcome-list > div");
-    const outcomes = [
-      ["Completed analyses", completionRate],
-      ["Failed analyses", failureRate],
-      ["Pending or processing", progressRate],
-    ];
-    outcomeRows.forEach((row, index) => {
-      row.querySelector("span").textContent = outcomes[index][0];
-      row.querySelector("b").textContent = total ? `${outcomes[index][1].toFixed(1)}%` : "—";
-      row.querySelector("em").style.width = `${Math.min(100, outcomes[index][1])}%`;
-    });
-
-    const latestCard = document.querySelector("#view-analysis-results .admin-grid .card:nth-child(2)");
-    const latestTitle = latestCard.querySelector(".card-head p");
-    const latestStatus = latestCard.querySelector(".card-head .pill");
-    const latestPreview = latestCard.querySelector(".result-preview");
-    if (data.latest) {
-      latestTitle.textContent = `SC-${data.latest.analysis_id} · ${data.latest.analysis_type}`;
-      latestStatus.textContent = "Complete";
-      latestStatus.className = "pill pill-good";
-      latestPreview.textContent = data.latest.guidance_text || "Completed analysis";
-    } else {
-      latestTitle.textContent = "No completed analysis is available.";
-      latestStatus.textContent = "No data";
-      latestStatus.className = "pill pill-soft";
-      latestPreview.textContent = "No analysis results yet.";
-    }
-
-    const imageHealth = data.images.total
-      ? `${numberFormat.format(data.images.passed)} passed · ${numberFormat.format(data.images.failed)} failed`
-      : "No image checks recorded";
-    const healthRows = document.querySelectorAll("#view-ai-performance .health-list > div");
-    if (healthRows[0]) {
-      healthRows[0].querySelector("span").lastChild.textContent = " Saved analysis records";
-      healthRows[0].querySelector("strong").textContent = numberFormat.format(total);
-    }
-    if (healthRows[1]) healthRows[1].querySelector("strong").textContent = imageHealth;
-    if (healthRows[2]) healthRows[2].querySelector("strong").textContent = "Connected";
-    if (healthRows[3]) healthRows[3].remove();
-    document.querySelector("#view-ai-performance .card-head h3").textContent = "Database-backed data";
-    document.querySelector("#view-ai-performance .card-head p").textContent =
-      "Records available from the configured database";
-    document.querySelector("#view-ai-performance .date-stamp").lastElementChild.innerHTML =
-      '<i class="status-dot"></i> Based on saved analyses';
-    const trendHeading = document.querySelector("#view-ai-performance .chart-bars")
-      .closest(".card").querySelector("h3");
-    trendHeading.textContent = "Average processing time";
-    renderBarChart("#view-ai-performance .chart-bars", data.processing_trend, "s");
   }
 
   function setOverviewLoading(isLoading) {
@@ -1626,7 +1768,6 @@
       document.querySelectorAll("#view-ai-overview .stat-num").forEach((number) => {
         number.textContent = "—";
       });
-      document.querySelector("#ai-review-summary").textContent = "AI summary unavailable";
       document.querySelector("#view-ai-overview .date-stamp b").textContent = "Data unavailable";
     } finally {
       window.clearTimeout(requestTimeout);
@@ -1639,6 +1780,7 @@
     try {
       const response = await adminApi("/api/admin/products");
       const data = await response.json();
+      renderReviewProductFilter(data.products);
       try {
         productCategoryItems = await loadProductCategories();
       } catch (error) {
@@ -1652,10 +1794,31 @@
     } catch (error) {
       productCategoryItems = [];
       productCatalogItems = [];
+      renderReviewProductFilter([]);
       renderTable("#view-products tbody", [], createProductRow, "", error.message || "Products could not be loaded.");
       renderProductCards([], error.message || "Products could not be loaded.");
     } finally {
       finishLoading();
+    }
+  }
+
+  function renderReviewProductFilter(products) {
+    const filter = document.querySelector("#review-product-filter");
+    const selectedProductId = filter.value;
+    const availableProducts = Array.isArray(products) ? products : [];
+    filter.replaceChildren();
+    const allProducts = document.createElement("option");
+    allProducts.value = "";
+    allProducts.textContent = "All products";
+    filter.append(allProducts);
+    availableProducts.forEach((product) => {
+      const option = document.createElement("option");
+      option.value = String(product.product_id);
+      option.textContent = product.product_name;
+      filter.append(option);
+    });
+    if (availableProducts.some((product) => String(product.product_id) === selectedProductId)) {
+      filter.value = selectedProductId;
     }
   }
 
@@ -1680,14 +1843,20 @@
   async function loadIssues() {
     return loadAdminView("/api/admin/issues", (data) => {
       savedIssueRecords = data.issues;
-      renderAIReviewQueue(savedIssueRecords);
+      renderAIReviewQueue([...aiDemoRecords.issues, ...savedIssueRecords]);
     }, "#view-detection-errors tbody", null, ["#view-ai-overview"]);
   }
 
   async function loadReports() {
-    return loadAdminView("/api/admin/support-reports", (data) => renderTable(
-      "#view-user-reports tbody", data.reports, createReportRow, "No support reports found."
-    ), "#view-user-reports tbody");
+    return loadAdminView("/api/admin/support-reports", (data) => {
+      savedReportRecords = data.reports;
+      renderTable(
+        "#view-user-reports tbody",
+        [demoSupportReport, ...savedReportRecords],
+        createReportRow,
+        "No support reports found.",
+      );
+    }, "#view-user-reports tbody");
   }
 
   async function loadReviewReports() {
@@ -1712,9 +1881,53 @@
     });
   }
 
+  function logCalendarDate(log) {
+    const date = new Date(log.created_at);
+    if (Number.isNaN(date.getTime())) return "";
+    return localDateKey(date);
+  }
+
+  function localDateKey(date) {
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${date.getFullYear()}-${month}-${day}`;
+  }
+
+  function updateLogDateMaximum() {
+    const today = localDateKey(new Date());
+    document.querySelectorAll("#log-date-from, #log-date-to").forEach((input) => {
+      input.max = today;
+    });
+    return today;
+  }
+
+  function matchesLogActivityFilter(log) {
+    const action = String(log.action || "");
+    switch (logActivityFilter) {
+      case "sign-in":
+        return log.source === "login";
+      case "account":
+        return ["user_updated", "user_suspended", "user_reactivated"].includes(action);
+      case "product":
+        return ["product_created", "product_updated", "product_deleted", "product_archived"].includes(action);
+      case "moderation":
+        return ["product_review_hidden", "product_review_restored",
+          "review_report_status_changed", "support_report_status_changed"].includes(action);
+      case "other":
+        return log.source !== "login" && !primaryLogCategoryActions.has(action);
+      default:
+        return true;
+    }
+  }
+
   function filteredLogRecords() {
     const query = logSearchQuery.trim().toLowerCase();
     return logRecords.filter((log) => {
+      const date = logCalendarDate(log);
+      if ((logDateFrom && (!date || date < logDateFrom)) || (logDateTo && (!date || date > logDateTo))) {
+        return false;
+      }
+      if (!matchesLogActivityFilter(log)) return false;
       if (!query) return true;
       const details = logDetailEntries(log.details).flat().join(" ");
       return [
@@ -1739,10 +1952,62 @@
       "#view-logs tbody",
       records.slice(start, start + logPageSize),
       createLogRow,
-      logSearchQuery ? "No events match your search." : "No sign-ins or staff activity have been recorded yet."
+      logSearchQuery || logDateFrom || logDateTo || logActivityFilter !== "all"
+        ? "No events match these filters."
+        : "No sign-ins or staff activity have been recorded yet."
     );
     renderLogPagination(records.length);
   }
+
+  function applyLogFilters() {
+    const from = document.querySelector("#log-date-from").value;
+    const to = document.querySelector("#log-date-to").value;
+    const today = updateLogDateMaximum();
+    if ((from && from > today) || (to && to > today)) {
+      notify("Future dates can't be selected.", {
+        centered: true,
+        error: true,
+        persistent: true,
+        vibrate: true,
+      });
+      return;
+    }
+    if (from && to && from > to) {
+      notify("The start date must be on or before the end date.", {
+        centered: true,
+        error: true,
+        persistent: true,
+        vibrate: true,
+      });
+      return;
+    }
+    logDateFrom = from;
+    logDateTo = to;
+    logActivityFilter = document.querySelector("#log-activity-filter").value;
+    logPage = 1;
+    renderLogs();
+  }
+
+  ["#log-date-from", "#log-date-to", "#log-activity-filter"].forEach((selector) => {
+    document.querySelector(selector).addEventListener("change", applyLogFilters);
+  });
+  ["#log-date-from", "#log-date-to"].forEach((selector) => {
+    document.querySelector(selector).addEventListener("focus", updateLogDateMaximum);
+  });
+  updateLogDateMaximum();
+  document.querySelector("#log-clear-filters").addEventListener("click", () => {
+    document.querySelector("#log-date-from").value = "";
+    document.querySelector("#log-date-to").value = "";
+    document.querySelector("#log-activity-filter").value = "all";
+    const globalSearch = document.querySelector("#global-search");
+    if (globalSearch) globalSearch.value = "";
+    logSearchQuery = "";
+    logDateFrom = "";
+    logDateTo = "";
+    logActivityFilter = "all";
+    logPage = 1;
+    renderLogs();
+  });
 
   function renderLogPagination(total) {
     const pageCount = Math.max(1, Math.ceil(total / logPageSize));
@@ -1750,27 +2015,16 @@
     const start = total ? (logPage - 1) * logPageSize + 1 : 0;
     const end = Math.min(logPage * logPageSize, total);
     document.querySelector("#log-page-summary").textContent =
-      `${start}-${end} of ${total} events · Page ${logPage} of ${pageCount}`;
+      `${start}–${end} of ${total} events · Page ${logPage} of ${pageCount}`;
     document.querySelector("#log-prev-page").disabled = logPage <= 1;
     document.querySelector("#log-next-page").disabled = logPage >= pageCount || total === 0;
 
     const pageButtons = document.querySelector("#log-page-buttons");
     pageButtons.replaceChildren();
-    let visiblePages;
-    if (pageCount <= 7) {
-      visiblePages = Array.from({ length: pageCount }, (_, index) => index + 1);
-    } else if (logPage <= 4) {
-      visiblePages = [1, 2, 3, 4, 5, "ellipsis", pageCount];
-    } else if (logPage >= pageCount - 3) {
-      visiblePages = [1, "ellipsis", ...Array.from({ length: 5 }, (_, index) => pageCount - 4 + index)];
-    } else {
-      visiblePages = [1, "ellipsis", logPage - 1, logPage, logPage + 1, "ellipsis", pageCount];
-    }
-
-    visiblePages.forEach((page) => {
+    getVisiblePageNumbers(logPage, pageCount).forEach((page) => {
       if (page === "ellipsis") {
         const ellipsis = document.createElement("span");
-        ellipsis.className = "log-page-ellipsis";
+        ellipsis.className = "log-page-ellipsis admin-pagination-ellipsis";
         ellipsis.textContent = "…";
         ellipsis.setAttribute("aria-hidden", "true");
         pageButtons.append(ellipsis);
@@ -1778,7 +2032,7 @@
       }
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "log-page-button";
+      button.className = "log-page-button admin-pagination-number";
       button.dataset.logPage = String(page);
       button.textContent = String(page);
       button.setAttribute("aria-label", `Page ${page}`);
@@ -1838,26 +2092,32 @@
     }
   }
 
+  async function loadScanRecords() {
+    return loadAdminView("/api/admin/scan-records", (data) => {
+      savedScanRecords = data.scans;
+      renderTable("#view-scan-records tbody", [...aiDemoRecords.scans, ...savedScanRecords], createScanRow, "No scan records found.");
+      if (savedIssueRecords !== null) {
+        renderAIReviewQueue([...aiDemoRecords.issues, ...savedIssueRecords]);
+      }
+      if (overviewResponseData) renderOverview(overviewResponseData);
+    }, "#view-scan-records tbody", null, ["#view-ai-overview"]);
+  }
+
   async function loadAdminData() {
+    aiDemoRecords = createAIDemoRecords();
+    demoSupportReport = createDemoSupportReport();
     document.querySelectorAll(".view tbody").forEach((body) => body.replaceChildren());
     document.querySelectorAll(".stat-num").forEach((number) => { number.textContent = "—"; });
     document.querySelectorAll(".chart-bars").forEach((chart) => chart.replaceChildren());
-    document.querySelectorAll("#view-analysis-results .outcome-list b").forEach((value) => { value.textContent = "—"; });
-    document.querySelectorAll("#view-analysis-results .outcome-list em").forEach((bar) => { bar.style.width = "0%"; });
-    document.querySelector("#view-ai-overview .date-stamp").firstChild.textContent = "AI ANALYSIS DATA ";
+    document.querySelector("#view-ai-overview .date-stamp").firstChild.textContent = "ADMIN DATA SOURCE ";
     document.querySelector("#view-ai-overview .date-stamp b").textContent = "Loading";
-    document.querySelector("#view-ai-performance .date-stamp b").textContent = "Loading analysis data";
-    document.querySelector("#view-analysis-results .result-preview").textContent = "Loading saved results…";
-    document.querySelectorAll("#view-ai-performance .health-list strong").forEach((item) => { item.textContent = "Loading"; });
     document.querySelector("#view-products .lede").textContent =
       "Manage product records stored in the database. Archiving keeps historical reviews intact.";
     document.querySelector("#view-moderators .table-card .muted").textContent =
       "Role changes are saved in the database and recorded in the system log.";
     document.querySelector("#view-moderators th:nth-child(2)").textContent = "Joined";
     document.querySelector("#view-ai-overview .lede").textContent =
-      "Monitor saved scans, follow up on flagged issues, and review overall system performance.";
-    document.querySelector("#view-ai-performance .lede").textContent =
-      "Review saved analysis completion rates, processing times, and image-quality checks.";
+      "Review saved scans, follow up on issues, and check system trends. DEMO rows are browser-only examples and are excluded from database metrics.";
     document.querySelector("#view-user-reports .lede").textContent =
       "Review account, privacy, product, or other support reports submitted by users.";
     setUsageReportsDescription("Scan submissions from the database · last 7 days.");
@@ -1866,47 +2126,201 @@
       loadUsers(),
       loadModerators(),
       loadProducts(),
-      loadAdminView("/api/admin/scan-records", (data) => {
-        savedScanRecords = data.scans;
-        aiSampleActive = savedScanRecords.length === 0;
-        renderTable(
-          "#view-scan-records tbody",
-          aiSampleActive ? [aiDemoScan] : data.scans,
-          createScanRow,
-          "No scan records found."
-        );
-        if (savedIssueRecords !== null) renderAIReviewQueue(savedIssueRecords);
-        if (overviewResponseData) renderOverview(overviewResponseData);
-        if (analysisSummaryData) renderAnalysisSummaryWithSample(analysisSummaryData);
-      }, "#view-scan-records tbody"),
+      loadScanRecords(),
       loadIssues(),
       loadReports(),
       loadReviewReports(),
       loadLogs(),
-      loadAdminView(
-        "/api/admin/analysis-summary",
-        renderAnalysisSummaryWithSample,
-        "#view-analysis-results .result-preview",
-        null,
-        ["#view-ai-performance"],
-      ),
       loadProfile(),
     ]);
   }
 
-  function notify(message) {
-    toastEl.textContent = message;
-    toastEl.classList.add("show");
+  document.querySelector("#refresh-scan-records").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      await Promise.all([loadOverview(), loadScanRecords(), loadIssues()]);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  function dismissToast() {
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2800);
+    toastTimer = null;
+    toastEl.classList.remove("show", "is-centered", "is-error", "is-shaking", "is-persistent");
   }
 
-  function renderProductReviews(reviews) {
+  toastCloseButton.addEventListener("click", dismissToast);
+
+  function notify(message, { centered = false, error = false, persistent = false, vibrate = false } = {}) {
+    toastTitle.textContent = error ? "Date filter needs attention" : "";
+    toastMessage.textContent = message;
+    toastEl.classList.toggle("is-error", error);
+    toastEl.classList.toggle("is-centered", centered);
+    toastEl.classList.toggle("is-persistent", persistent);
+    toastEl.classList.remove("is-shaking");
+    if (vibrate) {
+      void toastEl.offsetWidth;
+      toastEl.classList.add("is-shaking");
+      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+        navigator.vibrate([70, 35, 70]);
+      }
+    }
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = persistent ? null : setTimeout(dismissToast, 2800);
+  }
+
+  function startAIResolution(button) {
+    selectedAIResolution = {
+      issueType: button.dataset.issueType,
+      targetId: String(button.dataset.targetId || ""),
+      issueName: button.dataset.issueName || "AI issue",
+      scanName: button.dataset.scanName || "",
+      issue: button.dataset.issue || "Review the issue details before choosing a follow-up.",
+      status: button.dataset.status || "open",
+      note: button.dataset.note || "",
+      demo: button.dataset.demo === "true",
+    };
+    aiResolutionDraft = null;
+    aiResolutionSaved = false;
+    document.querySelector("#ai-resolution-issue-title").textContent = selectedAIResolution.issueName;
+    document.querySelector("#ai-resolution-issue-context").textContent = [
+      selectedAIResolution.issue,
+      selectedAIResolution.scanName ? `Related scan: ${selectedAIResolution.scanName}` : "",
+      selectedAIResolution.demo ? "Synthetic example only; not a real failure." : "",
+    ].filter(Boolean).join(" · ");
+    document.querySelector("#ai-resolution-status").value = selectedAIResolution.status;
+    document.querySelector("#ai-resolution-note").value = selectedAIResolution.note;
+    document.querySelector("#ai-resolution-error").hidden = true;
+    document.querySelector("#ai-resolution-save-error").hidden = true;
+    document.querySelector("#ai-resolution-saved").hidden = true;
+    document.querySelector("#ai-resolution-save").disabled = false;
+    document.querySelector("#ai-resolution-save").textContent = "Confirm and save follow-up";
+    openView("analysis-results");
+  }
+
+  function renderAIResolutionConfirmation() {
+    if (!selectedAIResolution || !aiResolutionDraft) return;
+    document.querySelector("#ai-resolution-confirm-title").textContent = selectedAIResolution.issueName;
+    document.querySelector("#ai-resolution-confirm-context").textContent = [
+      selectedAIResolution.issue,
+      selectedAIResolution.scanName ? `Related scan: ${selectedAIResolution.scanName}` : "",
+    ].filter(Boolean).join(" · ");
+    document.querySelector("#ai-resolution-confirm-status").textContent = statusLabel(aiResolutionDraft.status);
+    document.querySelector("#ai-resolution-confirm-note").textContent = aiResolutionDraft.note;
+    document.querySelector("#ai-resolution-demo-notice").hidden = !selectedAIResolution.demo;
+    document.querySelector("#ai-resolution-saved").hidden = !aiResolutionSaved;
+  }
+
+  const aiResolutionForm = document.querySelector("#ai-resolution-form");
+  function invalidateAIResolutionDraft() {
+    if (!aiResolutionDraft) return;
+    aiResolutionDraft = null;
+    aiResolutionSaved = false;
+    document.querySelector("#ai-resolution-saved").hidden = true;
+    document.querySelector("#ai-resolution-save-error").hidden = true;
+    updateAIAnalysisStepNavigation("analysis-results", document.querySelector("#view-analysis-results"));
+  }
+  aiResolutionForm.addEventListener("input", invalidateAIResolutionDraft);
+  aiResolutionForm.addEventListener("change", invalidateAIResolutionDraft);
+  aiResolutionForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const error = document.querySelector("#ai-resolution-error");
+    const note = document.querySelector("#ai-resolution-note").value.trim();
+    error.hidden = true;
+    if (!selectedAIResolution) {
+      error.textContent = "Choose an issue in Step 1 before continuing.";
+      error.hidden = false;
+      return;
+    }
+    if (!note) {
+      error.textContent = "Add a note describing the follow-up before continuing.";
+      error.hidden = false;
+      return;
+    }
+
+    aiResolutionDraft = {
+      status: document.querySelector("#ai-resolution-status").value,
+      note,
+    };
+    aiResolutionSaved = false;
+    document.querySelector("#ai-resolution-save-error").hidden = true;
+    document.querySelector("#ai-resolution-saved").hidden = true;
+    document.querySelector("#ai-resolution-save").disabled = false;
+    document.querySelector("#ai-resolution-save").textContent = "Confirm and save follow-up";
+    renderAIResolutionConfirmation();
+    openView("ai-performance");
+  });
+
+  document.querySelector("#ai-resolution-save").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    const error = document.querySelector("#ai-resolution-save-error");
+    error.hidden = true;
+    if (!selectedAIResolution || !aiResolutionDraft) {
+      error.textContent = "Complete Steps 1 and 2 before saving.";
+      error.hidden = false;
+      return;
+    }
+
+    button.disabled = true;
+    try {
+      if (selectedAIResolution.demo) {
+        const demoIssue = aiDemoRecords.issues.find(
+          (issue) => issue.issue_type === selectedAIResolution.issueType
+            && String(issue.target_id) === selectedAIResolution.targetId,
+        );
+        if (!demoIssue) throw new Error("The browser-only demo issue is no longer available.");
+        demoIssue.review_status = aiResolutionDraft.status;
+        demoIssue.review_note = aiResolutionDraft.note;
+      } else {
+        await adminJson(
+          `/api/admin/issues/${encodeURIComponent(selectedAIResolution.issueType)}/${encodeURIComponent(selectedAIResolution.targetId)}`,
+          "PATCH",
+          aiResolutionDraft,
+        );
+        await Promise.all([loadIssues(), loadOverview()]);
+      }
+
+      aiResolutionSaved = true;
+      renderAIReviewQueue([...aiDemoRecords.issues, ...(savedIssueRecords || [])]);
+      renderAIResolutionConfirmation();
+      document.querySelector("#ai-resolution-saved").textContent = selectedAIResolution.demo
+        ? `Demo follow-up set to ${statusLabel(aiResolutionDraft.status)} in this browser session only.`
+        : `Follow-up saved as ${statusLabel(aiResolutionDraft.status)}.`;
+      document.querySelector("#ai-resolution-saved").hidden = false;
+      button.textContent = "Follow-up saved";
+      notify(selectedAIResolution.demo ? "Demo follow-up saved in this browser only." : "Follow-up saved.");
+    } catch (requestError) {
+      error.textContent = requestError.message || "The follow-up could not be saved.";
+      error.hidden = false;
+      button.disabled = false;
+    }
+  });
+
+  function matchingDemoProductReviews(onFirstPageOnly = true) {
+    if (!demoProductReviews || (onFirstPageOnly && reviewPage !== 1)) return [];
+    const visibility = document.querySelector("#review-visibility").value;
+    const productId = document.querySelector("#review-product-filter").value;
+    const dateFrom = document.querySelector("#review-date-from").value;
+    const dateTo = document.querySelector("#review-date-to").value;
+    return demoProductReviews.filter((review) => {
+      if (visibility !== "all" && visibility !== review.status) return false;
+      if (productId && String(review.product_id || "") !== productId) return false;
+      const date = localDateKey(new Date(review.created_at));
+      return date && (!dateFrom || date >= dateFrom) && (!dateTo || date <= dateTo);
+    });
+  }
+
+  function renderProductReviews(reviews, demoReviews = []) {
     const list = document.querySelector("#product-review-list");
     list.replaceChildren();
-    if (!reviews.length) {
+    const displayedReviews = [...demoReviews, ...reviews];
+    if (!displayedReviews.length) {
       const hasReviewFilters = document.querySelector("#review-date-from").value
         || document.querySelector("#review-date-to").value
+        || document.querySelector("#review-product-filter").value
         || document.querySelector("#review-visibility").value !== "public";
       const emptyMessage = hasReviewFilters
         ? "Try clearing or widening your filters to see more reviews."
@@ -1916,7 +2330,7 @@
       return;
     }
 
-    reviews.forEach((review) => {
+    displayedReviews.forEach((review) => {
       const entry = document.createElement("article");
       entry.className = "review-entry";
       entry.dataset.reviewId = String(review.review_id);
@@ -1957,15 +2371,16 @@
       details.className = "table-action";
       details.dataset.action = "details";
       details.dataset.user = `Review by ${review.reviewer_name}`;
+      details.dataset.demo = String(review.demo === true);
       details.textContent = "View details";
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "table-action danger-text";
-      remove.dataset.action = review.status === "hidden" ? "restore-review" : "remove-review";
-      remove.dataset.reviewId = String(review.review_id);
-      remove.textContent = review.status === "hidden" ? "Restore" : "Remove";
-      if (review.status !== "hidden") remove.classList.add("danger-text");
-      actions.append(details, remove);
+      const visibilityAction = document.createElement("button");
+      visibilityAction.type = "button";
+      visibilityAction.className = "table-action";
+      visibilityAction.dataset.action = review.status === "hidden" ? "restore-review" : "hide-review";
+      visibilityAction.dataset.reviewId = String(review.review_id);
+      visibilityAction.dataset.demo = String(review.demo === true);
+      visibilityAction.textContent = review.status === "hidden" ? "Restore" : "Hide";
+      actions.append(details, visibilityAction);
       entry.append(head, copy, actions);
       list.append(entry);
     });
@@ -2036,35 +2451,75 @@
     return row;
   }
 
+  function renderReviewPagination(total, currentPage, pageCount) {
+    const realTotal = Number(total) || 0;
+    const demoCount = matchingDemoProductReviews(false).length;
+    const totalReviews = realTotal + demoCount;
+    const start = totalReviews
+      ? (currentPage === 1 ? 1 : (currentPage - 1) * reviewPageSize + demoCount + 1)
+      : 0;
+    const end = Math.min(currentPage * reviewPageSize + demoCount, totalReviews);
+    document.querySelector("#review-page-summary").textContent =
+      `${start}–${end} of ${totalReviews} reviews · Page ${currentPage} of ${pageCount}`;
+    document.querySelector("#review-prev-page").disabled = currentPage <= 1;
+    document.querySelector("#review-next-page").disabled = currentPage >= pageCount || totalReviews === 0;
+
+    const pageButtons = document.querySelector("#review-page-buttons");
+    pageButtons.replaceChildren();
+    getVisiblePageNumbers(currentPage, pageCount).forEach((page) => {
+      if (page === "ellipsis") {
+        const ellipsis = document.createElement("span");
+        ellipsis.className = "admin-pagination-ellipsis";
+        ellipsis.textContent = "…";
+        ellipsis.setAttribute("aria-hidden", "true");
+        pageButtons.append(ellipsis);
+        return;
+      }
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "review-page-button admin-pagination-number";
+      button.dataset.reviewPage = String(page);
+      button.textContent = String(page);
+      button.setAttribute("aria-label", `Page ${page}`);
+      if (page === currentPage) button.setAttribute("aria-current", "page");
+      pageButtons.append(button);
+    });
+  }
+
   async function loadProductReviews() {
     const finishLoading = beginPageLoading("#view-reviews");
     const message = document.querySelector("#review-report-message");
     try {
+      if (!demoProductReviews) demoProductReviews = createDemoProductReviews();
       const params = new URLSearchParams({
         page: String(reviewPage),
         page_size: String(reviewPageSize),
       });
       const dateFrom = document.querySelector("#review-date-from").value;
       const dateTo = document.querySelector("#review-date-to").value;
+      const productId = document.querySelector("#review-product-filter").value;
       if (dateFrom) params.set("date_from", dateFrom);
       if (dateTo) params.set("date_to", dateTo);
+      if (productId) params.set("product_id", productId);
       params.set("status", document.querySelector("#review-visibility").value);
       message.textContent = "Loading reviews…";
       message.classList.remove("is-error");
 
       const response = await adminApi(`/api/admin/product-reviews?${params}`);
       const result = await response.json();
-      if (reviewPage > result.total_pages) {
-        reviewPage = result.total_pages;
+      const totalPages = Math.max(1, Number(result.total_pages) || 1);
+      if (reviewPage > totalPages) {
+        reviewPage = totalPages;
         return loadProductReviews();
       }
-      reviewTotalPages = result.total_pages;
-      renderProductReviews(result.reviews);
-      document.querySelector("#review-total").textContent = `${result.total} ${result.total === 1 ? "review" : "reviews"}`;
-      document.querySelector("#review-page-summary").textContent =
-        `Page ${result.page} of ${result.total_pages} · ${result.total} total`;
-      document.querySelector("#review-prev-page").disabled = result.page <= 1;
-      document.querySelector("#review-next-page").disabled = result.page >= result.total_pages;
+      reviewTotalPages = totalPages;
+      reviewPage = Math.max(1, Number(result.page) || reviewPage);
+      const demoReviews = matchingDemoProductReviews();
+      renderProductReviews(result.reviews, demoReviews);
+      const displayedTotal = Number(result.total) + demoReviews.length;
+      document.querySelector("#review-total").textContent =
+        `${displayedTotal} ${displayedTotal === 1 ? "review" : "reviews"}`;
+      renderReviewPagination(result.total, reviewPage, reviewTotalPages);
       message.textContent = "";
     } catch (error) {
       message.textContent = error.message || "Product reviews could not be loaded.";
@@ -2084,16 +2539,22 @@
       return;
     }
     reviewPage = 1;
-    reviewPageSize = Number(document.querySelector("#review-page-size").value);
+    loadProductReviews();
+  });
+  document.querySelector("#review-product-filter").addEventListener("change", () => {
+    reviewPage = 1;
+    loadProductReviews();
+  });
+  document.querySelector("#review-visibility").addEventListener("change", () => {
+    reviewPage = 1;
     loadProductReviews();
   });
   document.querySelector("#review-clear-filters").addEventListener("click", () => {
     document.querySelector("#review-date-from").value = "";
     document.querySelector("#review-date-to").value = "";
-    document.querySelector("#review-page-size").value = "10";
+    document.querySelector("#review-product-filter").value = "";
     document.querySelector("#review-visibility").value = "public";
     reviewPage = 1;
-    reviewPageSize = 10;
     loadProductReviews();
   });
   document.querySelector("#review-prev-page").addEventListener("click", () => {
@@ -2108,6 +2569,15 @@
       loadProductReviews();
     }
   });
+  document.querySelector("#review-page-buttons").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-review-page]");
+    if (!button) return;
+    const page = Number(button.dataset.reviewPage);
+    if (page >= 1 && page <= reviewTotalPages && page !== reviewPage) {
+      reviewPage = page;
+      loadProductReviews();
+    }
+  });
 
   function updateAIReviewCount() {
     const queueOpenIssues = [...document.querySelectorAll("#view-detection-errors .issue-status")]
@@ -2119,23 +2589,7 @@
     }
 
     if (!overviewResponseData) return;
-    const liveOpenIssues = Number(overviewResponseData.open_issues);
-    document.querySelector("#ai-review-count").textContent = String(liveOpenIssues);
-    renderAIReviewFocus(liveOpenIssues);
-  }
-
-  function renderAIReviewFocus(openIssues) {
-    const hasOpenIssues = Number(openIssues) > 0;
-    const focusCard = document.querySelector(".ai-issue-focus");
-    const focusIcon = focusCard.querySelector(".ai-issue-focus-mark use");
-    focusCard.dataset.state = hasOpenIssues ? "attention" : "clear";
-    focusIcon.setAttribute("href", hasOpenIssues ? "#i-alert" : "#i-check");
-    document.querySelector("#ai-review-summary").textContent = hasOpenIssues
-      ? `${openIssues} ${openIssues === 1 ? "issue needs" : "issues need"} follow-up`
-      : "All clear";
-    document.querySelector("#ai-review-summary-copy").textContent = hasOpenIssues
-      ? "Inspect saved failures in the issue queue, update their follow-up status, and record an admin note."
-      : "No open issue records currently need Admin follow-up.";
+    document.querySelector("#ai-review-count").textContent = String(queueOpenIssues);
   }
 
   const profileForm = document.querySelector("#profile-form");
@@ -2410,11 +2864,62 @@
     productFormError.classList.add("is-visible");
   }
 
+  const aiAnalysisSteps = [
+    { id: "detection-errors", label: "Review" },
+    { id: "analysis-results", label: "Resolve" },
+    { id: "ai-performance", label: "Confirm" },
+  ];
+
+  function updateAIAnalysisStepNavigation(viewName, view) {
+    const activeStep = aiAnalysisSteps.findIndex((step) => step.id === viewName);
+    if (activeStep < 0) return;
+
+    let navigation = view.querySelector(".ai-analysis-step-navigation");
+    if (!navigation) {
+      navigation = document.createElement("nav");
+      navigation.className = "ai-analysis-step-navigation";
+      navigation.setAttribute("aria-label", "AI analysis steps");
+      aiAnalysisSteps.forEach((step, index) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "ai-analysis-step";
+        button.dataset.go = step.id;
+        button.setAttribute("aria-label", `Step ${index + 1}: ${step.label}`);
+        const number = document.createElement("span");
+        number.className = "ai-analysis-step-number";
+        number.textContent = String(index + 1);
+        const label = document.createElement("strong");
+        label.textContent = step.label;
+        button.append(number, label);
+        navigation.append(button);
+      });
+      view.querySelector(".view-head").after(navigation);
+    }
+
+    navigation.querySelectorAll(".ai-analysis-step").forEach((button, index) => {
+      if (index === activeStep) button.setAttribute("aria-current", "step");
+      else button.removeAttribute("aria-current");
+      button.disabled = index === 1
+        ? !selectedAIResolution
+        : index === 2
+          ? !selectedAIResolution || !aiResolutionDraft
+          : false;
+    });
+  }
+
   function openView(name) {
+    if (name === "analysis-results" && !selectedAIResolution) {
+      notify("Choose an issue in Step 1 before resolving it.");
+      name = "detection-errors";
+    } else if (name === "ai-performance" && (!selectedAIResolution || !aiResolutionDraft)) {
+      notify("Complete Step 2 before confirming the follow-up.");
+      name = selectedAIResolution ? "analysis-results" : "detection-errors";
+    }
     const view = document.querySelector(`#view-${name}`)
       || [...document.querySelectorAll("[data-dashboard-view]")].find((item) => item.dataset.dashboardView === name);
     if (!view) return;
     document.querySelectorAll(".view").forEach((item) => item.classList.toggle("is-active", item === view));
+    updateAIAnalysisStepNavigation(name, view);
     document.querySelectorAll(".side-item[data-view]").forEach((item) => item.classList.toggle("is-active", item.dataset.view === name));
     const globalSearch = document.querySelector("#global-search");
     if (globalSearch) globalSearch.value = "";
@@ -2426,6 +2931,7 @@
       cardPages.moderators = 1;
       applyManagementFilters("#view-moderators");
     } else if (view.id === "view-products") {
+      selectedProductArea = null;
       selectedProductCategory = null;
       cardPages.products = 1;
       renderProductCards(productCatalogItems);
@@ -2530,7 +3036,9 @@
     const button = event.target.closest("[data-card-page]");
     if (!button || !(button.dataset.cardPage in cardPagination)) return;
     const key = button.dataset.cardPage;
-    cardPages[key] += Number(button.dataset.pageDelta);
+    const requestedPage = Number(button.dataset.page);
+    if (!Number.isInteger(requestedPage)) return;
+    cardPages[key] = requestedPage;
     renderCardPagination(key);
   });
 
@@ -2649,7 +3157,6 @@
     productForm.querySelector('[name="name"]').value = row?.children[1].querySelector("strong")?.textContent || "";
     productForm.querySelector('[name="description"]').value = row?.dataset.description || "";
     productForm.querySelector('[name="ingredients"]').value = row?.dataset.ingredients || "";
-    productForm.querySelector('[name="price"]').value = row?.dataset.price || "";
     productForm.querySelector('[name="skinConditions"]').value = row?.dataset.skinConditions || "";
     productForm.querySelector('[name="status"]').value = row?.dataset.isActive === "true" ? "active" : "inactive";
     productForm.querySelector('[name="status"]').closest(".form-field").hidden = !row;
@@ -2682,13 +3189,13 @@
   document.querySelector("#view-products .table-toolbar p.muted").textContent =
     "Products available in the catalog.";
   document.querySelector("#view-scan-records .table-toolbar p.muted").textContent =
-    "Latest scan records saved in the database.";
+    "Database scan records plus one clearly labeled browser-only DEMO row.";
   document.querySelector("#view-detection-errors .table-toolbar p.muted").textContent =
-    "Failed analyses and rejected image-quality checks from the database.";
+    "Saved issues plus one synthetic DEMO follow-up. Changes to DEMO status stay in this browser.";
   document.querySelector("#view-logs .table-toolbar p.muted").textContent =
     "Administrative actions recorded in the database.";
   setUsageReportsDescription("Scan submissions from the database · last 7 days.");
-  document.querySelector("#view-ai-overview .date-stamp").firstChild.textContent = "AI ANALYSIS DATA ";
+  document.querySelector("#view-ai-overview .date-stamp").firstChild.textContent = "ADMIN DATA SOURCE ";
   const userSuspendedOption = document.querySelector('#view-users .table-filter option[value="banned"]');
   if (userSuspendedOption) {
     userSuspendedOption.value = "suspended";
@@ -2704,7 +3211,7 @@
   });
   const scanFilter = document.querySelector("#view-scan-records .table-filter");
   scanFilter.replaceChildren();
-  [["all", "All scans"], ["completed", "Completed"], ["processing", "Processing"], ["pending", "Pending"], ["failed", "Failed"]]
+  [["all", "All scans"], ["completed", "Completed"], ["pending", "In progress"], ["failed", "Failed"]]
     .forEach(([value, label]) => {
       const option = document.createElement("option");
       option.value = value;
@@ -2778,7 +3285,6 @@
       product_name: String(values.name).trim(),
       description: combineProductDescription(String(values.description), String(values.skinConditions)),
       ingredients: String(values.ingredients).trim() || null,
-      price: values.price === "" ? null : Number(values.price),
       image_path: productImageUrl.value.trim() || null,
     };
     if (wasNewProduct) payload.category = selectedProductCategory;
@@ -2789,7 +3295,6 @@
       }
     }
     if (editingProductRow) {
-      payload.currency = editingProductRow.dataset.currency || "USD";
       payload.is_active = values.status === "active";
     }
     const submitButton = productForm.querySelector('[type="submit"]');
@@ -2807,7 +3312,10 @@
           payload.demo_image_data = demoProduct.demo_image_data || "";
         }
         Object.assign(demoProduct, payload);
-        if (payload.category) selectedProductCategory = payload.category;
+        if (payload.category) {
+          selectedProductCategory = payload.category;
+          selectedProductArea = getProductAreaForCategory(payload.category)?.id || null;
+        }
         closeAnimatedDialog(productDialog);
         if (productDetailsDialog.open) productDetailsDialog.close();
         await loadProducts();
@@ -2828,7 +3336,10 @@
         wasNewProduct ? "POST" : "PATCH",
         payload,
       );
-      if (!wasNewProduct && payload.category) selectedProductCategory = payload.category;
+      if (!wasNewProduct && payload.category) {
+        selectedProductCategory = payload.category;
+        selectedProductArea = getProductAreaForCategory(payload.category)?.id || null;
+      }
       closeAnimatedDialog(productDialog);
       if (productDetailsDialog.open) productDetailsDialog.close();
       await loadProducts();
@@ -2870,6 +3381,7 @@
         categories: [categoryName],
       });
       productCategoryItems = data.categories;
+      selectedProductArea = null;
       selectedProductCategory = null;
       cardPages.products = 1;
       renderProductCards(productCatalogItems);
@@ -2884,56 +3396,10 @@
   document.querySelectorAll("[data-close-product]").forEach((button) => button.addEventListener("click", () => closeAnimatedDialog(productDialog)));
   document.querySelectorAll("[data-close-product-category]").forEach((button) => button.addEventListener("click", () => closeAnimatedDialog(productCategoryDialog)));
   document.querySelectorAll("[data-close-product-details]").forEach((button) => button.addEventListener("click", () => closeAnimatedDialog(productDetailsDialog)));
-  document.querySelectorAll("[data-close-issue-workflow]").forEach((button) => {
-    button.addEventListener("click", () => closeAnimatedDialog(issueWorkflowDialog));
-  });
-  [dialog, issueWorkflowDialog, productDialog, productDetailsDialog, productCategoryDialog].forEach((target) => target.addEventListener("cancel", (event) => {
+  [dialog, productDialog, productDetailsDialog, productCategoryDialog].forEach((target) => target.addEventListener("cancel", (event) => {
     event.preventDefault();
     closeAnimatedDialog(target);
   }));
-  issueWorkflowDialog.addEventListener("close", () => {
-    issueWorkflowForm.reset();
-    document.querySelector("#issue-workflow-error").hidden = true;
-  });
-  issueWorkflowForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const status = document.querySelector("#issue-workflow-status").value;
-    const note = document.querySelector("#issue-workflow-note").value.trim();
-    const error = document.querySelector("#issue-workflow-error");
-    const submitButton = issueWorkflowForm.querySelector('button[type="submit"]');
-    error.hidden = true;
-    if (!note) {
-      error.textContent = "Add a note describing the follow-up before saving.";
-      error.hidden = false;
-      return;
-    }
-
-    submitButton.disabled = true;
-    try {
-      if (issueWorkflowForm.dataset.sample === "true") {
-        aiSampleIssueStatus = status;
-        aiSampleIssueNote = note;
-        renderAIReviewQueue(savedIssueRecords || []);
-        closeAnimatedDialog(issueWorkflowDialog);
-        notify("Sample follow-up saved locally. It resets when you refresh.");
-        return;
-      }
-
-      await adminJson(
-        `/api/admin/issues/${encodeURIComponent(issueWorkflowForm.dataset.issueType)}/${encodeURIComponent(issueWorkflowForm.dataset.targetId)}`,
-        "PATCH",
-        { status, note },
-      );
-      await Promise.all([loadIssues(), loadOverview()]);
-      closeAnimatedDialog(issueWorkflowDialog);
-      notify(`Follow-up saved as ${statusLabel(status)}.`);
-    } catch (requestError) {
-      error.textContent = requestError.message || "The follow-up could not be saved.";
-      error.hidden = false;
-    } finally {
-      submitButton.disabled = false;
-    }
-  });
   productDialog.addEventListener("close", () => {
     productForm.reset();
     releaseProductImagePreview();
@@ -2959,6 +3425,13 @@
       if (row) openProductDetails(row);
       return;
     }
+    if (action === "open-product-area") {
+      selectedProductArea = button.dataset.area;
+      selectedProductCategory = null;
+      cardPages.products = 1;
+      renderProductCards(productCatalogItems);
+      return;
+    }
     if (action === "open-product-category") {
       selectedProductCategory = button.dataset.category;
       cardPages.products = 1;
@@ -2966,7 +3439,8 @@
       return;
     }
     if (action === "back-product-categories") {
-      selectedProductCategory = null;
+      if (selectedProductCategory !== null) selectedProductCategory = null;
+      else selectedProductArea = null;
       cardPages.products = 1;
       renderProductCards(productCatalogItems);
       return;
@@ -2974,29 +3448,17 @@
     if (action === "details") {
       document.querySelector("#dialog-title").textContent = name;
       document.querySelector("#dialog-copy").textContent = row?.closest("#view-reviews")
-        ? "This is a user-submitted product review. Users can publish reviews directly; administrators only inspect and remove content that violates platform rules."
+        ? "Users can publish reviews directly; administrators can inspect and hide content that violates platform rules."
         : button.dataset.details || row?.dataset.details || "No additional details are available for this record.";
       dialog.showModal();
       return;
     }
     if (action === "issue-follow-up" && row?.closest("#view-detection-errors")) {
-      const issueType = button.dataset.issueType;
-      document.querySelector("#issue-workflow-title").textContent = `Follow up: ${button.dataset.issueName}`;
-      document.querySelector("#issue-workflow-record").value = button.dataset.issueName;
-      document.querySelector("#issue-workflow-status").value = button.dataset.status || "open";
-      document.querySelector("#issue-workflow-note").value = button.dataset.note || "";
-      document.querySelector("#issue-workflow-guidance").textContent = issueType === "image"
-        ? "Check the image-quality reason. If a new photo is needed, contact the user through your usual support channel, then record Waiting for user. No message is sent by this dashboard."
-        : "Check the failure reason. Record what you investigated, and use Escalated if technical support is needed. This dashboard cannot retry the analysis.";
-      issueWorkflowForm.dataset.issueType = issueType;
-      issueWorkflowForm.dataset.targetId = button.dataset.targetId;
-      issueWorkflowForm.dataset.sample = button.dataset.sample || "false";
-      document.querySelector("#issue-workflow-error").hidden = true;
-      issueWorkflowDialog.showModal();
+      startAIResolution(button);
       return;
     }
-    if (action === "ban" || action === "demote" || action === "delete" || action === "hide" || action === "remove-review") {
-      const prompt = action === "ban" ? "Suspend this user?" : action === "demote" ? "Remove this moderator role?" : action === "delete" ? "Remove this product from active listings? You can restore it later." : action === "remove-review" ? "Remove this review from public listings?" : "Hide this review?";
+    if (action === "ban" || action === "demote" || action === "delete" || action === "hide" || action === "hide-review") {
+      const prompt = action === "ban" ? "Suspend this user?" : action === "demote" ? "Remove this moderator role?" : action === "delete" ? "Remove this product from active listings? You can restore it later." : action === "hide-review" ? "Hide this review from public listings?" : "Hide this review?";
       if (!window.confirm(prompt)) return;
     }
     if (action === "ban" || action === "unban") {
@@ -3058,21 +3520,42 @@
       notify(`${name} removed from this dashboard session.`);
       return;
     }
-    if (action === "remove-review") {
+    if (action === "hide-review") {
+      if (button.dataset.demo === "true") {
+        const demoReview = demoProductReviews?.find((review) => String(review.review_id) === button.dataset.reviewId);
+        if (!demoReview) {
+          notify("This review is no longer available.");
+          return;
+        }
+        demoReview.status = "hidden";
+        await loadProductReviews();
+        notify("Review hidden.");
+        return;
+      }
       try {
         await adminJson(`/api/admin/product-reviews/${encodeURIComponent(button.dataset.reviewId)}/hide`, "POST", {
           reason: button.dataset.moderationReason,
         });
-        reviewPageSize = Number(document.querySelector("#review-page-size").value);
-        notify("Review removed from public listings.");
+        notify("Review hidden from public listings.");
         await loadProductReviews();
         await loadOverview();
       } catch (error) {
-        notify(error.message || "The review could not be removed.");
+        notify(error.message || "The review could not be hidden.");
       }
       return;
     }
     if (action === "restore-review") {
+      if (button.dataset.demo === "true") {
+        const demoReview = demoProductReviews?.find((review) => String(review.review_id) === button.dataset.reviewId);
+        if (!demoReview) {
+          notify("This review is no longer available.");
+          return;
+        }
+        demoReview.status = "public";
+        await loadProductReviews();
+        notify("Review restored.");
+        return;
+      }
       try {
         await adminApi(`/api/admin/product-reviews/${encodeURIComponent(button.dataset.reviewId)}/restore`, {
           method: "POST",
@@ -3101,6 +3584,21 @@
     if (action === "resolve" && row?.closest("#view-user-reports")) {
       const isOpen = ["pending", "in_progress"].includes(row.dataset.reportStatus);
       const status = isOpen ? "resolved" : "pending";
+      if (row.dataset.demo === "true") {
+        if (!demoSupportReport) {
+          notify("The browser-only demo report is no longer available.");
+          return;
+        }
+        demoSupportReport.status = status;
+        renderTable(
+          "#view-user-reports tbody",
+          [demoSupportReport, ...(savedReportRecords || [])],
+          createReportRow,
+          "No support reports found.",
+        );
+        notify(`Demo report marked ${status} in this browser only.`);
+        return;
+      }
       try {
         await adminJson(`/api/admin/support-reports/${encodeURIComponent(row.dataset.reportId)}`, "PATCH", { status });
         await Promise.all([loadReports(), loadOverview()]);
@@ -3201,7 +3699,7 @@
         return;
       }
       const rows = activeView.id === "view-logs"
-        ? [table.tHead.rows[0], ...logRecords.map((record) => createLogRow(record))]
+        ? [table.tHead.rows[0], ...filteredLogRecords().map((record) => createLogRow(record))]
         : [...table.rows];
       const csv = rows.map((tr) => [...tr.cells].map((cell) => `"${cell.innerText.replace(/"/g, '""').replace(/\s+/g, " ").trim()}"`).join(",")).join("\r\n");
       const link = document.createElement("a");

@@ -129,7 +129,7 @@
       };
     },
     "delete-sample-product": (name) => ({ title: `Remove ${name}?`, copy: "This removes the item from the current product view only. It will not change product records stored in the database.", ok: "Remove product" }),
-    "remove-review": (name) => ({ title: `Remove ${name}?`, copy: "Remove a review only for a clear platform rule violation. Choose the rule that applies.", ok: "Remove review" }),
+    "hide-review": (name) => ({ title: `Hide ${name}?`, copy: "Hide a review only for a clear platform rule violation. Choose the rule that applies.", ok: "Hide review" }),
     hide: () => ({ title: "Hide this review?", copy: "Only hide a review when it breaks a rule. A low rating or honest criticism is not a reason to hide it. The review will leave the product guide, and you can undo this action.", ok: "Hide review" })
   };
 
@@ -157,7 +157,7 @@
       ...COPY[action](name),
       ok: COPY[action](name).ok,
       danger: true,
-      reasonChoices: action === "hide" || action === "remove-review" ? {
+      reasonChoices: action === "hide" || action === "hide-review" ? {
         label: "Which rule does this review break?",
         options: ["Spam or advertising", "Abusive or discriminatory language", "Private information", "Unrelated to the product or scan", "Other clear rule violation"]
       } : undefined
@@ -167,8 +167,8 @@
     closeDrawer();
     const parent = row?.parentNode;
     const next = row?.nextSibling;
-    if (action === "hide" || action === "remove-review") button.dataset.moderationReason = confirmation.reason;
-    const leaves = role !== "admin" && row && (action === "delete" || action === "hide" || action === "remove-review" || (action === "demote" && $(".view.is-active")?.id === "view-moderators"));
+    if (action === "hide" || action === "hide-review") button.dataset.moderationReason = confirmation.reason;
+    const leaves = role !== "admin" && row && (action === "delete" || action === "hide" || action === "hide-review" || (action === "demote" && $(".view.is-active")?.id === "view-moderators"));
     if (leaves && !reduce()) { row.classList.add("row-leaving"); await sleep(230); }
 
     window.__swOk = true;
@@ -178,7 +178,7 @@
     if (!leaves) return;
     if (row.isConnected) { row.classList.remove("row-leaving"); return; }
     if (action === "demote") return;
-    undoToast(action === "delete" ? `${name} deleted.` : action === "remove-review" ? `${name} removed.` : `Review hidden: ${confirmation.reason}.`, () => {
+    undoToast(action === "delete" ? `${name} deleted.` : action === "hide-review" ? `${name} hidden.` : `Review hidden: ${confirmation.reason}.`, () => {
       row.classList.remove("row-leaving");
       delete row.dataset.moderationReason;
       parent.insertBefore(row, next && next.parentNode === parent ? next : null);

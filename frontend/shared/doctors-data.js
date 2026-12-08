@@ -272,9 +272,8 @@
     const lastItem = Math.min(currentPage * pageSize, matches.length);
     const pageDoctors = matches.slice(firstItem - 1, lastItem);
 
-    setText("#doctor-page-summary", matches.length
-      ? `Showing ${firstItem}-${lastItem} of ${matches.length} dermatologists · Page ${currentPage} of ${pageCount}`
-      : `Showing 0 dermatologists · Page ${currentPage} of ${pageCount}`);
+    setText("#doctor-page-summary",
+      `${firstItem}–${lastItem} of ${matches.length} dermatologists · Page ${currentPage} of ${pageCount}`);
     setText("#doctor-page-current", `Page ${currentPage} of ${pageCount}`);
     previousPageButton.disabled = currentPage <= 1;
     nextPageButton.disabled = currentPage >= pageCount;
