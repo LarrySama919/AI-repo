@@ -10,7 +10,6 @@ import os
 import time
 import uuid
 from datetime import date
-from decimal import Decimal
 from pathlib import Path as FilePath
 from typing import Literal
 from urllib.parse import urlsplit
@@ -18,7 +17,7 @@ from urllib.parse import urlsplit
 from fastapi import Depends, FastAPI, File, HTTPException, Path, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pymysql.err import IntegrityError
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from dotenv import load_dotenv
 
@@ -147,6 +146,7 @@ def fetch_product_reviews(
     date_from: date | None,
     date_to: date | None,
     status_filter: str = "public",
+    product_id: int | None = None,
 ) -> tuple[list[dict], int]:
     filters = []
     params: list[object] = []
@@ -154,6 +154,9 @@ def fetch_product_reviews(
         filters.append("r.status <> 'hidden'")
     elif status_filter == "hidden":
         filters.append("r.status = 'hidden'")
+    if product_id is not None:
+        filters.append("r.product_id = %s")
+        params.append(product_id)
     if date_from is not None:
         filters.append("r.created_at >= %s")
         params.append(date_from)
@@ -267,24 +270,24 @@ def restore_product_review(review_id: int, moderator_id: int) -> bool:
 
 
 class ProductCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     product_name: str = Field(..., min_length=1, max_length=200)
     brand: str | None = Field(default=None, max_length=100)
     category: str = Field(..., min_length=1, max_length=100)
     description: str | None = None
     ingredients: str | None = Field(default=None, max_length=4000)
-    price: Decimal | None = Field(default=None, ge=0)
-    currency: str = Field(default="USD", min_length=3, max_length=3)
     image_path: str | None = Field(default=None, max_length=500)
 
 
 class ProductUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     product_name: str | None = Field(default=None, min_length=1, max_length=200)
     brand: str | None = Field(default=None, max_length=100)
     category: str | None = Field(default=None, max_length=100)
     description: str | None = None
     ingredients: str | None = Field(default=None, max_length=4000)
-    price: Decimal | None = Field(default=None, ge=0)
-    currency: str | None = Field(default=None, min_length=3, max_length=3)
     image_path: str | None = Field(default=None, max_length=500)
     is_active: bool | None = None
 
@@ -475,7 +478,9 @@ def fetch_admin_overview() -> dict:
             cursor.execute(
                 "SELECT COUNT(*) AS open_issues FROM ("
                 "SELECT a.analysis_id AS issue_id FROM skin_analyses a "
-                "WHERE a.status = 'failed' AND COALESCE(("
+                "WHERE a.status = 'failed' AND NOT EXISTS ("
+                "SELECT 1 FROM skin_images qi WHERE qi.analysis_id = a.analysis_id "
+                "AND qi.quality_passed = 0) AND COALESCE(("
                 "SELECT JSON_UNQUOTE(JSON_EXTRACT(l.details, '$.status')) "
                 "FROM staff_audit_logs l WHERE l.action = 'admin_issue_status' "
                 "AND l.target_type = 'analysis_issue' AND l.target_id = a.analysis_id "
@@ -607,17 +612,31 @@ def fetch_admin_moderators() -> list[dict]:
             return normalize_dates(cursor.fetchall())
 
 
+def get_product_category_id(cursor, category_name: str) -> int:
+    cursor.execute(
+        "SELECT category_id FROM product_categories "
+        "WHERE LOWER(TRIM(category_name)) = LOWER(TRIM(%s))",
+        (category_name,),
+    )
+    category = cursor.fetchone()
+    if category is None:
+        raise HTTPException(status_code=422, detail="Choose a category that exists.")
+    return category["category_id"]
+
+
 def fetch_admin_products() -> list[dict]:
     with database_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
-                "SELECT p.product_id, p.product_name, p.brand, p.category, p.description, p.ingredients, "
-                "p.price, p.currency, p.image_path, p.is_active, p.created_at, "
-                "COUNT(r.review_id) AS review_count "
-                "FROM products p LEFT JOIN product_reviews r "
-                "ON r.product_id = p.product_id AND r.status <> 'hidden' "
-                "GROUP BY p.product_id, p.product_name, p.brand, p.category, p.description, p.ingredients, "
-                "p.price, p.currency, p.image_path, p.is_active, p.created_at "
+                "SELECT p.product_id, p.product_name, p.brand, c.category_name AS category, "
+                "p.description, COALESCE(NULLIF(p.full_ingredients, ''), "
+                "CAST(p.key_ingredients AS CHAR)) AS ingredients, p.image_path, p.is_active, "
+                "p.created_at, COALESCE(r.review_count, 0) AS review_count "
+                "FROM products p "
+                "LEFT JOIN product_categories c ON c.category_id = p.category_id "
+                "LEFT JOIN (SELECT product_id, COUNT(*) AS review_count "
+                "FROM product_reviews WHERE status <> 'hidden' GROUP BY product_id) r "
+                "ON r.product_id = p.product_id "
                 "ORDER BY p.created_at DESC, p.product_id DESC"
             )
             return normalize_dates(cursor.fetchall())
@@ -628,7 +647,7 @@ def fetch_scan_records() -> list[dict]:
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT a.analysis_id, a.analysis_type, a.status, a.model_version, "
-                "a.error_code, a.error_message, a.guidance_text, a.created_at, "
+                "a.error_code, a.error_message, a.created_at, "
                 "a.completed_at, u.full_name AS user_name "
                 "FROM skin_analyses a JOIN users u ON u.user_id = a.user_id "
                 "ORDER BY a.created_at DESC, a.analysis_id DESC LIMIT 200"
@@ -657,7 +676,7 @@ def fetch_analysis_summary() -> dict:
             )
             images = cursor.fetchone()
             cursor.execute(
-                "SELECT analysis_id, analysis_type, guidance_text, completed_at "
+                "SELECT analysis_id, analysis_type, completed_at "
                 "FROM skin_analyses WHERE status = 'completed' "
                 "ORDER BY completed_at DESC, analysis_id DESC LIMIT 1"
             )
@@ -697,7 +716,9 @@ def fetch_admin_issues() -> list[dict]:
                 "AND l.target_type = 'analysis_issue' AND l.target_id = a.analysis_id "
                 "ORDER BY l.log_id DESC LIMIT 1) AS review_note "
                 "FROM skin_analyses a JOIN users u ON u.user_id = a.user_id "
-                "WHERE a.status = 'failed' "
+                "WHERE a.status = 'failed' AND NOT EXISTS ("
+                "SELECT 1 FROM skin_images qi WHERE qi.analysis_id = a.analysis_id "
+                "AND qi.quality_passed = 0) "
                 "UNION ALL "
                 "SELECT 'image' AS issue_type, i.image_id AS target_id, "
                 "a.analysis_id, u.full_name AS user_name, 'Image quality check failed' AS issue, "
@@ -1064,18 +1085,17 @@ def admin_create_product(product: ProductCreate, admin: dict = Depends(require_a
         image_path = validate_product_image_path(product.image_path)
         with database_connection() as connection:
             with connection.cursor() as cursor:
+                category_id = get_product_category_id(cursor, category)
                 cursor.execute(
                     "INSERT INTO products "
-                    "(product_name, brand, category, description, ingredients, price, currency, image_path) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                    "(product_name, brand, category_id, description, full_ingredients, image_path) "
+                    "VALUES (%s, %s, %s, %s, %s, %s)",
                     (
                         product_name,
                         product.brand,
-                        category,
+                        category_id,
                         product.description,
                         product.ingredients,
-                        product.price,
-                        product.currency.upper(),
                         image_path,
                     ),
                 )
@@ -1099,8 +1119,8 @@ def admin_update_product(
     changes = update.model_dump(exclude_unset=True)
     if not changes:
         raise HTTPException(status_code=422, detail="Provide at least one product field to update.")
-    if any(field in changes and changes[field] is None for field in ("product_name", "currency", "is_active")):
-        raise HTTPException(status_code=422, detail="Product name, currency, and active status cannot be null.")
+    if any(field in changes and changes[field] is None for field in ("product_name", "is_active")):
+        raise HTTPException(status_code=422, detail="Product name and active status cannot be null.")
     if "product_name" in changes and changes["product_name"] is not None:
         changes["product_name"] = changes["product_name"].strip()
         if not changes["product_name"]:
@@ -1109,21 +1129,29 @@ def admin_update_product(
         if changes["category"] is None or not changes["category"].strip():
             raise HTTPException(status_code=422, detail="Product category cannot be blank.")
         changes["category"] = changes["category"].strip()
-    if "currency" in changes:
-        changes["currency"] = changes["currency"].upper()
     if "image_path" in changes:
         changes["image_path"] = validate_product_image_path(changes["image_path"])
-    allowed_fields = {
-        "product_name", "brand", "category", "description", "ingredients", "price",
-        "currency", "image_path", "is_active",
+    column_by_field = {
+        "product_name": "product_name",
+        "brand": "brand",
+        "category": "category_id",
+        "description": "description",
+        "ingredients": "full_ingredients",
+        "image_path": "image_path",
+        "is_active": "is_active",
     }
-    if not set(changes).issubset(allowed_fields):
+    if not set(changes).issubset(column_by_field):
         raise HTTPException(status_code=422, detail="The product update contains unsupported fields.")
-    assignments = ", ".join(f"{field} = %s" for field in changes)
-    values = list(changes.values())
+    audit_changes = changes.copy()
     try:
         with database_connection() as connection:
             with connection.cursor() as cursor:
+                if "category" in changes:
+                    changes["category"] = get_product_category_id(cursor, changes["category"])
+                assignments = ", ".join(
+                    f"{column_by_field[field]} = %s" for field in changes
+                )
+                values = list(changes.values())
                 cursor.execute(
                     f"UPDATE products SET {assignments} WHERE product_id = %s",
                     [*values, product_id],
@@ -1133,7 +1161,7 @@ def admin_update_product(
                     if not cursor.fetchone():
                         raise HTTPException(status_code=404, detail="Product not found.")
                 write_audit_log(
-                    cursor, admin["user_id"], "product_updated", "product", product_id, changes
+                    cursor, admin["user_id"], "product_updated", "product", product_id, audit_changes
                 )
             connection.commit()
         return {"product_id": product_id}
@@ -1436,12 +1464,13 @@ def admin_product_reviews(
     date_from: date | None = None,
     date_to: date | None = None,
     status: Literal["public", "hidden", "all"] = "public",
+    product_id: int | None = Query(None, gt=0),
     _admin: dict = Depends(require_admin),
 ):
     if date_from and date_to and date_from > date_to:
         raise HTTPException(status_code=422, detail="Start date must be on or before end date.")
     try:
-        reviews, total = fetch_product_reviews(page, page_size, date_from, date_to, status)
+        reviews, total = fetch_product_reviews(page, page_size, date_from, date_to, status, product_id)
     except Exception:
         logger.error("Admin product reviews could not be loaded.")
         raise HTTPException(status_code=503, detail="Product reviews are temporarily unavailable.") from None
@@ -1559,9 +1588,18 @@ def moderator_product_reviews(
     date_from: date | None = None,
     date_to: date | None = None,
     status: Literal["public", "hidden", "all"] = "public",
+    product_id: int | None = Query(None, gt=0),
     moderator: dict = Depends(require_moderator),
 ):
-    return admin_product_reviews(page, page_size, date_from, date_to, status, moderator)
+    return admin_product_reviews(
+        page=page,
+        page_size=page_size,
+        date_from=date_from,
+        date_to=date_to,
+        status=status,
+        product_id=product_id,
+        _admin=moderator,
+    )
 
 
 @app.post("/api/moderator/product-reviews/{review_id}/hide", status_code=204)

@@ -87,6 +87,13 @@ does not have `chk_comparison_different`.
 Before deploying the admin product ingredients feature, run
 [`migrations/20261127_add_product_ingredients.sql`](./migrations/20261127_add_product_ingredients.sql)
 once against the TiDB database. The API does not change the schema automatically.
+The Admin catalog uses category IDs and the `full_ingredients`/`key_ingredients`
+columns; the current product schema has no price or currency fields, so Admin
+does not collect or display prices.
+The Admin product catalog first groups product categories into four
+code-defined areas. These areas are not database categories; add newly created
+product category names to the matching static mapping in
+`frontend/Admin/admin.js` for them to appear under an area.
 
 ### Dermatologist directory contacts
 
@@ -160,6 +167,14 @@ python train_cosmetic_model.py --epochs 15 --batch-size 32 --max-ood-accept-rate
 The script uses `dataset/facial_skin_concerns/images/`, normalizes mixed image formats to RGB, removes exact duplicates and conflicting-label copies, creates stratified train/validation/test splits, trains the classifier and writes the model, labels, report, and `skin_cosmetic_threshold.json`. It requires separate `unknown_calibration/` and `unknown_test/` images. Use diverse unsupported inputs from the same intended camera workflow, such as normal skin, untrained skin conditions, non-skin photos, and unusable/blurry images. The threshold is chosen on the known validation and OOD calibration sets to limit the observed OOD acceptance rate (default target 5%) while retaining as many known validation images as possible. The untouched OOD test folder reports how often the gate rejects unsupported images. Generated normalized image caches stay under `dataset/facial_skin_concerns/` and are rebuilt by the script.
 
 At inference, the cosmetic API returns `predicted_class: "unknown"` when its top softmax score is below the calibrated threshold; `candidate_class` preserves the model's top label for explanation. This maximum-softmax gate is a heuristic: it only measures behavior on the supplied OOD examples and cannot guarantee that every unfamiliar image will be rejected. The condition/lesion model still needs its own separately calibrated OOD threshold before it can make an equivalent Unknown/Uncertain claim.
+
+Hair/scalp image classifier retraining:
+
+```powershell
+python train_hair_model.py --epochs 15 --batch-size 32
+```
+
+It reads the prepared train, validation, and test splits under `dataset/Hair Diseases/` and writes `skin_hair_disease_model.keras`, `skin_hair_labels.json`, and `skin_hair_training_report.json`.
 
 Nail image classifier retraining: python train_nail_model.py --epochs 15 --batch-size 32. It reads the nail dataset train and validation folders and writes the nail model, label list, and validation report. Its runtime confidence floor is a heuristic, not a calibrated OOD gate.
 

@@ -20,7 +20,7 @@
 </head>
 <body>
   <div class="app" id="app" data-profile-role="moderator">
-    <aside class="sidebar" id="sidebar">
+        <aside class="sidebar" id="sidebar">
       <a class="brand skinwise-brand" aria-label="SkinWise overview" href="#overview"><span class="skinwise-mark" aria-hidden="true"><img class="skinwise-wordmark" src="../assets/skinwise-logo.gif?v=4" alt="" /></span></a>
       <button class="collapse-btn" id="collapse-btn" type="button" aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m14 6-6 6 6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <nav class="side-nav" aria-label="Moderator dashboard navigation">
@@ -39,7 +39,7 @@
       <button class="side-logout" type="button" data-action="logout"><span class="nav-icon">↪</span><span>Logout</span></button>
     </aside>
     <main class="main">
-      <header class="topbar">
+            <header class="topbar">
         <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Toggle menu"><span></span><span></span></button>
         <label class="search"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.8"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><input id="global-search" type="search" placeholder="Search the current view…" /></label>
         <div class="topbar-actions"><span class="demo-label">DEMO WORKSPACE</span><button class="avatar-btn moderator-profile" type="button" data-go="settings" aria-label="Open profile settings"><span class="avatar" data-profile-avatar><span data-profile-initials>MO</span><img data-profile-photo alt="" hidden /></span><span class="avatar-meta"><strong data-profile-name>Skinwise Moderator</strong><small>Moderator</small></span></button></div>
@@ -94,7 +94,7 @@
       </div>
     </main>
   </div>
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <dialog class="detail-dialog" id="detail-dialog"><form><button class="dialog-close" type="button" data-close-dialog aria-label="Close">×</button></form><span class="eyebrow"><span class="eyebrow-dot"></span> Record details</span><h2 id="dialog-title">Details</h2><p id="dialog-copy" class="muted"></p><button class="btn-primary" type="button" data-close-dialog>Done</button></dialog>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <dialog class="detail-dialog" id="detail-dialog"><form><button class="dialog-close" type="button" data-close-dialog aria-label="Close">×</button></form><span class="eyebrow"><span class="eyebrow-dot"></span> Record details</span><h2 id="dialog-title">Details</h2><p id="dialog-copy" class="muted"></p><button class="btn-primary" type="button" data-close-dialog>Done</button></dialog>
 </body>
 </html>

@@ -61,6 +61,23 @@ class AdminApiTests(unittest.TestCase):
                 admin_api.require_admin(credentials)
         self.assertEqual(raised.exception.status_code, 403)
 
+    def test_admin_analysis_queries_do_not_return_prediction_text(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchone.side_effect = [
+            {"total": 1, "completed": 1, "failed": 0, "in_progress": 0, "average_seconds": 2.0},
+            {"total": 1, "passed": 1, "failed": 0},
+            {"analysis_id": 86, "analysis_type": "condition", "completed_at": "2026-12-01T10:00:00"},
+        ]
+        cursor.fetchall.return_value = []
+        context = MagicMock()
+        context.__enter__.return_value = connection
+        with patch.object(admin_api, "database_connection", return_value=context):
+            summary = admin_api.fetch_analysis_summary()
+        latest_query = cursor.execute.call_args_list[2].args[0]
+        self.assertNotIn("guidance_text", latest_query)
+        self.assertNotIn("guidance_text", summary["latest"])
+
     def test_moderator_role_is_read_from_database(self):
         connection = MagicMock()
         cursor = connection.cursor.return_value.__enter__.return_value
@@ -268,6 +285,38 @@ class AdminApiTests(unittest.TestCase):
         self.assertNotIn(" WHERE ", query)
         self.assertEqual((reviews, total), ([], 0))
 
+    def test_reviews_can_be_filtered_by_product_id(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchone.return_value = {"total": 0}
+        cursor.fetchall.return_value = []
+        context = MagicMock()
+        context.__enter__.return_value = connection
+        with patch.object(admin_api, "database_connection", return_value=context):
+            admin_api.fetch_product_reviews(1, 10, None, None, "public", 42)
+
+        count_query = cursor.execute.call_args_list[0]
+        page_query = cursor.execute.call_args_list[1]
+        self.assertIn("r.product_id = %s", count_query.args[0])
+        self.assertEqual(count_query.args[1], [42])
+        self.assertEqual(page_query.args[1], [42, 10, 0])
+
+    def test_reviews_can_be_filtered_by_product_id(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchone.return_value = {"total": 1}
+        cursor.fetchall.return_value = []
+        context = MagicMock()
+        context.__enter__.return_value = connection
+        with patch.object(admin_api, "database_connection", return_value=context):
+            admin_api.fetch_product_reviews(1, 10, None, None, "public", 42)
+
+        count_query = cursor.execute.call_args_list[0]
+        page_query = cursor.execute.call_args_list[1]
+        self.assertIn("r.product_id = %s", count_query.args[0])
+        self.assertEqual(count_query.args[1], [42])
+        self.assertEqual(page_query.args[1], [42, 10, 0])
+
     def test_hiding_a_review_records_its_previous_status(self):
         connection = MagicMock()
         cursor = connection.cursor.return_value.__enter__.return_value
@@ -384,9 +433,20 @@ class AdminApiTests(unittest.TestCase):
             )
         self.assertEqual(raised.exception.status_code, 422)
 
-    def test_product_creation_saves_the_trimmed_category(self):
+    def test_product_models_reject_unsupported_price_fields(self):
+        with self.assertRaises(ValidationError):
+            admin_api.ProductCreate(
+                product_name="Hydra Barrier Cream",
+                category="Moisturizer",
+                price=24,
+            )
+        with self.assertRaises(ValidationError):
+            admin_api.ProductUpdate(price=24)
+
+    def test_product_creation_saves_category_id_and_catalog_fields(self):
         connection = MagicMock()
         cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchone.return_value = {"category_id": 25}
         cursor.lastrowid = 17
         context = MagicMock()
         context.__enter__.return_value = connection
@@ -400,9 +460,15 @@ class AdminApiTests(unittest.TestCase):
             result = admin_api.admin_create_product(product, {"user_id": 42})
 
         self.assertEqual(result, {"product_id": 17})
-        insert_call = cursor.execute.call_args
-        self.assertIn("INSERT INTO products", insert_call.args[0])
-        self.assertEqual(insert_call.args[1][2], "Moisturizer")
+        self.assertIn(
+            "WHERE LOWER(TRIM(category_name)) = LOWER(TRIM(%s))",
+            cursor.execute.call_args_list[0].args[0],
+        )
+        insert_call = cursor.execute.call_args_list[1]
+        self.assertIn("category_id, description, full_ingredients, image_path", insert_call.args[0])
+        self.assertEqual(insert_call.args[1], (
+            "Hydra Barrier Cream", None, 25, None, None, None
+        ))
         connection.commit.assert_called_once()
 
     def test_product_upload_accepts_supported_image_signatures(self):
@@ -463,6 +529,7 @@ class AdminApiTests(unittest.TestCase):
     def test_product_category_can_be_changed_with_a_partial_update(self):
         connection = MagicMock()
         cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchone.return_value = {"category_id": 31}
         cursor.rowcount = 1
         context = MagicMock()
         context.__enter__.return_value = connection
@@ -475,11 +542,48 @@ class AdminApiTests(unittest.TestCase):
             )
 
         self.assertEqual(result, {"product_id": 15})
-        cursor.execute.assert_called_once_with(
-            "UPDATE products SET category = %s WHERE product_id = %s",
-            ["Treatment", 15],
+        self.assertIn("SELECT category_id FROM product_categories", cursor.execute.call_args_list[0].args[0])
+        self.assertEqual(
+            cursor.execute.call_args_list[1],
+            call("UPDATE products SET category_id = %s WHERE product_id = %s", [31, 15]),
         )
         connection.commit.assert_called_once()
+
+    def test_product_update_rejects_unknown_category(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchone.return_value = None
+        context = MagicMock()
+        context.__enter__.return_value = connection
+
+        with patch.object(admin_api, "database_connection", return_value=context):
+            with self.assertRaises(HTTPException) as raised:
+                admin_api.admin_update_product(
+                    admin_api.ProductUpdate(category="Unknown"),
+                    product_id=15,
+                    admin={"user_id": 42},
+                )
+
+        self.assertEqual(raised.exception.status_code, 422)
+        self.assertEqual(cursor.execute.call_count, 1)
+        connection.commit.assert_not_called()
+
+    def test_admin_product_query_uses_the_normalized_catalog_schema(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchall.return_value = []
+        context = MagicMock()
+        context.__enter__.return_value = connection
+
+        with patch.object(admin_api, "database_connection", return_value=context):
+            self.assertEqual(admin_api.fetch_admin_products(), [])
+
+        query = cursor.execute.call_args.args[0]
+        self.assertIn("c.category_name AS category", query)
+        self.assertIn("p.category_id", query)
+        self.assertIn("p.full_ingredients", query)
+        self.assertNotIn("p.price", query)
+        self.assertNotIn("p.currency", query)
 
     def test_product_category_update_rejects_blank_name(self):
         with self.assertRaises(HTTPException) as raised:
