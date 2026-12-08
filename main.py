@@ -7,14 +7,15 @@ from pathlib import Path
 import re
 import numpy as np
 import pymysql
-from auth_api import router as auth_router
-from fastapi import FastAPI, File, Form, Query, Request, UploadFile, HTTPException
+from auth_api import router as auth_router, session_hash
+from fastapi import FastAPI, File, Form, Header, Query, Request, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps, UnidentifiedImageError
 from starlette.concurrency import run_in_threadpool
 import tensorflow as tf
+from pydantic import BaseModel, Field
 from database import (
     database_connection,
     DatabaseConfigurationError,
@@ -23,6 +24,29 @@ from database import (
 from admin_api import app as admin_api_app
 
 logger = logging.getLogger(__name__)
+
+
+class ProductReviewCreate(BaseModel):
+    rating: int = Field(..., ge=1, le=5)
+    review_text: str = Field(default="", max_length=2000)
+
+
+def require_product_review_user(authorization: str) -> dict:
+    token_hash = session_hash(authorization)
+    with database_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT u.user_id, u.full_name FROM user_sessions s "
+                "JOIN users u ON u.user_id = s.user_id "
+                "WHERE s.token_hash = %s AND s.revoked_at IS NULL "
+                "AND s.expires_at > UTC_TIMESTAMP() AND u.account_status = 'active' "
+                "AND u.role = 'user' LIMIT 1",
+                (token_hash,),
+            )
+            user = cursor.fetchone()
+    if not user:
+        raise HTTPException(status_code=401, detail="Please sign in again to use product reviews.")
+    return user
 
 
 @asynccontextmanager
@@ -492,21 +516,18 @@ async def predict_skin(
 
 @app.get("/api/product-categories")
 def get_product_categories():
-    """Return catalog categories with counts of their active sample products."""
+    """Return the shared catalog categories used by the Admin dashboard."""
     try:
         with database_connection() as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
-                    "SELECT c.category_id, c.category_name, COUNT(p.product_id) AS product_count "
-                    "FROM product_categories c "
-                    "LEFT JOIN products p ON LOWER(TRIM(p.category)) = LOWER(TRIM(c.category_name)) "
-                    "AND p.is_active = 1 "
-                    "GROUP BY c.category_id, c.category_name "
-                    "ORDER BY CASE c.category_name "
+                    "SELECT category_id, category_name "
+                    "FROM product_categories "
+                    "ORDER BY CASE category_name "
                     "WHEN 'Moisturizer' THEN 1 WHEN 'Toner' THEN 2 "
                     "WHEN 'Face Wash & Cleansers' THEN 3 WHEN 'Sunscreen' THEN 4 "
                     "WHEN 'Serum' THEN 5 WHEN 'Exfoliant' THEN 6 WHEN 'Eye Care' THEN 7 "
-                    "ELSE 100 END, c.category_name"
+                    "ELSE 100 END, category_name"
                 )
                 categories = cursor.fetchall()
         return {"categories": categories}
@@ -516,25 +537,125 @@ def get_product_categories():
 
 
 @app.get("/api/products")
-def get_category_products(category_id: int = Query(..., ge=1)):
-    """Return active catalog products whose category matches the selected DB category."""
+def get_category_products(
+    category_id: int | None = Query(default=None, ge=1),
+    ingredient: str | None = Query(default=None, min_length=1, max_length=100),
+):
+    """Return active products in a category or matching an ingredient search."""
+    if category_id is None and ingredient is None:
+        raise HTTPException(status_code=422, detail="Choose a category or search for an ingredient.")
+
     try:
         with database_connection() as connection:
             with connection.cursor() as cursor:
+                conditions = ["p.is_active = 1"]
+                parameters = []
+                if category_id is not None:
+                    conditions.append("c.category_id = %s")
+                    parameters.append(category_id)
+                if ingredient is not None:
+                    ingredient_pattern = f"%{ingredient.strip()}%"
+                    conditions.append(
+                        "(LOWER(COALESCE(p.full_ingredients, '')) LIKE LOWER(%s) "
+                        "OR LOWER(CAST(p.key_ingredients AS CHAR)) LIKE LOWER(%s))"
+                    )
+                    parameters.extend((ingredient_pattern, ingredient_pattern))
                 cursor.execute(
-                    "SELECT p.product_id, p.product_name, p.brand, p.category, p.description, "
-                    "p.ingredients, p.price, p.currency "
-                    "FROM product_categories c JOIN products p "
-                    "ON LOWER(TRIM(p.category)) = LOWER(TRIM(c.category_name)) "
-                    "WHERE c.category_id = %s AND p.is_active = 1 "
+                    "SELECT p.product_id, p.product_name, p.brand, c.category_name AS category, "
+                    "p.description, COALESCE(NULLIF(p.full_ingredients, ''), "
+                    "CAST(p.key_ingredients AS CHAR)) AS ingredients, p.image_path "
+                    "FROM product_categories c JOIN products p ON p.category_id = c.category_id "
+                    f"WHERE {' AND '.join(conditions)} "
                     "ORDER BY p.product_name, p.product_id",
-                    (category_id,),
+                    tuple(parameters),
                 )
                 products = cursor.fetchall()
         return {"products": products}
     except Exception:
         logger.exception("Product guide items could not be loaded.")
         raise HTTPException(status_code=503, detail="Products for this category are temporarily unavailable.") from None
+
+
+@app.get("/api/products/{product_id}/reviews")
+def get_product_reviews(product_id: int, authorization: str = Header(default="")):
+    """Return approved reviews and the signed-in user's own pending review."""
+    user = require_product_review_user(authorization)
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT product_id FROM products WHERE product_id = %s AND is_active = 1",
+                    (product_id,),
+                )
+                if not cursor.fetchone():
+                    raise HTTPException(status_code=404, detail="Product not found.")
+                cursor.execute(
+                    "SELECT AVG(rating) AS average_rating, COUNT(*) AS review_count "
+                    "FROM product_reviews WHERE product_id = %s AND status = 'approved'",
+                    (product_id,),
+                )
+                summary = cursor.fetchone()
+                cursor.execute(
+                    "SELECT r.review_id, r.rating, r.review_text, r.status, r.created_at, "
+                    "r.user_id, u.full_name AS reviewer_name "
+                    "FROM product_reviews r JOIN users u ON u.user_id = r.user_id "
+                    "WHERE r.product_id = %s AND (r.status = 'approved' "
+                    "OR (r.user_id = %s AND r.status = 'pending')) "
+                    "ORDER BY r.created_at DESC, r.review_id DESC LIMIT 100",
+                    (product_id, user["user_id"]),
+                )
+                reviews = cursor.fetchall()
+        for review in reviews:
+            review["rating"] = int(review["rating"])
+            review["is_own"] = review["user_id"] == user["user_id"]
+            review.pop("user_id", None)
+            if review["created_at"] is not None:
+                review["created_at"] = review["created_at"].isoformat()
+        return {
+            "average_rating": float(summary["average_rating"]) if summary["average_rating"] is not None else 0,
+            "review_count": int(summary["review_count"]),
+            "reviews": reviews,
+        }
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Product guide reviews could not be loaded.")
+        raise HTTPException(status_code=503, detail="Product reviews are temporarily unavailable.") from None
+
+
+@app.post("/api/products/{product_id}/reviews", status_code=201)
+def create_product_review(
+    review: ProductReviewCreate,
+    product_id: int,
+    authorization: str = Header(default=""),
+):
+    """Save a signed-in user's product review."""
+    user = require_product_review_user(authorization)
+    review_text = review.review_text.strip()
+    if len(review_text) > 2000:
+        raise HTTPException(status_code=422, detail="Review comments must be 2,000 characters or fewer.")
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT product_id FROM products WHERE product_id = %s AND is_active = 1",
+                    (product_id,),
+                )
+                if not cursor.fetchone():
+                    raise HTTPException(status_code=404, detail="Product not found.")
+                cursor.execute(
+                    "INSERT INTO product_reviews (product_id, user_id, rating, review_text, status) "
+                    "VALUES (%s, %s, %s, %s, 'approved')",
+                    (product_id, user["user_id"], review.rating, review_text),
+                )
+                review_id = cursor.lastrowid
+            connection.commit()
+        return {"review_id": review_id, "status": "approved"}
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Product guide review could not be submitted.")
+        raise HTTPException(status_code=503, detail="Your review could not be submitted. Please try again.") from None
 
 
 # Optional: Serve frontend static files directly if needed
