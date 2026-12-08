@@ -160,7 +160,9 @@ h1 em .word-in, h2 em .word-in { -webkit-text-fill-color: transparent; }
 .proof-group { display: flex; align-items: center; flex-shrink: 0; gap: clamp(36px, 5vw, 72px); padding: 26px clamp(18px, 2.5vw, 36px); }
 .proof-item { color: #dfe7d8; font-size: 13px; letter-spacing: .01em; white-space: nowrap; }
 .proof-icon { color: #e3b27d; width: 22px; height: 22px; }
-.proof-group::after { content: "✳"; color: var(--orange); font-size: 16px; margin-left: clamp(18px, 2.5vw, 36px); }
+.proof-group::after { content: ""; align-self: center; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--orange); margin-left: clamp(18px, 2.5vw, 36px); }
+.sw-ico { width: 1em; height: 1em; display: inline-block; vertical-align: -.14em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.shop-footnote span { display: inline-flex; vertical-align: middle; }
 @keyframes marquee { to { transform: translateX(-50%); } }
 
 /* ── How it works ─────────────────────────────────────────────────────── */
