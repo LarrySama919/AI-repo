@@ -11,10 +11,22 @@
     </div>
   </div>
   <div class="topbar-actions">
-    <button class="icon-btn" type="button" data-toast="No new notifications">
-      <svg viewBox="0 0 24 24" fill="none"><path d="M18 9a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M10.3 20a2 2 0 0 0 3.4 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      <span class="icon-dot"></span>
-    </button>
+    <div class="notification-wrap">
+      <button class="icon-btn" type="button" data-notification-trigger aria-label="Notifications" aria-haspopup="dialog" aria-expanded="false" aria-controls="user-notification-panel">
+        <svg class="notification-bell" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18 9a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M10.3 20a2 2 0 0 0 3.4 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <span class="notification-count" data-notification-count hidden></span>
+      </button>
+      <section class="notification-panel" id="user-notification-panel" data-notification-panel role="dialog" aria-label="Notifications" hidden>
+        <div class="notification-panel-head">
+          <div class="notification-panel-title">
+            <strong>The bell says...</strong>
+            <small>Here’s what’s new for you.</small>
+          </div>
+          <button type="button" class="notification-mark-read" data-notification-mark-read>Mark all read</button>
+        </div>
+        <div class="notification-list" data-notification-list></div>
+      </section>
+    </div>
     <button class="avatar-btn" data-view-jump="settings" aria-label="Account">
       <span class="avatar" data-auth-initials></span>
       <span class="avatar-meta">

@@ -117,10 +117,10 @@
       </div>
 
       <div class="scan-step scan-phase" id="step-upload" aria-hidden="true" inert>
+        <button class="btn-ghost scan-back-button" id="scan-change-mode" type="button">← Change analysis</button>
         <p class="eyebrow"><span class="eyebrow-dot"></span> Step 2 · Your photo</p>
         <h2 id="scan-upload-title" tabindex="-1">Start with a clear photo.</h2>
         <p class="lede" id="scan-upload-lede">Upload or take a clear photo to begin the image analysis.</p>
-        <button class="btn-ghost scan-back-button" id="scan-change-mode" type="button">← Change analysis</button>
 
         <section class="scan-photo-panel scan-photo-only" id="scan-photo-panel" aria-labelledby="scan-photo-title" hidden>
         <div class="scan-context-fields">
@@ -224,7 +224,9 @@
   </div>
 
   <div class="scan-step" id="step-result" aria-hidden="true" inert>
-    <p class="eyebrow"><span class="eyebrow-dot"></span> Your results</p>
+    <div class="result-heading-row">
+      <p class="eyebrow"><span class="eyebrow-dot"></span> Your results</p>
+    </div>
     <div class="result-banner">
       <span class="result-check">✓</span>
       <div>
@@ -276,6 +278,29 @@
         <p id="product-disclaimer" class="product-disclaimer" hidden></p>
       </section>
     </div>
+    <section class="history-followups" id="history-followups" aria-labelledby="history-followups-title" hidden>
+      <div class="history-followups-heading">
+        <div>
+          <p class="eyebrow"><span class="eyebrow-dot"></span> Tracked progress</p>
+          <h3 id="history-followups-title">Follow-up analyses</h3>
+          <p>Saved results from this tracked analysis, in date order.</p>
+        </div>
+        <div class="history-followups-controls">
+          <span id="history-followups-position" aria-live="polite"></span>
+          <button class="history-followup-arrow" id="history-followups-previous" type="button" aria-label="Previous follow-up analysis" disabled>
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m14.5 5-7 7 7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button class="history-followup-arrow" id="history-followups-next" type="button" aria-label="Next follow-up analysis" disabled>
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9.5 5 7 7-7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="history-followups-viewport" role="region" aria-label="Follow-up analysis carousel" aria-roledescription="carousel">
+        <div class="history-followups-track" id="history-followups-track" aria-live="polite"></div>
+      </div>
+      <div class="history-followups-pagination" id="history-followups-pagination" role="group" aria-label="Choose a follow-up analysis"></div>
+      <p class="history-followups-note">Model results are informational only and do not determine health changes or provide a diagnosis.</p>
+    </section>
     <div class="scan-step-actions">
       <button class="btn-ghost" id="new-scan-button" type="button">Start a new analysis</button>
       <button class="btn-primary" id="result-progress-button" type="button" data-view-jump="progress">Track progress →</button>

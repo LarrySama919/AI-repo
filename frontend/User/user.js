@@ -462,6 +462,149 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2600);
   }
+
+  const notificationStorageKey = `skinwise.user-notifications:${auth.user.email.trim().toLocaleLowerCase()}`;
+  const notificationTrigger = $("[data-notification-trigger]");
+  const notificationPanel = $("[data-notification-panel]");
+  const notificationList = $("[data-notification-list]");
+  const notificationCount = $("[data-notification-count]");
+  const markNotificationsRead = $("[data-notification-mark-read]");
+  let userNotifications = [];
+
+  function persistUserNotifications() {
+    try {
+      window.localStorage.setItem(
+        notificationStorageKey,
+        JSON.stringify(userNotifications.filter((notification) => !notification.isPreview))
+      );
+    } catch (error) {
+      console.error("Could not save user notifications.", error);
+      toast("Notifications could not be saved in this browser.");
+    }
+  }
+
+  function renderUserNotifications() {
+    const unreadCount = userNotifications.filter((notification) => !notification.read).length;
+    notificationCount.textContent = unreadCount ? String(unreadCount) : "";
+    notificationCount.hidden = unreadCount === 0;
+    notificationTrigger.classList.toggle("has-unread", unreadCount > 0);
+    notificationTrigger.setAttribute(
+      "aria-label",
+      unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"
+    );
+    markNotificationsRead.disabled = unreadCount === 0;
+    notificationList.replaceChildren();
+
+    if (!userNotifications.length) {
+      const emptyState = document.createElement("p");
+      emptyState.className = "notification-empty";
+      emptyState.textContent = "The bell is quiet for now. I’ll let you know when there’s an update.";
+      notificationList.append(emptyState);
+      return;
+    }
+
+    userNotifications.forEach((notification) => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = `user-notification${notification.read ? "" : " is-unread"}`;
+      item.dataset.userNotification = notification.id;
+
+      const icon = document.createElement("span");
+      icon.className = "user-notification-icon";
+      icon.setAttribute("aria-hidden", "true");
+      icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none"><path d="M12 3.5 14.2 9l5.8.4-4.4 3.8 1.4 5.6-5-3-5 3 1.4-5.6L4 9.4 9.8 9 12 3.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+
+      const content = document.createElement("span");
+      content.className = "user-notification-copy";
+      const title = document.createElement("strong");
+      title.textContent = notification.title;
+      const message = document.createElement("small");
+      message.className = "user-notification-message";
+      message.textContent = notification.message;
+      const meta = document.createElement("small");
+      meta.className = "user-notification-meta";
+      const date = new Date(notification.createdAt);
+      meta.textContent = `${notification.category} · ${
+        Number.isNaN(date.getTime()) ? "Recently" : date.toLocaleString()
+      }`;
+      content.append(title, message, meta);
+      item.append(icon, content);
+      notificationList.append(item);
+    });
+  }
+
+  try {
+    const savedNotifications = JSON.parse(
+      window.localStorage.getItem(notificationStorageKey) || "[]"
+    );
+    if (Array.isArray(savedNotifications)) {
+      userNotifications = savedNotifications.filter((notification) =>
+        notification && typeof notification.id === "string" &&
+        typeof notification.scanId === "string" &&
+        typeof notification.title === "string" &&
+        typeof notification.message === "string" &&
+        typeof notification.category === "string" &&
+        typeof notification.createdAt === "string" &&
+        typeof notification.read === "boolean"
+      ).slice(0, 20);
+    }
+  } catch (error) {
+    console.error("Could not load user notifications.", error);
+    toast("Notifications could not be loaded in this browser.");
+  }
+  if (new URLSearchParams(location.search).get("previewNotifications") === "1") {
+    userNotifications.unshift({
+      id: "sample-notification-preview",
+      scanId: "",
+      title: "Sample notification",
+      message: "Your latest skin analysis has been saved. Click to preview how an update appears.",
+      category: "Preview",
+      createdAt: new Date().toISOString(),
+      read: false,
+      isPreview: true,
+    });
+    userNotifications = userNotifications.slice(0, 20);
+  }
+  renderUserNotifications();
+
+  notificationTrigger.addEventListener("click", () => {
+    const isOpen = notificationPanel.hidden;
+    notificationPanel.hidden = !isOpen;
+    notificationTrigger.setAttribute("aria-expanded", String(isOpen));
+  });
+  markNotificationsRead.addEventListener("click", () => {
+    userNotifications.forEach((notification) => { notification.read = true; });
+    persistUserNotifications();
+    renderUserNotifications();
+  });
+  notificationList.addEventListener("click", (event) => {
+    const item = event.target.closest("[data-user-notification]");
+    if (!item) return;
+    const notification = userNotifications.find((entry) => entry.id === item.dataset.userNotification);
+    if (!notification) return;
+
+    notification.read = true;
+    persistUserNotifications();
+    renderUserNotifications();
+    notificationPanel.hidden = true;
+    notificationTrigger.setAttribute("aria-expanded", "false");
+
+    const scanIndex = getScans().findIndex((scan) => scan.id === notification.scanId);
+    if (scanIndex >= 0) openHistoryResult(scanIndex);
+  });
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest(".notification-wrap")) {
+      notificationPanel.hidden = true;
+      notificationTrigger.setAttribute("aria-expanded", "false");
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || notificationPanel.hidden) return;
+    notificationPanel.hidden = true;
+    notificationTrigger.setAttribute("aria-expanded", "false");
+    notificationTrigger.focus();
+  });
+
   document.addEventListener("click", (e) => {
     const t = e.target.closest("[data-toast]");
     if (t) toast(t.dataset.toast);
@@ -1308,6 +1451,7 @@
 
   /* ---------------- AI analysis flow ---------------- */
   const stepIds = ["step-category", "step-upload", "step-processing", "step-result"];
+  const scanFlow = $("#scan-flow");
   const scanPhaseViewport = $("#scan-phase-viewport");
   let scanMode = "skincare";
   let scanModeChosen = false;
@@ -1320,6 +1464,10 @@
   let imagePreviewUrl = null;
   let uploadController = null;
   let activeHistoryEntryId = null;
+  let pendingFollowUpParentId = null;
+  let historyReturnParentId = null;
+  let activeHistoryFollowUpIndex = 0;
+  let progressFollowUpActive = false;
   const analysisProductCarousel = $("#analysis-product-carousel");
   const analysisProductTrack = $("#analysis-products");
   const analysisProductPagination = $("#analysis-products-pagination");
@@ -1439,7 +1587,10 @@
 
   function updateProgressButton() {
     const scan = getScans().find((entry) => entry.id === activeHistoryEntryId);
-    $("#result-progress-button").textContent = scan?.tracked
+    const button = $("#result-progress-button");
+    button.hidden = Boolean(scan?.followUpOf);
+    if (button.hidden) return;
+    button.textContent = scan?.tracked
       ? "View in progress tracker →"
       : "Track progress →";
   }
@@ -1570,9 +1721,13 @@
   }
 
   function beginScan() {
+    if (!$("#history-detail").hidden) returnToHistoryList();
+    pendingFollowUpParentId = null;
+    historyReturnParentId = null;
     const alreadyOnScanView = currentView === "scan";
     scanMode = "skincare";
     scanModeChosen = false;
+    $("#scan-change-mode").textContent = "← Change analysis";
     $("#scan-context-change").value = "";
     refreshAnimatedDropdown($("#scan-context-change"));
     $("#scan-context-duration").value = "";
@@ -1589,19 +1744,64 @@
     }
   }
 
+  function beginFollowUpScan(parent) {
+    if (!historyDetail.hidden) returnToHistoryList();
+    pendingFollowUpParentId = parent.id;
+    historyReturnParentId = parent.id;
+    scanMode = parent.mode;
+    scanModeChosen = true;
+    resetScanFlow();
+    scanMode = parent.mode;
+    scanModeChosen = true;
+    $("#scan-context-change").value = "";
+    refreshAnimatedDropdown($("#scan-context-change"));
+    $("#scan-context-duration").value = "";
+    refreshAnimatedDropdown($("#scan-context-duration"));
+    updateScanCategoryStatus();
+    $("#scan-change-mode").textContent = "← Back to Progress";
+    $("#photo-continue").textContent = "Save follow-up scan →";
+    progressFollowUpActive = true;
+    const scanHost = $("#progress-followup-scan-host");
+    if (!progressFollowUpScanHome) {
+      progressFollowUpScanHome = scanFlow.parentNode;
+      progressFollowUpScanHomeNextSibling = scanFlow.nextSibling;
+    }
+    scanHost.hidden = false;
+    scanHost.append(scanFlow);
+    scanPhaseViewport.hidden = false;
+    $("#progress-followup-status").textContent = "";
+    $("[data-start-followup-scan]").hidden = true;
+    $("[data-untrack-progress-detail]").hidden = true;
+    showStep("step-upload");
+    $("#scan-upload-title").focus();
+    scanHost.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      block: "start",
+    });
+  }
+
   function resetScanFlow() {
     if (uploadController) uploadController.abort();
     uploadController = null;
+    progressFollowUpActive = false;
     if (processingTL) processingTL.kill();
     processingTL = null;
     stopWebcam();
     selectedImage = null;
     predictionResult = null;
     activeHistoryEntryId = null;
+    $("#history-return-button").hidden = true;
+    $("#history-return-button").textContent = "← Back to history";
+    $("#scan-change-mode").textContent = "← Change analysis";
+    $("#result-progress-button").hidden = false;
+    $("#history-followups").hidden = true;
+    $("#history-followups-track").replaceChildren();
+    $("#history-followups-pagination").replaceChildren();
     if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
     imagePreviewUrl = null;
     $("#scan-file-input").value = "";
     $("#photo-continue").disabled = true;
+    $("#photo-continue").textContent = "View my results →";
     $("#quality-check").className = "quality-check";
     $("#quality-status-mark").dataset.status = "waiting";
     $("#quality-text").textContent = "Checking image quality…";
@@ -1638,8 +1838,23 @@
     if (pmOverlay.classList.contains("is-open")) closeProduct();
   });
   document.addEventListener("skinwise:view", (event) => {
-    if (event.detail === "scan") return;
+    if (event.detail === "scan") {
+      if (!progressFollowUpActive) {
+        restoreHistoryResultToScan();
+        historyDetail.hidden = true;
+        historyList.hidden = false;
+        $("#history-return-button").hidden = true;
+        historyReturnParentId = null;
+        renderHistory();
+      }
+      return;
+    }
     stopWebcam();
+    if (progressFollowUpActive) return;
+    if (pendingFollowUpParentId) {
+      pendingFollowUpParentId = null;
+      historyReturnParentId = null;
+    }
   });
   $("#quick-scan").addEventListener("click", beginScan);
   $("#new-scan-button").addEventListener("click", beginScan);
@@ -1659,6 +1874,10 @@
   });
   $("#scan-change-mode").addEventListener("click", () => {
     stopWebcam();
+    if (progressFollowUpActive) {
+      cancelProgressFollowUpScan();
+      return;
+    }
     showStep("step-category", -1);
   });
 
@@ -1753,7 +1972,9 @@
       dropzone.classList.remove("is-scanning");
       qc.classList.add("pass");
       $("#quality-status-mark").dataset.status = "done";
-      $("#quality-text").textContent = "Photo analysis complete. Continue when you’re ready to view your results.";
+      $("#quality-text").textContent = progressFollowUpActive
+        ? "Photo analysis complete. Continue to save this follow-up scan."
+        : "Photo analysis complete. Continue when you’re ready to view your results.";
       gsap.fromTo(qc, { scale: 0.96 }, { scale: 1, duration: 0.4, ease: "back.out(2)" });
       gsap.fromTo($("#photo-continue"), { scale: 0.96 }, { scale: 1, duration: 0.4, ease: "back.out(2)" });
     } catch (error) {
@@ -1880,13 +2101,31 @@
     });
 
     processingTL.add(() => {
+      if (progressFollowUpActive) {
+        const parentId = pendingFollowUpParentId;
+        presentResult({ showResultPage: false });
+        progressFollowUpActive = false;
+        historyReturnParentId = null;
+        const savedEntry = getScans().find((scan) => scan.id === activeHistoryEntryId);
+        const linkedToParent = savedEntry?.followUpOf === parentId;
+        processingTL = null;
+        resetScanFlow();
+        showStep("step-category");
+        restoreProgressFollowUpScan();
+        $("#progress-followup-status").textContent = linkedToParent
+          ? "Follow-up scan saved to this tracked analysis."
+          : "Scan saved separately in History.";
+        toast(linkedToParent ? "Follow-up scan saved to Progress and History." : "Scan saved separately in History.");
+        $("[data-start-followup-scan]").focus();
+        return;
+      }
       showStep("step-result");
       presentResult();
     });
   });
 
 
-  function presentResult() {
+  function presentResult({ showResultPage = true } = {}) {
     clearIngredientRecommendationUI();
     const classNames = {
       akiec: "Actinic keratoses",
@@ -2074,14 +2313,24 @@
     if (predictionResult) {
       activeHistoryEntryId = historyEntry.id;
       saveScan(historyEntry);
+      if (historyEntry.followUpOf && historyReturnParentId === historyEntry.followUpOf) {
+        const analysisNumber = getScans().filter(
+          (scan) => scan.followUpOf === historyEntry.followUpOf
+        ).length + 1;
+        $("#result-summary").textContent = `${modeTitle(scanMode)} · Analysis ${analysisNumber}`;
+        $("#history-return-button").textContent = "← View tracked history";
+        $("#history-return-button").hidden = false;
+      }
     }
     updateProgressButton();
     $("#result-confidence").dataset.count = String(confidence);
     $("#result-confidence").dataset.suffix = "%";
-    runCounters($("#step-result"));
-    drawRing($(".ring-result", $("#step-result")), confidence, 0.3);
-    gsap.fromTo($(".result-check"), { scale: 0, rotate: -90 }, { scale: 1, rotate: 0, duration: 0.6, delay: 0.15, ease: "back.out(2)" });
-    gsap.fromTo($$("#step-result .result-section"), { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, stagger: 0.12, delay: 0.2, ease: "power3.out" });
+    if (showResultPage) {
+      runCounters($("#step-result"));
+      drawRing($(".ring-result", $("#step-result")), confidence, 0.3);
+      gsap.fromTo($(".result-check"), { scale: 0, rotate: -90 }, { scale: 1, rotate: 0, duration: 0.6, delay: 0.15, ease: "back.out(2)" });
+      gsap.fromTo($$("#step-result .result-section"), { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, stagger: 0.12, delay: 0.2, ease: "power3.out" });
+    }
   }
 
   /* ---------------- overview charts ---------------- */
@@ -2260,10 +2509,35 @@
   function saveScan(entry) {
     let entries = [];
     try { entries = JSON.parse(localStorage.getItem("skinwise.scans") || "[]"); } catch { entries = []; }
+    if (pendingFollowUpParentId) {
+      const parent = entries.find((scan) => scan.id === pendingFollowUpParentId);
+      if (parent?.tracked && parent.mode === entry.mode) {
+        entry.followUpOf = parent.id;
+      } else {
+        historyReturnParentId = null;
+        toast("This scan was saved separately because it could not be linked to the tracked analysis.");
+      }
+      pendingFollowUpParentId = null;
+    }
     entries.unshift(entry);
     entries = entries.slice(0, 50);
     localStorage.setItem("skinwise.scans", JSON.stringify(entries));
+    userNotifications.unshift({
+      id: createScanId(),
+      scanId: entry.id,
+      title: "Analysis complete",
+      message: entry.concern
+        ? "Your result recommends a professional assessment. This is informational, not a diagnosis."
+        : "Your analysis has been saved. Open it to review your result.",
+      category: modeTitle(entry.mode),
+      createdAt: new Date().toISOString(),
+      read: false,
+    });
+    userNotifications = userNotifications.slice(0, 20);
+    persistUserNotifications();
+    renderUserNotifications();
     renderHistory();
+    renderProgressList();
     renderOverviewCharts();
   }
 
@@ -2275,18 +2549,124 @@
     $("#dashboard-scan-count").textContent = entries.length
       ? `${entries.length} saved ${entries.length === 1 ? "analysis" : "analyses"}`
       : "No analyses saved yet.";
-    list.innerHTML = entries.length ? entries.map((entry, index) => {
+    const savedIds = new Set(entries.map((entry) => entry.id).filter(Boolean));
+    const historyEntries = entries
+      .map((entry, index) => ({ entry, index }))
+      .filter(({ entry }) => !entry.followUpOf || !savedIds.has(entry.followUpOf));
+    list.innerHTML = historyEntries.length ? historyEntries.map(({ entry, index }) => {
       const date = new Date(entry.createdAt).toLocaleString();
       const title = entry.mode === "hair"
         ? "Hair & scalp analysis"
         : entry.mode === "nail" ? "Nail analysis"
           : entry.mode === "condition" ? "Skin condition & risk assessment" : "Skin care & cosmetic analysis";
+      const followUpCount = entries.filter((scan) => scan.followUpOf === entry.id).length;
+      const followUpSummary = followUpCount
+        ? `<p>${followUpCount} follow-up ${followUpCount === 1 ? "analysis" : "analyses"}</p>`
+        : "";
       const status = entry.concern
         ? "Model signal needs professional assessment. No product suggestions were provided."
         : "Model output is informational only and is not a diagnosis.";
-      return `<article class="tl-item"><span class="tl-dot"></span><div class="tl-card" role="button" tabindex="0" data-history-index="${index}" aria-label="View saved analysis result"><span class="tl-date">${esc(date)}</span><h3>${esc(title)}</h3><p>${esc(entry.label)} · model confidence ${Number(entry.confidence)}%</p><p>${esc(status)}</p></div></article>`;
+      return `<article class="tl-item"><span class="tl-dot"></span><div class="tl-card" role="button" tabindex="0" data-history-index="${index}" aria-label="View saved analysis result"><span class="tl-date">${esc(date)}</span><h3>${esc(title)}</h3><p>${esc(entry.label)} · model confidence ${Number(entry.confidence)}%</p>${followUpSummary}<p>${esc(status)}</p></div></article>`;
     }).join("") : '<article class="card"><h3>No saved analyses yet</h3><p>Start an analysis to add your first report here.</p></article>';
     setupPagination(list, $("#history-pagination"), { threshold: 6, pageSize: 6 });
+  }
+
+  function updateHistoryFollowUpSlide(index) {
+    const track = $("#history-followups-track");
+    const slideCount = track.children.length;
+    if (!slideCount) return;
+
+    activeHistoryFollowUpIndex = Math.max(0, Math.min(index, slideCount - 1));
+    track.style.transform = `translateX(-${activeHistoryFollowUpIndex * 100}%)`;
+    [...track.children].forEach((slide, slideIndex) => {
+      slide.setAttribute("aria-hidden", String(slideIndex !== activeHistoryFollowUpIndex));
+    });
+    $("#history-followups-position").textContent =
+      `Analysis ${activeHistoryFollowUpIndex + 2} of ${slideCount + 1}`;
+    $("#history-followups-previous").disabled = activeHistoryFollowUpIndex === 0;
+    $("#history-followups-next").disabled = activeHistoryFollowUpIndex === slideCount - 1;
+    $$(".history-followups-pagination button").forEach((button, buttonIndex) => {
+      if (buttonIndex === activeHistoryFollowUpIndex) button.setAttribute("aria-current", "true");
+      else button.removeAttribute("aria-current");
+    });
+  }
+
+  function renderHistoryFollowUps(parent) {
+    const section = $("#history-followups");
+    const track = $("#history-followups-track");
+    const pagination = $("#history-followups-pagination");
+    track.replaceChildren();
+    pagination.replaceChildren();
+    section.hidden = true;
+
+    const followUps = getScans()
+      .filter((scan) => scan.followUpOf === parent.id)
+      .sort((left, right) => new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime());
+    if (!followUps.length) return;
+
+    $("#result-summary").textContent = `${modeTitle(parent.mode)} · Analysis 1 (baseline)`;
+    followUps.forEach((scan, index) => {
+      const analysisNumber = index + 2;
+      const date = new Date(scan.createdAt);
+      const slide = document.createElement("article");
+      slide.className = "history-followup-slide";
+      slide.setAttribute("role", "group");
+      slide.setAttribute("aria-label", `Analysis ${analysisNumber} of ${followUps.length + 1}`);
+
+      const header = document.createElement("div");
+      header.className = "history-followup-slide-head";
+      const number = document.createElement("span");
+      number.className = "history-followup-number";
+      number.textContent = `Analysis ${analysisNumber}`;
+      const dateLabel = document.createElement("time");
+      dateLabel.className = "history-followup-date";
+      dateLabel.textContent = Number.isNaN(date.getTime()) ? "Date unavailable" : date.toLocaleString();
+      if (!Number.isNaN(date.getTime())) dateLabel.dateTime = date.toISOString();
+      header.append(number, dateLabel);
+
+      const result = document.createElement("div");
+      result.className = "history-followup-result";
+      const resultCopy = document.createElement("div");
+      const label = document.createElement("h4");
+      label.textContent = String(scan.label || "Unknown / uncertain");
+      const mode = document.createElement("p");
+      mode.className = "history-followup-mode";
+      mode.textContent = modeTitle(scan.mode);
+      resultCopy.append(label, mode);
+
+      const score = document.createElement("span");
+      score.className = "history-followup-score";
+      const confidence = Number(scan.confidence);
+      const scoreValue = document.createElement("strong");
+      scoreValue.textContent = Number.isFinite(confidence)
+        ? `${Math.max(0, Math.min(100, Math.round(confidence)))}%`
+        : "—";
+      const scoreCaption = document.createElement("small");
+      scoreCaption.textContent = "Model score";
+      score.append(scoreValue, scoreCaption);
+      result.append(resultCopy, score);
+
+      const guidance = document.createElement("div");
+      guidance.className = "history-followup-guidance";
+      const guidanceTitle = document.createElement("strong");
+      guidanceTitle.textContent = String(scan.guidanceTitle || "Saved result");
+      const guidanceNote = document.createElement("p");
+      guidanceNote.textContent = String(
+        scan.guidanceNote || "No additional notes were saved for this analysis."
+      );
+      guidance.append(guidanceTitle, guidanceNote);
+      slide.append(header, result, guidance);
+      track.append(slide);
+
+      const page = document.createElement("button");
+      page.type = "button";
+      page.dataset.historyFollowUpPage = String(index);
+      page.setAttribute("aria-label", `Show analysis ${analysisNumber}`);
+      pagination.append(page);
+    });
+
+    section.hidden = false;
+    updateHistoryFollowUpSlide(0);
   }
 
   function renderProgressList() {
@@ -2320,15 +2700,15 @@
       const date = new Date(entry.createdAt);
       const day = Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString(undefined, { day: "2-digit" });
       const month = Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString(undefined, { month: "short" });
-      const checkInLabels = { better: "Feeling better", same: "About the same", worse: "Feeling worse", unsure: "Unsure" };
-      const checkInSummary = entry.followUp?.change
-        ? ` · Check-in: ${checkInLabels[entry.followUp.change] || "Saved"}`
+      const followUpCount = scans.filter((scan) => scan.followUpOf === entry.id).length;
+      const followUpSummary = followUpCount
+        ? ` · ${followUpCount} follow-up ${followUpCount === 1 ? "scan" : "scans"}`
         : "";
       return `<article class="tracked-scan-row">
         <div class="tracked-scan-date"><strong>${esc(day)}</strong><small>${esc(month)}</small></div>
         <div class="tracked-scan-info">
           <strong>${esc(title)}</strong>
-          <small>${esc(String(entry.label || "Unknown / uncertain"))} · ${esc(date.toLocaleString())}${esc(checkInSummary)}</small>
+          <small>${esc(String(entry.label || "Unknown / uncertain"))} · ${esc(date.toLocaleString())}${esc(followUpSummary)}</small>
         </div>
         <div class="tracked-scan-meta">
           <span class="tracked-scan-score">${Math.round(Number(entry.confidence) || 0)}% match</span>
@@ -2353,9 +2733,39 @@
   }
 
   const progressDetailOverlay = $("#progress-detail-overlay");
+  let progressFollowUpScanHome = null;
+  let progressFollowUpScanHomeNextSibling = null;
   let progressDetailReturnFocus = null;
 
+  function restoreProgressFollowUpScan() {
+    if (progressFollowUpScanHome) {
+      if (progressFollowUpScanHomeNextSibling?.parentNode === progressFollowUpScanHome) {
+        progressFollowUpScanHome.insertBefore(scanFlow, progressFollowUpScanHomeNextSibling);
+      } else {
+        progressFollowUpScanHome.append(scanFlow);
+      }
+      progressFollowUpScanHome = null;
+      progressFollowUpScanHomeNextSibling = null;
+    }
+    $("#progress-followup-scan-host").hidden = true;
+    $("[data-start-followup-scan]").hidden = false;
+    $("[data-untrack-progress-detail]").hidden = false;
+  }
+
+  function cancelProgressFollowUpScan() {
+    if (!progressFollowUpActive) return;
+    pendingFollowUpParentId = null;
+    historyReturnParentId = null;
+    progressFollowUpActive = false;
+    resetScanFlow();
+    showStep("step-category");
+    restoreProgressFollowUpScan();
+    $("#progress-followup-status").textContent = "Follow-up scan cancelled.";
+    $("[data-start-followup-scan]").focus();
+  }
+
   function closeProgressDetail() {
+    cancelProgressFollowUpScan();
     progressDetailOverlay.classList.remove("is-open");
     progressDetailOverlay.setAttribute("aria-hidden", "true");
     if (!pmOverlay.classList.contains("is-open")) {
@@ -2378,6 +2788,8 @@
     }
     progressDetailReturnFocus = document.activeElement;
     progressDetailOverlay.dataset.scanIndex = String(index);
+    progressDetailOverlay.dataset.scanId = entry.id;
+    $("#progress-followup-status").textContent = "";
     const date = new Date(entry.createdAt);
     const title = entry.mode === "hair"
       ? "Hair & scalp analysis"
@@ -2429,16 +2841,6 @@
     productsSection.hidden = ingredients.length === 0;
     $("#progress-detail-products-title").textContent = String(entry.productTitle || "Ingredients to look for");
     $("#progress-detail-product-note").textContent = String(entry.productDisclaimer || "");
-    const followUp = entry.followUp && typeof entry.followUp === "object" ? entry.followUp : {};
-    $("#progress-followup-change").value = typeof followUp.change === "string" ? followUp.change : "";
-    $("#progress-followup-duration").value = typeof followUp.duration === "string" ? followUp.duration : "";
-    refreshAnimatedDropdown($("#progress-followup-change"));
-    refreshAnimatedDropdown($("#progress-followup-duration"));
-    $("#progress-followup-products").value = typeof followUp.products === "string" ? followUp.products : "";
-    $("#progress-followup-notes").value = typeof followUp.notes === "string" ? followUp.notes : "";
-    $("#progress-followup-saved").textContent = followUp.updatedAt
-      ? `Last saved ${new Date(followUp.updatedAt).toLocaleString()}`
-      : "Not saved yet";
     progressDetailOverlay.classList.add("is-open");
     progressDetailOverlay.setAttribute("aria-hidden", "false");
     document.body.style.overflow = "hidden";
@@ -2461,8 +2863,6 @@
     updateScanCategoryStatus();
     resetScanFlow();
     activeHistoryEntryId = entry.id;
-    switchView("scan");
-    showStep("step-result");
 
     const score = Math.max(0, Math.min(100, Math.round(confidence)));
     const label = String(entry.label || "Unknown / uncertain").replace(/^Uncertain\s*·\s*/i, "");
@@ -2521,12 +2921,86 @@
     productDisclaimer.hidden = ingredients.length === 0 || !entry.productDisclaimer;
     $("#result-confidence").dataset.count = String(score);
     $("#result-confidence").dataset.suffix = "%";
+    renderHistoryFollowUps(entry);
+    updateProgressButton();
+
+    if (!historyResultHomeParent) {
+      historyResultHomeParent = historyResultStep.parentNode;
+      historyResultHomeNextSibling = historyResultStep.nextSibling;
+    }
+    historyDetailSlot.append(historyResultStep);
+    historyResultStep.classList.add("is-active");
+    historyResultStep.removeAttribute("inert");
+    historyResultStep.setAttribute("aria-hidden", "false");
+    $("#history-list").hidden = true;
+    $("#history-pagination").hidden = true;
+    historyDetail.hidden = false;
+    switchView("history");
+    historyReturnParentId = entry.followUpOf || null;
+    $("#history-return-button").textContent = historyReturnParentId
+      ? "← View tracked history"
+      : "← Back to history";
+    $("#history-return-button").hidden = false;
     runCounters($("#step-result"));
     drawRing($(".ring-result", $("#step-result")), score, 0.3);
-    updateProgressButton();
+    historyDetail.scrollIntoView({ block: "start" });
+    $("#history-return-button").focus();
   }
 
   const historyList = $("#history-list");
+  const historyDetail = $("#history-detail");
+  const historyDetailSlot = $("#history-detail-slot");
+  const historyResultStep = $("#step-result");
+  let historyResultHomeParent = null;
+  let historyResultHomeNextSibling = null;
+
+  function restoreHistoryResultToScan() {
+    if (historyResultHomeParent) {
+      if (historyResultHomeNextSibling?.parentNode === historyResultHomeParent) {
+        historyResultHomeParent.insertBefore(historyResultStep, historyResultHomeNextSibling);
+      } else {
+        historyResultHomeParent.append(historyResultStep);
+      }
+      historyResultHomeParent = null;
+      historyResultHomeNextSibling = null;
+    }
+    historyResultStep.classList.remove("is-active");
+    historyResultStep.setAttribute("aria-hidden", "true");
+    historyResultStep.setAttribute("inert", "");
+  }
+
+  function returnToHistoryList() {
+    restoreHistoryResultToScan();
+    historyDetail.hidden = true;
+    historyList.hidden = false;
+    $("#history-return-button").hidden = true;
+    historyReturnParentId = null;
+    renderHistory();
+    historyList.scrollIntoView({ block: "start" });
+    const firstItem = $("[data-history-index]", historyList);
+    if (firstItem) firstItem.focus();
+  }
+
+  $("#history-return-button").addEventListener("click", () => {
+    if (historyReturnParentId) {
+      const parentIndex = getScans().findIndex((scan) => scan.id === historyReturnParentId);
+      if (parentIndex >= 0) {
+        openHistoryResult(parentIndex);
+        return;
+      }
+    }
+    returnToHistoryList();
+  });
+  $("#history-followups-previous").addEventListener("click", () => {
+    updateHistoryFollowUpSlide(activeHistoryFollowUpIndex - 1);
+  });
+  $("#history-followups-next").addEventListener("click", () => {
+    updateHistoryFollowUpSlide(activeHistoryFollowUpIndex + 1);
+  });
+  $("#history-followups-pagination").addEventListener("click", (event) => {
+    const page = event.target.closest("[data-history-follow-up-page]");
+    if (page) updateHistoryFollowUpSlide(Number(page.dataset.historyFollowUpPage));
+  });
   historyList.addEventListener("click", (event) => {
     const item = event.target.closest("[data-history-index]");
     if (item) openHistoryResult(Number(item.dataset.historyIndex));
@@ -2547,34 +3021,23 @@
     const details = event.target.closest("[data-progress-detail-index]");
     if (details) openProgressDetail(Number(details.dataset.progressDetailIndex));
   });
-  $("#progress-followup-form").addEventListener("submit", (event) => {
-    event.preventDefault();
-    const changeSelect = $("#progress-followup-change");
-    const changeDropdown = dropdownBySelect.get(changeSelect);
-    if (!changeSelect.value) {
-      if (changeDropdown) {
-        changeDropdown.trigger.setAttribute("aria-invalid", "true");
-        changeDropdown.trigger.setAttribute("aria-describedby", changeDropdown.error.id);
-        changeDropdown.error.hidden = false;
-        changeDropdown.trigger.focus();
-      }
+
+  function startProgressFollowUpScan() {
+    if (progressFollowUpActive) return;
+    const scanId = progressDetailOverlay.dataset.scanId;
+    const parent = getScans().find((scan) => scan.id === scanId);
+    if (!parent || !parent.tracked) {
+      toast("This tracked analysis is no longer available.");
       return;
     }
-    const scans = getScans();
-    const scan = scans[Number(progressDetailOverlay.dataset.scanIndex)];
-    if (!scan || !scan.tracked) return;
-    scan.followUp = {
-      change: $("#progress-followup-change").value,
-      duration: $("#progress-followup-duration").value,
-      products: $("#progress-followup-products").value.trim(),
-      notes: $("#progress-followup-notes").value.trim(),
-      updatedAt: new Date().toISOString()
-    };
-    localStorage.setItem("skinwise.scans", JSON.stringify(scans));
-    $("#progress-followup-saved").textContent = "Saved just now";
-    renderProgressList();
-  });
+    beginFollowUpScan(parent);
+  }
+
   progressDetailOverlay.addEventListener("click", (event) => {
+    if (event.target.closest("[data-start-followup-scan]")) {
+      startProgressFollowUpScan();
+      return;
+    }
     if (event.target === progressDetailOverlay || event.target.closest("[data-close-progress-detail]")) {
       closeProgressDetail();
     }
