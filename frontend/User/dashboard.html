@@ -12,34 +12,36 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="dashboard.css?v=20261208-dashboard-back-header" />
-  <link rel="stylesheet" href="dashboard.css?v=20261208-dashboard-back-header" />
   <link rel="stylesheet" href="bubble-menu.css?v=20261125-close-icon-selector-fix" />
+  <link rel="stylesheet" href="dashboard-motion.css?v=20261208-history-modal" />
   <link rel="stylesheet" href="../brand.css?v=3" />
   <script src="../brand.js?v=1" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" defer></script>
-  <script src="user.js?v=20261208-scan-entry-reset" defer></script>
+  <script src="user.js?v=20261208-history-modal" defer></script>
+  <script src="dashboard-motion.js?v=20261208-history-modal" defer></script>
   <script src="bubble-menu.js?v=20261125-close-icon-selector-fix" type="module"></script>
-  <script src="ambient-bg.js?v=20261119-smooth-dock" type="module"></script>
+  <script src="ambient-bg.js?v=20261208-renovation" type="module"></script>
 </head>
 <body>
 
 <div class="app" id="app" data-shell="dock">
   <div class="main">
-    <div data-include="components/topbar.html"></div>
+    <div data-include="components/topbar.html?v=20261208-history-modal"></div>
 
     <div class="views" id="views">
-      <div data-include="components/view-overview.html"></div>
-      <div data-include="components/view-scan.html?v=20261208-dashboard-back-nav"></div>
-      <div data-include="components/view-history.html?v=20261208-dashboard-back-nav"></div>
-      <div data-include="components/view-progress.html?v=20261208-dashboard-back-nav"></div>
-      <div data-include="components/view-products.html?v=20261208-dashboard-back-nav"></div>
-      <div data-include="components/view-dermatologists.html?v=20261208-dashboard-back-nav"></div>
-      <div data-include="components/view-settings.html?v=20261208-dashboard-back-nav"></div>
+      <div data-include="components/view-overview.html?v=20261208-renovation"></div>
+      <div data-include="components/view-scan.html?v=20261208-renovation"></div>
+      <div data-include="components/view-history.html?v=20261208-history-modal"></div>
+      <div data-include="components/view-progress.html?v=20261208-renovation"></div>
+      <div data-include="components/view-products.html?v=20261208-renovation"></div>
+      <div data-include="components/view-dermatologists.html?v=20261208-renovation"></div>
+      <div data-include="components/view-settings.html?v=20261208-renovation"></div>
     </div>
   </div>
 </div>
 
 <div data-include="components/progress-detail-modal.html"></div>
+<div data-include="components/history-detail-modal.html?v=20261208-history-modal"></div>
 <div data-include="components/product-modal.html"></div>
 <div data-include="components/toast.html"></div>
 <div id="bubble-root"></div>

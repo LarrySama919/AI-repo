@@ -21,7 +21,7 @@ if (!renderer) {
 }
 
 function start() {
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
@@ -75,9 +75,22 @@ function start() {
   });
 
   const clock = new THREE.Clock();
+  let running = false;
+  let sinceRender = 0;
   function frame() {
+    running = false;
     const delta = Math.min(clock.getDelta(), 0.05);
     const t = clock.elapsedTime;
+    // While the pointer spring is settled the blobs only drift, so ~30fps is
+    // indistinguishable and halves the work for every glass panel above it.
+    const settled = Math.abs(pointer.vx) + Math.abs(pointer.vy) < 0.002
+      && Math.abs(pointerTarget.x - pointer.x) + Math.abs(pointerTarget.y - pointer.y) < 0.002;
+    sinceRender += delta;
+    if (!reduceMotion && settled && sinceRender < 1 / 32) {
+      schedule();
+      return;
+    }
+    sinceRender = 0;
     if (!reduceMotion) {
       pointer.vx += (42 * (pointerTarget.x - pointer.x) - 15 * pointer.vx) * delta;
       pointer.vy += (42 * (pointerTarget.y - pointer.y) - 15 * pointer.vy) * delta;
@@ -93,7 +106,16 @@ function start() {
     group.rotation.y = pointer.x * 0.16;
     group.rotation.x = pointer.y * 0.12;
     renderer.render(scene, camera);
-    if (!reduceMotion && !document.hidden) requestAnimationFrame(frame);
+    schedule();
   }
+  function schedule() {
+    if (reduceMotion || document.hidden || running) return;
+    running = true;
+    requestAnimationFrame(frame);
+  }
+  // Resume after the tab was hidden; previously the loop stopped for good.
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) { clock.getDelta(); schedule(); }
+  });
   frame();
 }
