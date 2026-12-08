@@ -3,22 +3,24 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f7f6f0" />
+    <meta name="theme-color" content="#0b1914" />
     <meta name="description" content="Read the Skinwise prototype privacy overview and learn how account details, photos, and saved check-ins are handled." />
     <title>Privacy Policy — Skinwise</title>
     <link rel="icon" type="image/svg+xml" href="../assets/Cute_SkinWise_Skincare_Mascot_Tube-1.svg?v=1" />
     <link rel="apple-touch-icon" href="../assets/skinwise-mark-180.png?v=3" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="styles.css" />
-    <link rel="stylesheet" href="info-pages.css" />
+    <link rel="stylesheet" href="info2.css?v=1" />
     <link rel="stylesheet" href="../brand.css?v=3" />
     <script src="../brand.js?v=1" defer></script>
     <script src="script.js" defer></script>
   </head>
-  <body class="info-page">
+  <body class="info-page x-privacy">
     <a class="skip-link" href="#main">Skip to content</a>
+    <div class="x-curtain" aria-hidden="true"><img src="assets/skinwise-pet-core.png?v=1" alt="" /><i></i></div>
+    <div class="x-bar" aria-hidden="true"></div>
     <header class="site-header">
       <a class="brand skinwise-brand" href="landing_page.html#top" aria-label="SkinWise home"><span class="skinwise-mark" aria-hidden="true"><img class="skinwise-wordmark" src="../assets/skinwise-logo.gif?v=4" alt="" /></span></a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="main-nav" aria-label="Open menu"><span></span><span></span></button>
@@ -27,66 +29,77 @@
         <div class="header-actions"><a class="header-action header-sign-in" href="../login/login.html">Sign In</a><a class="header-action header-sign-up" href="../login/login.html?mode=signup">Sign Up</a><a class="header-cta" href="landing_page.html#how-it-works">Explore Skinwise</a></div>
       </nav>
     </header>
+    <canvas id="x-field" aria-hidden="true"></canvas>
+    <div class="x-glow" aria-hidden="true"></div>
 
     <main id="main">
-      <section class="info-hero info-hero-compact">
-        <div class="info-wrap info-hero-inner">
-          <div class="eyebrow"><span class="eyebrow-dot"></span> Privacy overview</div>
-          <h1>Your information, <em>explained clearly.</em></h1>
-          <p class="info-lede">A plain-language overview of how this Skinwise prototype handles details you enter, photos you choose, and reports you save.</p>
-          <p class="policy-updated">Prototype overview · Updated November 24, 2026</p>
+      <section class="x-hero is-compact" data-rail="Overview">
+        <div class="x-wrap x-hero-grid">
+          <div>
+            <div class="x-kicker" data-x>Privacy overview</div>
+            <h1 class="x-h1 is-md" data-split>Your information, <em>explained clearly.</em></h1>
+            <p class="x-lede" data-x>A plain-language overview of how this Skinwise prototype handles details you enter, photos you choose, and reports you save.</p>
+            <span class="x-pill" data-x>Prototype overview · Updated November 24, 2026</span>
+          </div>
+          <div class="x-orbit" data-parallax aria-hidden="true"><svg viewBox="-260 -260 520 520"><circle class="ring solid" r="236"/><circle class="ring" r="196"/><circle class="ring solid" r="132"/><circle class="ring" r="96"/><circle class="pulse" r="80"/><circle class="pulse p2" r="80"/><g class="spin" style="--d:24s;animation-delay:-2s"><g transform="translate(132 0)"><circle class="dot" r="9"/><g class="sat" style="--d:24s;animation-delay:-2s"><text x="20" y="5">Account</text></g></g></g><g class="spin" style="--d:34s;animation-delay:-12s"><g transform="translate(196 0)"><circle class="dot alt" r="9"/><g class="sat" style="--d:34s;animation-delay:-12s"><text x="20" y="5">Photo</text></g></g></g><g class="spin" style="--d:46s;animation-delay:-28s"><g transform="translate(236 0)"><circle class="dot" r="9"/><g class="sat" style="--d:46s;animation-delay:-28s"><text x="20" y="5">Reports</text></g></g></g><g class="spin rev" style="--d:46s"><circle class="dot" cx="236" r="4"/><circle class="dot alt" cx="-196" r="3.5"/></g><g class="core"><path d="M0 -64 L54 -42 V8 C54 46 27 68 0 80 C-27 68 -54 46 -54 8 V-42 Z" style="fill:#0f2c25;stroke:var(--acc);stroke-width:2.5"/><path d="M-11 -4 V-16 a11 11 0 0 1 22 0 V-4" style="fill:none;stroke:var(--acc);stroke-width:4;stroke-linecap:round"/><rect x="-19" y="-4" width="38" height="30" rx="7" style="fill:var(--acc)"/><circle cy="9" r="4" style="fill:#0f2c25"/></g></svg></div>
         </div>
-        <div class="hero-orbit hero-orbit-one" aria-hidden="true"></div>
-        <div class="hero-orbit hero-orbit-two" aria-hidden="true"></div>
       </section>
 
-      <div class="info-wrap policy-layout">
-        <aside class="policy-aside">
-          <div class="policy-aside-label">On this page</div>
-          <nav aria-label="Privacy policy sections">
-            <a href="#information">Information you provide</a>
-            <a href="#use">How it is used</a>
-            <a href="#storage">Storage and retention</a>
-            <a href="#choices">Your choices</a>
-            <a href="#changes">Policy updates</a>
-          </nav>
-          <div class="policy-draft-note"><span aria-hidden="true">✳</span><p>This prototype overview is not a substitute for a reviewed privacy notice.</p></div>
+      <div class="x-wrap x-doc">
+        <aside class="x-aside">
+          <div class="x-aside-label">On this page</div>
+          <nav class="x-toc" aria-label="Privacy policy sections"><i></i><a href="#information">Information you provide</a><a href="#use">How information is used</a><a href="#storage">Storage and retention</a><a href="#choices">Your choices</a><a href="#changes">Policy updates</a></nav>
+          <button class="x-switch" type="button" aria-pressed="false" data-quick><i></i><span>Quick read</span></button>
+          <div class="x-note"><b aria-hidden="true"><svg class="x-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></b><p>This prototype overview is not a substitute for a reviewed privacy notice.</p></div>
         </aside>
-        <article class="policy-content">
-          <section class="policy-callout">
-            <span class="callout-icon" aria-hidden="true">i</span>
+        <article class="x-sheet" data-rail="The details">
+          <section class="x-callout">
+            <span class="ic" aria-hidden="true">i</span>
             <p><strong>Please read before sharing personal information.</strong> The site is a prototype. Its public-facing data handling, retention periods, and support channels have not been fully documented here. Avoid uploading sensitive or identifying photos until those details are confirmed.</p>
           </section>
-          <section class="policy-section" id="information">
-            <span class="policy-number">01</span><div><h2>Information you provide</h2>
-              <p>If you create an account, the sign-up page requests your name, email address, and password. If you use a scan feature, the selected image is sent to the existing analysis service to return informational results.</p>
-              <p>Saved scan reports are stored in your browser on your device. Your browser may also store a sign-in token so the account experience can remember your session.</p>
-            </div>
-          </section>
-          <section class="policy-section" id="use">
-            <span class="policy-number">02</span><div><h2>How information is used</h2>
-              <p>The current experience uses account details to provide sign-in and account pages, and uses an uploaded image to prepare the requested analysis response. Saved reports support the history and progress views in the browser.</p>
-              <p>Do not upload a photo of another person unless you have their permission. Avoid including faces, documents, or other details that identify someone when they are not needed for your check-in.</p>
-            </div>
-          </section>
-          <section class="policy-section" id="storage">
-            <span class="policy-number">03</span><div><h2>Storage and retention</h2>
-              <p>Some information is handled by the account and analysis services; saved reports are kept in local browser storage. Clearing the browser’s site data may remove locally saved reports or sign-in details.</p>
-              <p>This prototype does not publish a complete server-side retention schedule or self-service data export and deletion process. Those details should be confirmed before the service is used publicly.</p>
-            </div>
-          </section>
-          <section class="policy-section" id="choices">
-            <span class="policy-number">04</span><div><h2>Your choices</h2>
-              <p>You can choose not to create an account or upload a photo. You can clear local site data through your browser settings, though that does not delete information held by connected services.</p>
-              <p>If you have questions about account or image handling, use the Contact page for the current prototype status. No public support email or connected message-delivery service is configured at this time.</p>
-            </div>
-          </section>
-          <section class="policy-section" id="changes">
-            <span class="policy-number">05</span><div><h2>Policy updates</h2>
-              <p>This overview may change as the prototype evolves. Before a public launch, the service owner should publish a reviewed privacy notice that reflects the production services, vendors, retention practices, and applicable requirements.</p>
-            </div>
-          </section>
-          <div class="policy-end-note">Questions about the prototype? <a href="contact.html">Visit Contact Us <span aria-hidden="true">↗</span></a></div>
+          <div class="x-sections"><span class="x-line-fill" aria-hidden="true"></span>
+            <section class="x-clause" id="information" data-clause>
+              <span class="x-num" aria-hidden="true">01</span>
+              <div>
+                <h2>Information you provide</h2>
+                <p class="x-short">Your name, email and password, a scan image, and reports saved on your device.</p>
+                <div class="x-detail"><div><p>If you create an account, the sign-up page requests your name, email address, and password. If you use a scan feature, the selected image is sent to the existing analysis service to return informational results.</p><p>Saved scan reports are stored in your browser on your device. Your browser may also store a sign-in token so the account experience can remember your session.</p></div></div>
+              </div>
+            </section>
+            <section class="x-clause" id="use" data-clause>
+              <span class="x-num" aria-hidden="true">02</span>
+              <div>
+                <h2>How information is used</h2>
+                <p class="x-short">Account details power sign-in; an image is used only to prepare the analysis you asked for.</p>
+                <div class="x-detail"><div><p>The current experience uses account details to provide sign-in and account pages, and uses an uploaded image to prepare the requested analysis response. Saved reports support the history and progress views in the browser.</p><p>Do not upload a photo of another person unless you have their permission. Avoid including faces, documents, or other details that identify someone when they are not needed for your check-in.</p></div></div>
+              </div>
+            </section>
+            <section class="x-clause" id="storage" data-clause>
+              <span class="x-num" aria-hidden="true">03</span>
+              <div>
+                <h2>Storage and retention</h2>
+                <p class="x-short">Reports live in your browser; there is no published server-side retention schedule yet.</p>
+                <div class="x-detail"><div><p>Some information is handled by the account and analysis services; saved reports are kept in local browser storage. Clearing the browser’s site data may remove locally saved reports or sign-in details.</p><p>This prototype does not publish a complete server-side retention schedule or self-service data export and deletion process. Those details should be confirmed before the service is used publicly.</p></div></div>
+              </div>
+            </section>
+            <section class="x-clause" id="choices" data-clause>
+              <span class="x-num" aria-hidden="true">04</span>
+              <div>
+                <h2>Your choices</h2>
+                <p class="x-short">You can skip the account and the upload, and clear local data any time.</p>
+                <div class="x-detail"><div><p>You can choose not to create an account or upload a photo. You can clear local site data through your browser settings, though that does not delete information held by connected services.</p><p>If you have questions about account or image handling, use the Contact page for the current prototype status. No public support email or connected message-delivery service is configured at this time.</p></div></div>
+              </div>
+            </section>
+            <section class="x-clause" id="changes" data-clause>
+              <span class="x-num" aria-hidden="true">05</span>
+              <div>
+                <h2>Policy updates</h2>
+                <p class="x-short">This overview will change; a reviewed notice is needed before any public launch.</p>
+                <div class="x-detail"><div><p>This overview may change as the prototype evolves. Before a public launch, the service owner should publish a reviewed privacy notice that reflects the production services, vendors, retention practices, and applicable requirements.</p></div></div>
+              </div>
+            </section>
+          </div>
+          <div class="x-end">Questions about the prototype? <a href="contact.html">Visit Contact Us <span aria-hidden="true">↗</span></a></div>
         </article>
       </div>
     </main>
@@ -97,5 +110,8 @@
       <nav class="footer-links" aria-label="Helpful links"><a href="about.html">About us</a><a href="privacy.html" aria-current="page">Privacy</a><a href="contact.html">Contact</a><a href="terms.html">Terms</a><a href="landing_page.html#top">Back to top ↑</a></nav>
       <small>Skinwise is an informational concept and does not provide medical diagnosis or treatment.</small>
     </footer>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+    <script src="info2.js?v=1"></script>
   </body>
 </html>
