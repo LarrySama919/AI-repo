@@ -1,0 +1,23 @@
+/* Page-switch transition: contour-field shader, mascot running along a track, wave on arrival. */
+html.sw-arrive { background: #10231c; }
+html.sw-arrive body > * { visibility: hidden; }
+#sw-transition {
+  position: fixed; inset: 0; z-index: 2147483000; display: none; overflow: hidden; background: #10231c; color: #e8efe3;
+  font-family: "DM Sans", system-ui, sans-serif; pointer-events: auto;
+}
+#sw-transition.is-on { display: block; }
+#sw-transition canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.swt-center { position: absolute; left: 50%; top: 50%; width: min(620px, 84vw); transform: translate(-50%, -46%); text-align: center; }
+.swt-kicker { font: 700 12px/1 "DM Sans", system-ui, sans-serif; letter-spacing: .26em; text-transform: uppercase; color: #9fdcb0; }
+.swt-title { margin: 14px 0 0; font: 400 clamp(54px, 9vw, 112px)/.96 "Instrument Serif", Georgia, serif; font-style: italic; letter-spacing: -.02em; color: #f3f0e4; text-shadow: 0 6px 40px rgba(0, 0, 0, .35); }
+.swt-runner { position: relative; height: 150px; margin-top: 34px; }
+.swt-track { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; border-radius: 999px; background: rgba(232, 239, 227, .16); }
+.swt-fill { position: absolute; inset: 0; border-radius: inherit; transform-origin: 0 50%; transform: scaleX(0); background: linear-gradient(90deg, #9fdcb0, #e8b878 80%, #cc795f); box-shadow: 0 0 22px rgba(159, 220, 176, .55); }
+.swt-ticks { position: absolute; inset: 0; border-radius: inherit; background: repeating-linear-gradient(90deg, rgba(16, 35, 28, .55) 0 2px, transparent 2px 14px); }
+.swt-mascot { position: absolute; left: 0; bottom: -2px; width: 0; height: 0; will-change: transform; }
+.swt-mascot::before { content: ""; position: absolute; left: -62px; bottom: -4px; width: 124px; height: 124px; border-radius: 50%; background: radial-gradient(circle, rgba(243, 240, 228, .96) 0 52%, rgba(243, 240, 228, .0) 72%); }
+.swt-mascot::after { content: ""; position: absolute; left: -38px; bottom: -10px; width: 76px; height: 12px; border-radius: 50%; background: rgba(0, 0, 0, .28); filter: blur(4px); transform: scale(var(--sh, 1)); }
+.swt-mascot img { position: absolute; z-index: 1; left: -136px; bottom: -8px; width: 210px; height: auto; max-width: none; user-select: none; -webkit-user-drag: none; }
+.swt-meta { display: flex; justify-content: space-between; margin-top: 18px; font: 700 11px/1 "DM Sans", system-ui, sans-serif; letter-spacing: .22em; text-transform: uppercase; color: rgba(232, 239, 227, .7); }
+.swt-meta b { font-variant-numeric: tabular-nums; color: #f3f0e4; }
+@media (max-width: 560px) { .swt-runner { height: 120px; } .swt-mascot img { width: 168px; left: -109px; } }

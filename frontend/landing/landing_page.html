@@ -2,6 +2,9 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <script>try{var s=JSON.parse(sessionStorage.getItem("swt")||"null");if(s&&Date.now()-s.t<9000&&!matchMedia("(prefers-reduced-motion: reduce)").matches)document.documentElement.classList.add("sw-arrive")}catch(e){}</script>
+    <link rel="stylesheet" href="transition.css?v=1" />
+    <script src="transition.js?v=2" defer></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f7f6f0" />
     <meta
@@ -10,11 +13,6 @@
     />
     <title>Skinwise — A little more insight into your skin</title>
     <link rel="icon" type="image/svg+xml" href="../assets/Cute_SkinWise_Skincare_Mascot_Tube-1.svg?v=1" />
-    <script>
-      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches && !window.location.hash) {
-        document.documentElement.classList.add("landing-intro-pending");
-      }
-    </script>
     <link rel="icon" type="image/png" href="../assets/skinwise-mark.png?v=3" />
     <link rel="apple-touch-icon" href="../assets/skinwise-mark-180.png?v=3" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -24,52 +22,23 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="styles.css?v=skinwise-scrollbar-27" />
-    <link rel="stylesheet" href="intro-loader.css?v=3" />
     <link rel="stylesheet" href="next.css?v=1" />
     <link rel="stylesheet" href="scrollfx.css?v=1" />
     <link rel="stylesheet" href="landing-x.css?v=6" />
   <link rel="stylesheet" href="../brand.css?v=3" />
   <script src="../brand.js?v=1" defer></script>
     <script src="vendor/gsap.min.js" defer></script>
-    <script src="intro-loader.js?v=3" defer></script>
     <script src="script.js?v=3d4" defer></script>
     <script src="next.js?v=1" defer></script>
     <script src="motion.js?v=skinwise-scrollbar-7" defer></script>
     <script src="scrollfx.js?v=1" defer></script>
-    <script src="landing-x.js?v=3" defer></script>
+    <script src="landing-x.js?v=4" defer></script>
     <script type="importmap">
       { "imports": { "three": "./vendor/three.module.min.js" } }
     </script>
     <script type="module" src="./scan3d.js?v=3d2"></script>
   </head>
   <body class="landing-x">
-    <div class="landing-intro" id="landing-intro">
-      <canvas id="intro-canvas" aria-hidden="true"></canvas>
-      <div class="landing-intro-orbits" aria-hidden="true">
-        <span class="landing-intro-orbit landing-intro-orbit-one"></span>
-        <span class="landing-intro-orbit landing-intro-orbit-two"></span>
-        <span class="landing-intro-orbit landing-intro-orbit-three"></span>
-        <span class="landing-intro-spark landing-intro-spark-one"></span>
-        <span class="landing-intro-spark landing-intro-spark-two"></span>
-      </div>
-      <div class="landing-intro-mark" id="landing-intro-mark" aria-hidden="true">
-        <span class="landing-intro-halo"></span>
-        <img id="landing-intro-logo" alt="" />
-      </div>
-      <div class="landing-intro-caption" aria-hidden="true">
-        <span>SKINWISE</span>
-        <i></i>
-        <span>A LITTLE MORE INSIGHT</span>
-      </div>
-      <div class="intro-loader" role="progressbar" aria-label="Loading Skinwise" aria-valuemin="0" aria-valuemax="100">
-        <div class="intro-runner">
-          <div class="intro-mascot" aria-hidden="true"><canvas></canvas><div class="intro-hello"><img src="assets/skinwise-pet-speech-hello.png" alt="" /></div></div>
-        </div>
-        <div class="intro-track"><div class="intro-fill"></div><span class="intro-flag" aria-hidden="true"></span></div>
-        <div class="intro-status"><span class="intro-label">Loading</span><b class="intro-pct">0%</b></div>
-      </div>
-      <button class="landing-intro-skip" id="landing-intro-skip" type="button">Skip intro <span aria-hidden="true">↗</span></button>
-    </div>
     <header class="site-header">
       <a class="brand skinwise-brand" href="#top" aria-label="SkinWise home">
         <span class="skinwise-mark" aria-hidden="true"><img class="skinwise-wordmark" src="../assets/skinwise-logo.gif?v=4" alt="" /></span>

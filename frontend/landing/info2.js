@@ -100,21 +100,6 @@
   addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
   onScroll();
 
-  // ── Page curtain: wipe out when leaving to another page ────────────
-  const curtain = $(".x-curtain");
-  if (curtain && !reduce) {
-    d.addEventListener("click", (e) => {
-      const a = e.target.closest("a[href]");
-      if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button || a.target === "_blank") return;
-      const u = new URL(a.href, location.href);
-      if (u.origin !== location.origin || (u.pathname === location.pathname && u.hash)) return;
-      e.preventDefault();
-      curtain.classList.add("is-in");
-      setTimeout(() => { location.href = u.href; }, 520);
-    });
-    addEventListener("pageshow", (e) => { if (e.persisted) curtain.style.display = "none"; });
-  }
-
   // ── Magnetic buttons + tilt cards ──────────────────────────────────
   if (fine && !reduce) {
     $$("[data-magnet]").forEach((el) => {

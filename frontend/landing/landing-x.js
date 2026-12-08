@@ -99,24 +99,6 @@
   addEventListener("load", sweep);
   addEventListener("resize", sweep);
 
-  // ── Curtain wipe when leaving to another page ──────────────────────
-  if (!reduce) {
-    const cur = d.createElement("div");
-    cur.className = "x-curtain"; cur.setAttribute("aria-hidden", "true");
-    cur.innerHTML = '<img src="assets/skinwise-pet-core.png" alt="" />';
-    d.body.append(cur);
-    d.addEventListener("click", (e) => {
-      const a = e.target.closest("a[href]");
-      if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button || a.target === "_blank") return;
-      const u = new URL(a.href, location.href);
-      if (u.origin !== location.origin && u.protocol !== "file:") return;
-      if (u.pathname === location.pathname) return;
-      e.preventDefault(); cur.classList.add("is-in");
-      setTimeout(() => { location.href = u.href; }, 520);
-    });
-    addEventListener("pageshow", (e) => { if (e.persisted) cur.classList.remove("is-in"); });
-  }
-
   // ── Magnetic buttons + tilt cards ──────────────────────────────────
   if (fine && !reduce) {
     $$("[data-magnet]").forEach((el) => {
