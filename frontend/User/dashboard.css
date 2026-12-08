@@ -637,7 +637,8 @@ img { max-width: 100%; }
 .recommendation-form .btn-primary:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.3); }
 .recommendation-results { position: sticky; top: 100px; min-height: 260px; }
 #recommendation-empty { min-height: 220px; display: grid; place-items: center; align-content: center; text-align: center; }
-#recommendation-empty[hidden], #recommendation-output[hidden], .doctor-card[hidden], #result-doctor-button[hidden] { display: none !important; }
+#recommendation-empty[hidden], #recommendation-output[hidden], .doctor-card[hidden], #result-doctor-button[hidden],
+.product-card[hidden], #product-grid > [hidden], #tracked-scans-list > [hidden], #history-list > [hidden] { display: none !important; }
 .recommendation-empty-icon { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 14px; border-radius: 50%; background: var(--sage); color: var(--green); }
 #recommendation-empty h3 { margin-bottom: 7px; }
 #recommendation-empty p { max-width: 250px; color: var(--ink-soft); font-size: 12px; line-height: 1.6; }

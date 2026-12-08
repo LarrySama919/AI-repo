@@ -1741,6 +1741,8 @@
         button.append(name, count);
         productCategoryGrid.append(button);
       });
+      // A search typed while the categories were loading owns the grid and status.
+      if (productIngredientSearch.value.trim()) return;
       if (!categories.length) {
         productCatalogStatus.textContent = "No product categories are available yet.";
         return;
@@ -1748,6 +1750,7 @@
       await selectProductCategory(categories[0].category_id);
     } catch (error) {
       productCategoryGrid.replaceChildren();
+      if (productIngredientSearch.value.trim()) return;
       productCatalogStatus.textContent = error.message || "Product categories are temporarily unavailable.";
     }
   }
