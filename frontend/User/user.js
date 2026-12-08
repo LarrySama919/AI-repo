@@ -638,6 +638,7 @@
   /* ---------------- view switching ---------------- */
   let currentView = "overview";
   let viewTween = null;
+  const viewHistory = [];
 
   function animateViewIn(view) {
     const cards = $$("[data-anim='card']", view);
@@ -731,12 +732,18 @@
     }
   }
 
-  function switchView(name) {
+  function switchView(name, options = {}) {
     if (viewTween) viewTween.progress(1);
     const outgoing = $(".view.is-active");
     const incoming = $("#view-" + name);
     if (!incoming || incoming === outgoing) return;
 
+    if (name === "scan" && currentView !== "scan" && !progressFollowUpActive) {
+      resetScanForViewEntry();
+    }
+    if (currentView !== name && !options.fromBack) {
+      viewHistory.push(currentView);
+    }
     currentView = name;
     if (name !== "overview" && ghostDrift) { ghostDrift.kill(); ghostDrift = null; }
     history.replaceState(null, "", "#" + name);
@@ -758,6 +765,24 @@
       }});
     } else show();
   }
+
+  window.addEventListener("hashchange", () => {
+    const name = location.hash.slice(1);
+    if (name === "scan-start") {
+      beginScan();
+    } else if (name && $("#view-" + name)) {
+      switchView(name);
+    } else if (!name || name === "overview") {
+      switchView("overview");
+    }
+  });
+
+  $$("[data-dashboard-back]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const previous = viewHistory.pop() || "overview";
+      switchView(previous, { fromBack: true });
+    });
+  });
 
   document.addEventListener("click", (e) => {
     const productGuide = e.target.closest("[data-product-guide]");
@@ -1829,6 +1854,21 @@
     const doctorButton = $("#result-doctor-button");
     if (doctorButton) doctorButton.hidden = true;
     $("#result-summary").textContent = `${modeTitle(scanMode)} · Ready for review`;
+    scanStepIndex = 0;
+    setProgress();
+  }
+
+  function resetScanForViewEntry() {
+    resetScanFlow();
+    scanPhaseViewport.hidden = false;
+    $$(".scan-step", scanFlow).forEach((step) => {
+      const isFirstStep = step.id === "step-category";
+      step.classList.toggle("is-active", isFirstStep);
+      step.setAttribute("aria-hidden", String(!isFirstStep));
+      if (isFirstStep) step.removeAttribute("inert");
+      else step.setAttribute("inert", "");
+      gsap.set(step, { clearProps: "opacity,transform,filter" });
+    });
     scanStepIndex = 0;
     setProgress();
   }
