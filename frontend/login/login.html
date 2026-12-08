@@ -8,19 +8,15 @@
     <title>Sign in — Skinwise</title>
     <link rel="icon" type="image/svg+xml" href="../assets/Cute_SkinWise_Skincare_Mascot_Tube-1.svg?v=1" />
     <link rel="apple-touch-icon" href="../assets/skinwise-mark-180.png?v=3" />
-    <script>
-      document.documentElement.classList.add("auth-motion-pending");
-      window.authMotionFallback = window.setTimeout(() => document.documentElement.classList.remove("auth-motion-pending"), 2400);
-    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="login.css?v=reset-dialog" />
+    <link rel="stylesheet" href="login.css?v=auth-v4" />
     <link rel="stylesheet" href="../brand.css?v=3" />
     <script src="../brand.js?v=1" defer></script>
-    <script src="login.js?v=reset-dialog" defer></script>
+    <script src="login.js?v=auth-v4" defer></script>
   </head>
-  <body class="auth-page">
+  <body class="auth-page" data-view="login">
     <div class="auth-background" aria-hidden="true">
       <img class="auth-grid-paper" src="../User/assets/grid_paper.png" alt="" />
       <img class="auth-wave auth-wave--top" src="../User/assets/up_border.png" alt="" />
@@ -38,10 +34,11 @@
         <div class="auth-card-cap">
           <h2 id="auth-title">Welcome back</h2>
         </div>
-        <div class="auth-form-wrap">
-          <div class="form-eyebrow">Welcome to skinwise</div>
+        <div class="auth-form-wrap" id="auth-form-wrap">
+          <div class="form-eyebrow" id="auth-eyebrow">Welcome to skinwise</div>
           <p class="form-intro" id="auth-intro">Sign in to continue to your personal skin space.</p>
 
+          <!-- Sign in / create account -->
           <form class="auth-form" id="auth-form">
             <div class="field-group" id="name-group" hidden>
               <label for="full-name">Your name</label>
@@ -68,6 +65,11 @@
                 <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" minlength="8" maxlength="128" required />
                 <button class="password-toggle" type="button" data-password-toggle aria-label="Show password" aria-pressed="false">Show</button>
               </div>
+              <p class="caps-hint" hidden>Caps Lock is on</p>
+              <div class="strength" data-strength-for="password" hidden>
+                <div class="strength-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+                <p class="strength-text" aria-live="polite">Use at least 12 characters</p>
+              </div>
             </div>
 
             <div class="field-group confirm-group" id="confirm-group" hidden>
@@ -75,8 +77,10 @@
               <div class="password-wrap">
                 <svg class="field-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
                 <input id="confirm-password" name="confirmPassword" type="password" autocomplete="new-password" placeholder="Enter your password again" minlength="12" maxlength="128" />
+                <svg class="match-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 6 9 17l-5-5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 <button class="password-toggle" type="button" data-password-toggle aria-label="Show password" aria-pressed="false">Show</button>
               </div>
+              <p class="caps-hint" hidden>Caps Lock is on</p>
             </div>
 
             <label class="remember-row" id="remember-row">
@@ -85,10 +89,25 @@
               <span>Remember me</span>
             </label>
 
-            <button class="submit-button" type="submit"><span id="submit-label">Sign in</span><span aria-hidden="true">→</span></button>
+            <button class="submit-button" type="submit"><span class="btn-label" id="submit-label">Sign in</span><span class="submit-arrow" aria-hidden="true">→</span></button>
             <p class="form-message" id="form-message" role="status" aria-live="polite"></p>
           </form>
 
+          <!-- Forgot password -->
+          <form class="auth-form" id="reset-form" novalidate hidden>
+            <div class="field-group">
+              <label for="reset-email">Email address</label>
+              <div class="input-icon-wrap">
+                <svg class="field-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="m4.5 7 7.5 6 7.5-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <input id="reset-email" name="email" type="email" autocomplete="email" maxlength="255" placeholder="you@example.com" aria-describedby="reset-status" required />
+              </div>
+              <p class="auth-inline-status" id="reset-status" role="status"></p>
+              <p class="auth-announcement" id="reset-progress" role="status"></p>
+            </div>
+            <button class="submit-button reset-submit" type="submit"><span class="btn-label" id="send-code-label">Send code</span><span class="submit-arrow" aria-hidden="true">→</span></button>
+          </form>
+
+          <!-- One-time code -->
           <form class="auth-form" id="otp-form" novalidate hidden>
             <div class="field-group">
               <label for="otp-code">6-digit code</label>
@@ -107,38 +126,55 @@
               <p class="auth-announcement" id="otp-progress" role="status"></p>
             </div>
             <div class="otp-meta">
-              <p id="otp-timer" role="timer"></p>
+              <div class="otp-clock">
+                <p id="otp-timer" role="timer"></p>
+                <span class="otp-clock-track" aria-hidden="true"><span class="otp-clock-fill" id="otp-clock-fill"></span></span>
+              </div>
               <button class="otp-link" id="resend-code" type="button">Resend code</button>
             </div>
-            <button class="otp-submit" id="verify-code" type="submit">Verify and sign in</button>
+            <button class="submit-button otp-submit" id="verify-code" type="submit"><span class="btn-label">Verify and sign in</span><span class="submit-arrow" aria-hidden="true">→</span></button>
             <div class="otp-navigation">
-              <a class="otp-link" href="login.html" id="back-to-login">Back to sign in</a>
-              <button class="otp-link" type="button" id="otp-restart" data-reset-restart hidden>Start over</button>
+              <button class="otp-link" type="button" id="otp-restart" data-reset-restart hidden>Use a different email</button>
             </div>
           </form>
 
+          <!-- New password -->
           <form class="auth-form" id="new-password-form" novalidate hidden>
             <div class="field-group">
               <label for="new-password">New password</label>
-              <input id="new-password" name="new_password" type="password" autocomplete="new-password" minlength="12" maxlength="128" aria-describedby="auth-intro new-password-status" required />
+              <div class="password-wrap">
+                <svg class="field-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+                <input id="new-password" name="new_password" type="password" autocomplete="new-password" placeholder="At least 12 characters" minlength="12" maxlength="128" aria-describedby="auth-intro new-password-status" required />
+                <button class="password-toggle" type="button" data-password-toggle aria-label="Show password" aria-pressed="false">Show</button>
+              </div>
+              <p class="caps-hint" hidden>Caps Lock is on</p>
+              <div class="strength" data-strength-for="new-password">
+                <div class="strength-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+                <p class="strength-text" aria-live="polite">Use at least 12 characters</p>
+              </div>
             </div>
             <div class="field-group">
               <label for="new-password-confirm">Confirm new password</label>
-              <input id="new-password-confirm" name="confirm_password" type="password" autocomplete="new-password" minlength="12" maxlength="128" aria-describedby="new-password-status" required />
+              <div class="password-wrap">
+                <svg class="field-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+                <input id="new-password-confirm" name="confirm_password" type="password" autocomplete="new-password" placeholder="Enter it again" minlength="12" maxlength="128" aria-describedby="new-password-status" required />
+                <svg class="match-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 6 9 17l-5-5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <button class="password-toggle" type="button" data-password-toggle aria-label="Show password" aria-pressed="false">Show</button>
+              </div>
             </div>
-            <button class="submit-button" id="save-password" type="submit">Update password</button>
+            <button class="submit-button" id="save-password" type="submit"><span class="btn-label">Update password</span><span class="submit-arrow" aria-hidden="true">→</span></button>
             <p class="form-message recovery-status" id="new-password-status" role="status"></p>
-            <div class="recovery-actions">
-              <button class="forgot-link" type="button" data-reset-restart>Start password reset again</button>
-              <a class="forgot-link" href="login.html">Back to sign in</a>
+            <div class="otp-navigation">
+              <button class="otp-link" type="button" data-reset-restart>Request a new code</button>
             </div>
           </form>
 
-          <p class="auth-switch" id="auth-switch">New to Skinwise? <a href="login.html?mode=signup">Create an account</a></p>
+          <p class="auth-switch" id="auth-switch"><span id="auth-switch-text">New to Skinwise?</span> <a href="login.html?mode=signup" id="auth-switch-link">Create an account</a></p>
           <div class="auth-footnote">Private by design <i></i> Informational, not a diagnosis</div>
         </div>
         <div class="auth-bottom-tab" id="forgot-tab">
           <button class="forgot-link" id="forgot-password" type="button">Forgot password?</button>
+          <button class="forgot-link" id="back-to-login" type="button" hidden><span aria-hidden="true">←</span> Back to sign in</button>
         </div>
       </section>
     </main>
@@ -148,24 +184,5 @@
       <span>Take good care, at your own pace.</span>
       <a href="../landing/about.html">About Skinwise</a>
     </footer>
-
-    <dialog class="reset-dialog" id="reset-dialog" aria-labelledby="reset-title" aria-describedby="reset-description">
-      <div class="reset-dialog-card">
-        <h2 id="reset-title">Reset your password</h2>
-        <p class="reset-description" id="reset-description">We’ll email you a code to reset your password.</p>
-        <form class="reset-form" id="reset-form" novalidate>
-          <div>
-            <label for="reset-email">Email address</label>
-            <input id="reset-email" name="email" type="email" autocomplete="email" maxlength="255" placeholder="you@example.com" aria-describedby="reset-status" required />
-            <p class="auth-inline-status" id="reset-status" role="status"></p>
-            <p class="auth-announcement" id="reset-progress" role="status"></p>
-          </div>
-          <div class="reset-actions">
-            <button class="reset-cancel" type="button" data-reset-close>Cancel</button>
-            <button class="reset-submit" type="submit"><span id="send-code-label">Send reset code</span></button>
-          </div>
-        </form>
-      </div>
-    </dialog>
   </body>
 </html>

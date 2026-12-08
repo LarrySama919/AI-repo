@@ -14,6 +14,18 @@
       "port": 8000
     },
     {
+      "name": "frontend-static-abs",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8020",
+        "--directory",
+        "D:/AI Project/AI-repo/frontend"
+      ],
+      "port": 8020
+    },
+    {
       "name": "frontend-static-alt",
       "runtimeExecutable": "python",
       "runtimeArgs": [

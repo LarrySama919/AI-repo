@@ -7,6 +7,29 @@
     </div>
     <button class="btn-primary" id="quick-scan" type="button">Start skin analysis →</button>
   </div>
+  <section class="pulse-strip" aria-label="Your activity at a glance">
+    <button class="pulse-tile" type="button" data-anim="card" data-view-jump="history">
+      <span class="pulse-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="19" height="5" rx="1.5"/><path d="M4.5 8.5v10a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-10M10 12.5h4"/></svg></span>
+      <small>Saved analyses</small>
+      <strong class="count" id="pulse-total" data-count="0">0</strong>
+    </button>
+    <button class="pulse-tile" type="button" data-anim="card" data-view-jump="progress">
+      <span class="pulse-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16Z"/></svg></span>
+      <small>Tracked in progress</small>
+      <strong class="count" id="pulse-tracked" data-count="0">0</strong>
+    </button>
+    <button class="pulse-tile pulse-tile--clay" type="button" data-anim="card" data-view-jump="history">
+      <span class="pulse-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg></span>
+      <small>Latest model score</small>
+      <strong id="pulse-latest">—</strong>
+    </button>
+    <button class="pulse-tile pulse-tile--clay" type="button" data-anim="card" data-view-jump="scan">
+      <span class="pulse-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2.5v3M8 2.5v3M3 10h18"/></svg></span>
+      <small>Last analysis</small>
+      <strong id="pulse-last">Not yet</strong>
+    </button>
+  </section>
+
   <div class="module-grid" aria-label="Available modules">
     <article class="card module-card" data-anim="card" data-view-jump="scan">
       <span class="module-number">01</span>

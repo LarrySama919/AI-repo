@@ -646,15 +646,15 @@
     if (heading) {
       gsap.fromTo(
         heading,
-        { y: 30, opacity: 0, rotateX: -12, transformPerspective: 800, filter: "blur(6px)" },
-        { y: 0, opacity: 1, rotateX: 0, filter: "blur(0px)", duration: 0.6, ease: "power3.out", clearProps: "transform,filter,opacity" }
+        { y: 14, opacity: 0 },
+        { y: 0, opacity: 1, duration: 0.5, ease: "power3.out", clearProps: "transform,opacity" }
       );
     }
     if (cards.length) {
       gsap.fromTo(
         cards,
-        { y: 46, opacity: 0, scale: 0.9, rotateX: -14, transformPerspective: 900, filter: "blur(8px)" },
-        { y: 0, opacity: 1, scale: 1, rotateX: 0, filter: "blur(0px)", duration: 0.75, stagger: 0.075, delay: 0.08, ease: "back.out(1.4)", clearProps: "transform,filter,opacity" }
+        { y: 28, opacity: 0, scale: 0.97 },
+        { y: 0, opacity: 1, scale: 1, duration: 0.7, stagger: 0.06, delay: 0.1, ease: "expo.out", clearProps: "transform,opacity" }
       );
     }
     if (view.id === "view-overview") {
@@ -732,11 +732,15 @@
     }
   }
 
+  // Order of the section rail; transitions slide in the direction you travel.
+  const VIEW_ORDER = ["overview", "scan", "history", "progress", "products", "dermatologists", "settings"];
+
   function switchView(name, options = {}) {
     if (viewTween) viewTween.progress(1);
     const outgoing = $(".view.is-active");
     const incoming = $("#view-" + name);
     if (!incoming || incoming === outgoing) return;
+    const dir = VIEW_ORDER.indexOf(name) >= VIEW_ORDER.indexOf(currentView) ? 1 : -1;
 
     if (name === "scan" && currentView !== "scan" && !progressFollowUpActive) {
       resetScanForViewEntry();
@@ -754,12 +758,13 @@
       if (outgoing?.contains(document.activeElement)) focusVisibleHeading(incoming);
       outgoing?.classList.remove("is-active");
       window.scrollTo({ top: 0, behavior: "instant" });
+      gsap.fromTo(incoming, { x: 34 * dir, opacity: 0 }, { x: 0, opacity: 1, duration: 0.55, ease: "expo.out", clearProps: "transform,opacity" });
       animateViewIn(incoming);
     };
 
     if (outgoing) {
-      viewTween = gsap.to(outgoing, { opacity: 0, y: -26, scale: 0.98, filter: "blur(10px)", duration: 0.3, ease: "power3.in", onComplete: () => {
-        gsap.set(outgoing, { clearProps: "opacity,transform,filter" });
+      viewTween = gsap.to(outgoing, { opacity: 0, x: -24 * dir, duration: 0.2, ease: "power2.in", onComplete: () => {
+        gsap.set(outgoing, { clearProps: "opacity,transform" });
         viewTween = null;
         show();
       }});
@@ -1113,6 +1118,8 @@
         card.dataset.location = location;
         card.dataset.search = [doctor.display_name, doctor.specialties, doctor.address, location, doctor.clinic_name].join(" ").toLowerCase();
         card.querySelector("h3").textContent = doctor.display_name;
+        const avatar = card.querySelector(".doctor-avatar");
+        if (avatar) avatar.textContent = initialsFor(String(doctor.display_name || "").replace(/^dr\.?\s+/i, "") || "Dr");
         card.querySelector(".doctor-profile p").textContent = doctor.specialties;
         card.querySelector(".doctor-meta").textContent = location;
         card.querySelector(".doctor-clinic strong").textContent = doctor.clinic_name;
@@ -1882,6 +1889,7 @@
       if (!progressFollowUpActive) {
         restoreHistoryResultToScan();
         historyDetail.hidden = true;
+        document.body.classList.remove("history-modal-open");
         historyList.hidden = false;
         $("#history-return-button").hidden = true;
         historyReturnParentId = null;
@@ -2460,11 +2468,14 @@
       areaEl.setAttribute("d", `${d} L ${coords[coords.length - 1][0].toFixed(1)} ${base} L ${coords[0][0].toFixed(1)} ${base} Z`);
       areaEl.style.opacity = "1";
 
-      coords.forEach(([x, y]) => {
+      coords.forEach(([x, y], i) => {
         const dot = document.createElementNS(SVG_NS, "circle");
         dot.setAttribute("cx", x.toFixed(1));
         dot.setAttribute("cy", y.toFixed(1));
         dot.setAttribute("r", "4.6");
+        dot.dataset.value = String(Math.round(confs[i]));
+        dot.dataset.date = new Date(pts[i].createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+        dot.dataset.label = String(pts[i].label || "");
         dot.style.opacity = "1";
         dotsG.appendChild(dot);
       });
@@ -2493,6 +2504,35 @@
       lineEl.style.strokeDasharray = "2 10";
       lineEl.style.strokeDashoffset = "0";
       $("#trend-sub").textContent = "No analyses yet — this line draws itself from your saved scans.";
+    }
+
+    /* at-a-glance strip */
+    const pulseTotal = $("#pulse-total");
+    if (pulseTotal) {
+      pulseTotal.dataset.count = scans.length;
+      pulseTotal.textContent = scans.length;
+      const pulseTracked = $("#pulse-tracked");
+      const trackedTotal = scans.filter((s) => s.tracked).length;
+      pulseTracked.dataset.count = trackedTotal;
+      pulseTracked.textContent = trackedTotal;
+      const newest = scans[0];
+      const pulseLatest = $("#pulse-latest");
+      const pulseLast = $("#pulse-last");
+      if (newest) {
+        const score = Math.round(Math.min(100, Math.max(0, Number(newest.confidence) || 0)));
+        pulseLatest.classList.add("count");
+        pulseLatest.dataset.count = score;
+        pulseLatest.dataset.suffix = "%";
+        pulseLatest.textContent = score + "%";
+        const when = new Date(newest.createdAt);
+        pulseLast.textContent = Number.isNaN(when.getTime())
+          ? "Unknown"
+          : when.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+      } else {
+        pulseLatest.classList.remove("count");
+        pulseLatest.textContent = "—";
+        pulseLast.textContent = "Not yet";
+      }
     }
 
     /* scan mix donut */
@@ -2727,7 +2767,7 @@
       ? new Date(trackedScans[0].entry.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })
       : "No scans yet";
     if (!trackedScans.length) {
-      list.innerHTML = '<div class="tracked-scans-empty"><span class="tracked-scans-empty-icon" aria-hidden="true">✦</span><strong>Your timeline starts here</strong><p>Open any scan result and choose “Track progress” to add one.</p></div>';
+      list.innerHTML = '<div class="tracked-scans-empty"><span class="tracked-scans-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16Z"/><path d="M12 7v6M9 10h6"/></svg></span><strong>Your timeline starts here</strong><p>Open any scan result and choose “Track progress” to add one.</p></div>';
       setupPagination(list, $("#progress-pagination"), { threshold: 6, pageSize: 6 });
       return;
     }
@@ -2972,19 +3012,27 @@
     historyResultStep.classList.add("is-active");
     historyResultStep.removeAttribute("inert");
     historyResultStep.setAttribute("aria-hidden", "false");
-    $("#history-list").hidden = true;
-    $("#history-pagination").hidden = true;
-    historyDetail.hidden = false;
     switchView("history");
     historyReturnParentId = entry.followUpOf || null;
-    $("#history-return-button").textContent = historyReturnParentId
-      ? "← View tracked history"
-      : "← Back to history";
-    $("#history-return-button").hidden = false;
+    $("#history-return-button").textContent = "← View tracked history";
+    $("#history-return-button").hidden = !historyReturnParentId;
+    const savedAt = new Date(entry.createdAt);
+    $("#history-detail-title").textContent = Number.isNaN(savedAt.getTime())
+      ? modeTitle(entry.mode)
+      : `${modeTitle(entry.mode)} · ${savedAt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`;
+    // Saved analyses open as a modal over the history list.
+    if (historyDetail.hidden) {
+      const opener = document.activeElement;
+      historyDetailOpener = opener && opener !== document.body ? opener : null;
+    }
+    clearTimeout(historyDetailCloseTimer);
+    historyDetail.classList.remove("is-closing");
+    historyDetail.hidden = false;
+    document.body.classList.add("history-modal-open");
+    $(".history-detail-body", historyDetail).scrollTop = 0;
     runCounters($("#step-result"));
     drawRing($(".ring-result", $("#step-result")), score, 0.3);
-    historyDetail.scrollIntoView({ block: "start" });
-    $("#history-return-button").focus();
+    $("[data-close-history-detail]", historyDetail).focus({ preventScroll: true });
   }
 
   const historyList = $("#history-list");
@@ -2993,6 +3041,8 @@
   const historyResultStep = $("#step-result");
   let historyResultHomeParent = null;
   let historyResultHomeNextSibling = null;
+  let historyDetailOpener = null;
+  let historyDetailCloseTimer = 0;
 
   function restoreHistoryResultToScan() {
     if (historyResultHomeParent) {
@@ -3010,16 +3060,41 @@
   }
 
   function returnToHistoryList() {
+    clearTimeout(historyDetailCloseTimer);
     restoreHistoryResultToScan();
     historyDetail.hidden = true;
+    historyDetail.classList.remove("is-closing");
+    document.body.classList.remove("history-modal-open");
     historyList.hidden = false;
     $("#history-return-button").hidden = true;
     historyReturnParentId = null;
     renderHistory();
-    historyList.scrollIntoView({ block: "start" });
-    const firstItem = $("[data-history-index]", historyList);
-    if (firstItem) firstItem.focus();
+    const opener = historyDetailOpener;
+    historyDetailOpener = null;
+    if (currentView !== "history") return;
+    // renderHistory rebuilds the list, so refocus the matching card when possible.
+    const index = opener?.dataset?.historyIndex;
+    const target = (index != null && $(`[data-history-index="${index}"]`, historyList))
+      || (opener?.isConnected ? opener : null)
+      || $("[data-history-index]", historyList);
+    target?.focus({ preventScroll: true });
   }
+
+  // User-initiated close: let the modal fade out before its content moves back.
+  function closeHistoryDetail() {
+    if (historyDetail.hidden || historyDetail.classList.contains("is-closing")) return;
+    historyDetail.classList.add("is-closing");
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    historyDetailCloseTimer = setTimeout(returnToHistoryList, reduce ? 0 : 220);
+  }
+
+  $("[data-close-history-detail]", historyDetail).addEventListener("click", closeHistoryDetail);
+  historyDetail.addEventListener("click", (event) => {
+    if (event.target === historyDetail) closeHistoryDetail();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !historyDetail.hidden) closeHistoryDetail();
+  });
 
   $("#history-return-button").addEventListener("click", () => {
     if (historyReturnParentId) {
@@ -3124,4 +3199,7 @@
     else if (initial && initial !== "overview" && $("#view-" + initial)) switchView(initial);
     else animateViewIn($("#view-overview"));
   })();
+
+  window.skinwiseReady = true;
+  document.dispatchEvent(new CustomEvent("skinwise:ready"));
 })();
