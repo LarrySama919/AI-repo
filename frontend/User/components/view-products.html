@@ -8,11 +8,19 @@
     <button class="dashboard-back btn-ghost" type="button" data-dashboard-back>← Back</button>
   </div>
   <div class="product-search">
-    <label for="product-ingredient-search">Search products by ingredient</label>
-    <input id="product-ingredient-search" type="search" maxlength="100" placeholder="Try niacinamide, glycerin, or zinc oxide" autocomplete="off">
+    <label for="product-ingredient-search">Search the product guide</label>
+    <div class="product-search-control">
+      <input id="product-ingredient-search" type="search" maxlength="100" placeholder="Search name, category, description, or ingredients" autocomplete="off" aria-controls="product-grid">
+      <button class="product-search-clear" id="product-search-clear" type="button" aria-label="Clear search" hidden>Clear</button>
+    </div>
   </div>
-  <div class="product-category-grid" id="product-category-grid" role="group" aria-label="Product categories" aria-live="polite"></div>
+  <div class="product-category-grid" id="product-category-grid" role="group" aria-label="Filter products by category" aria-live="polite"></div>
   <p class="product-catalog-status" id="product-catalog-status" role="status" aria-live="polite">Loading product categories…</p>
   <div class="product-grid" id="product-grid" aria-live="polite"></div>
+  <div class="product-empty-state" id="product-empty-state" role="status" hidden>
+    <strong>No matching products</strong>
+    <p>Try another search or category, or reset your filters to browse the full guide.</p>
+    <button class="btn-ghost" id="product-reset-filters" type="button">Reset filters</button>
+  </div>
   <nav class="pagination" id="products-pagination" aria-label="Product pages" hidden></nav>
 </section>

@@ -118,6 +118,7 @@
       };
     },
     "delete-sample-product": (name) => ({ title: `Remove ${name}?`, copy: "This removes the item from the current product view only. It will not change product records stored in the database.", ok: "Remove product" }),
+    "delete-product-category": (name) => ({ title: `Delete ${name}?`, copy: "Products in this category will be archived and removed from the User Product Guide. Their review history will be retained.", ok: "Delete category" }),
     "hide-review": (name) => ({ title: `Hide ${name}?`, copy: "Hide a review only for a clear platform rule violation. Choose the rule that applies.", ok: "Hide review" }),
     hide: () => ({ title: "Hide this review?", copy: "Only hide a review when it breaks a rule. A low rating or honest criticism is not a reason to hide it. Administrators can restore a hidden review later.", ok: "Hide review" })
   };
@@ -140,7 +141,7 @@
 
     event.stopImmediatePropagation();
     const row = button.closest("tr, .review-entry");
-    const name = button.dataset.user || button.dataset.productName
+    const name = button.dataset.categoryName || button.dataset.user || button.dataset.productName
       || row?.querySelector("td strong, .review-head strong")?.textContent || "this record";
     const confirmation = await ask({
       ...COPY[action](name),
@@ -481,13 +482,6 @@
   };
   if (colorScheme.addEventListener) colorScheme.addEventListener("change", onSystemThemeChange);
   else colorScheme.addListener(onSystemThemeChange);
-
-  document.addEventListener("keydown", (event) => {
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    }
-  }, true);
 
   const overview = app.querySelector("#view-overview");
   if (!overview) return;

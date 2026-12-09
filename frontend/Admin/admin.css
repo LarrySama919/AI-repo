@@ -1179,11 +1179,6 @@
   color: var(--ink-soft) !important;
 }
 
-.app[data-profile-role="admin"] .pro-command-trigger,
-.app[data-profile-role="admin"] .pro-command-dialog {
-  display: none !important;
-}
-
 .app[data-profile-role="admin"] {
   background-image:
     radial-gradient(ellipse at 9% 8%, rgba(127, 174, 138, .62), transparent 34rem),

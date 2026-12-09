@@ -954,7 +954,7 @@ def admin_product_categories(_admin: dict = Depends(require_admin)):
         with database_connection() as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
-                    "SELECT category_name FROM product_categories ORDER BY category_name"
+                    "SELECT category_id, category_name FROM product_categories ORDER BY category_name"
                 )
                 categories = cursor.fetchall()
         return {"categories": categories}
@@ -988,7 +988,7 @@ def admin_sync_product_categories(
                         (category,),
                     )
                 cursor.execute(
-                    "SELECT category_name FROM product_categories ORDER BY category_name"
+                    "SELECT category_id, category_name FROM product_categories ORDER BY category_name"
                 )
                 saved_categories = cursor.fetchall()
             connection.commit()
@@ -998,6 +998,52 @@ def admin_sync_product_categories(
     except Exception:
         logger.exception("Admin product categories could not be synchronized.")
         raise HTTPException(status_code=503, detail="Product categories could not be synchronized.") from None
+
+
+@app.delete("/api/admin/product-categories/{category_id}")
+def admin_delete_product_category(
+    category_id: int = Path(..., gt=0),
+    admin: dict = Depends(require_admin),
+):
+    """Remove a category and archive its products while retaining review history."""
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT category_name FROM product_categories WHERE category_id = %s FOR UPDATE",
+                    (category_id,),
+                )
+                category = cursor.fetchone()
+                if category is None:
+                    raise HTTPException(status_code=404, detail="Product category not found.")
+                cursor.execute(
+                    "UPDATE products SET is_active = 0 WHERE category_id = %s",
+                    (category_id,),
+                )
+                archived_products = cursor.rowcount
+                cursor.execute(
+                    "DELETE FROM product_categories WHERE category_id = %s",
+                    (category_id,),
+                )
+                write_audit_log(
+                    cursor,
+                    admin["user_id"],
+                    "product_category_deleted",
+                    "product_category",
+                    category_id,
+                    {"category_name": category["category_name"], "archived_products": archived_products},
+                )
+            connection.commit()
+        return {
+            "category_id": category_id,
+            "category_name": category["category_name"],
+            "archived_products": archived_products,
+        }
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Admin could not delete product category %s.", category_id)
+        raise HTTPException(status_code=503, detail="The product category could not be deleted.") from None
 
 
 @app.get("/api/admin/products")

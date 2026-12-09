@@ -456,6 +456,38 @@ body::-webkit-scrollbar-thumb:hover {
   font: 500 14px var(--body);
 }
 
+.app[data-profile-role="admin"] .pro-command-close {
+  display: grid;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--pro-line);
+  border-radius: 9px;
+  background: var(--surface, #fff);
+  color: var(--text-soft, #64716a);
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.app[data-profile-role="admin"] .pro-command-close .ico {
+  width: 16px;
+  height: 16px;
+}
+
+.app[data-profile-role="admin"] .pro-command-close:hover,
+.app[data-profile-role="admin"] .pro-command-close:focus-visible {
+  border-color: var(--primary, #324f43);
+  background: var(--surface-hover, #f0f4ef);
+  color: var(--text, #243932);
+}
+
+.app[data-profile-role="admin"] .pro-command-close:focus-visible {
+  outline: 2px solid var(--primary, #324f43);
+  outline-offset: 2px;
+}
+
 .app[data-profile-role="admin"] .pro-command-heading,
 .app[data-profile-role="admin"] .pro-command-footer {
   margin: 0;
@@ -2052,7 +2084,7 @@ html:has(.app[data-profile-role="admin"]) .product-dialog > #product-form::-webk
   color: var(--text);
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: default;
   transition: transform 200ms ease, border-color 200ms ease, box-shadow 200ms ease, background 200ms ease;
 }
 
@@ -2123,7 +2155,7 @@ html:has(.app[data-profile-role="admin"]) .product-dialog > #product-form::-webk
 }
 
 .app[data-profile-role="admin"] .product-category-card-link {
-  margin-top: auto;
+  margin-top: 0;
   color: var(--primary);
   font-size: 12px;
   font-weight: 750;
@@ -2131,6 +2163,48 @@ html:has(.app[data-profile-role="admin"]) .product-dialog > #product-form::-webk
 
 .app[data-profile-role="admin"] .product-category-card-link::after {
   content: " →";
+}
+
+.app[data-profile-role="admin"] .product-category-card-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: auto;
+}
+
+.app[data-profile-role="admin"] .product-category-delete {
+  display: inline-grid;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--danger, #b5413f) 36%, transparent);
+  border-radius: 11px;
+  background: var(--surface-glass);
+  color: var(--danger, #b5413f);
+  cursor: pointer;
+  transition: background 160ms ease, border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+}
+
+.app[data-profile-role="admin"] .product-category-delete .ico {
+  width: 17px;
+  height: 17px;
+}
+
+.app[data-profile-role="admin"] .product-category-delete:hover,
+.app[data-profile-role="admin"] .product-category-delete:focus-visible {
+  border-color: var(--danger, #b5413f);
+  background: color-mix(in srgb, var(--danger, #b5413f) 13%, var(--surface-glass));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger, #b5413f) 16%, transparent);
+  transform: translateY(-1px);
+}
+
+.app[data-profile-role="admin"] .product-category-delete:focus-visible {
+  outline: 2px solid var(--danger, #b5413f);
+  outline-offset: 2px;
 }
 
 .app[data-profile-role="admin"] .product-card {

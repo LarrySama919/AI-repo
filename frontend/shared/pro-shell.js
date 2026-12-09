@@ -27,6 +27,7 @@
   const commandSearch = document.createElement("input");
   const commandList = document.createElement("div");
   const commandTrigger = document.createElement("button");
+  const commandClose = document.createElement("button");
   const themeTrigger = app.querySelector(".glass-theme-toggle");
 
   if (themeTrigger) {
@@ -66,6 +67,11 @@
   commandSearch.className = "pro-command-search";
   commandSearch.placeholder = "Search dashboard pages and actions";
   commandSearch.setAttribute("aria-label", "Search dashboard pages and actions");
+  commandClose.type = "button";
+  commandClose.className = "pro-command-close";
+  commandClose.setAttribute("aria-label", "Close command search");
+  commandClose.title = "Close search";
+  commandClose.innerHTML = '<svg class="ico" aria-hidden="true"><use href="#i-close"></use></svg>';
   commandList.className = "pro-command-list";
   commandList.setAttribute("role", "group");
   commandList.setAttribute("aria-label", "Dashboard commands");
@@ -81,7 +87,7 @@
   const searchFrame = document.createElement("div");
   searchFrame.className = "pro-command-search-frame";
   searchFrame.innerHTML = '<svg class="ico" aria-hidden="true"><use href="#i-search"></use></svg>';
-  searchFrame.append(commandSearch);
+  searchFrame.append(commandSearch, commandClose);
   const commandHeading = document.createElement("p");
   commandHeading.className = "pro-command-heading";
   commandHeading.textContent = "Navigate";
@@ -148,10 +154,24 @@
     commandSearch.focus();
   }
 
+  function closeCommandPalette() {
+    if (commandDialog.open) commandDialog.close();
+  }
+
   commandTrigger.addEventListener("click", openCommandPalette);
+  commandClose.addEventListener("click", closeCommandPalette);
   commandSearch.addEventListener("input", () => renderCommands(commandSearch.value));
   commandDialog.addEventListener("click", (event) => {
-    if (event.target === commandDialog) commandDialog.close();
+    if (event.target !== commandDialog) return;
+    const bounds = commandDialog.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX > bounds.right
+      || event.clientY < bounds.top || event.clientY > bounds.bottom) {
+      closeCommandPalette();
+    }
+  });
+  commandDialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    closeCommandPalette();
   });
   commandDialog.addEventListener("close", () => {
     commandTrigger.setAttribute("aria-expanded", "false");

@@ -489,9 +489,7 @@
 
   settingsInputs.forEach((input) => input.addEventListener("change", () => {
     if (input.dataset.setting === "privateScanPhotos" && !input.checked) {
-      const scans = getScans().map(({ photoThumbnail, ...entry }) => entry);
-      try { localStorage.setItem("skinwise.scans", JSON.stringify(scans)); }
-      catch { toast("Could not remove saved photos from this device."); }
+      scansCache = scansCache.map(({ photoThumbnail, ...entry }) => entry);
       renderHistory();
     }
     toast("Settings saved");
@@ -943,7 +941,11 @@
     if (viewTween) viewTween.progress(1);
     const outgoing = $(".view.is-active");
     const incoming = $("#view-" + name);
-    if (!incoming || incoming === outgoing) return;
+    if (!incoming) return;
+    if (incoming === outgoing) {
+      if (name === "products") loadProductCategories({ quiet: true });
+      return;
+    }
     const dir = VIEW_ORDER.indexOf(name) >= VIEW_ORDER.indexOf(currentView) ? 1 : -1;
 
     if (name === "scan" && currentView !== "scan") {
@@ -953,6 +955,7 @@
       viewHistory.push(currentView);
     }
     currentView = name;
+    if (name === "products") loadProductCategories();
     if (name !== "overview" && ghostDrift) { ghostDrift.kill(); ghostDrift = null; }
     history.replaceState(null, "", "#" + name);
     document.dispatchEvent(new CustomEvent("skinwise:view", { detail: name }));
@@ -1547,6 +1550,9 @@
   const productCategoryGrid = $("#product-category-grid");
   const productGrid = $("#product-grid");
   const productCatalogStatus = $("#product-catalog-status");
+  const productEmptyState = $("#product-empty-state");
+  const productSearchClear = $("#product-search-clear");
+  const productIngredientSearch = $("#product-ingredient-search");
   const productApiBase = (() => {
     const configuredBase = window.SKINWISE_API_BASE_URL;
     if (typeof configuredBase === "string" && configuredBase.trim()) {
@@ -1560,7 +1566,8 @@
   })();
   const productApiUrl = (path) => `${productApiBase}${path}`;
   let activeProductCategoryId = null;
-  let productRequestId = 0;
+  let productCategoryRequestId = 0;
+  let productCatalog = [];
 
   function productApiError(response, result, section) {
     if (response.status === 404) {
@@ -1642,7 +1649,9 @@
 
   function renderProductResults(products) {
     const arriving = endProductLoading();
+    productCatalogById.clear();
     productGrid.replaceChildren();
+    productEmptyState.hidden = products.length > 0;
     products.forEach((product, index) => {
       productCatalogById.set(String(product.product_id), product);
       const card = document.createElement("article");
@@ -1695,81 +1704,52 @@
     });
   }
 
-  async function selectProductCategory(categoryId) {
-    activeProductCategoryId = String(categoryId);
+  function renderFilteredProducts() {
+    const query = productIngredientSearch.value.trim().toLocaleLowerCase();
+    productSearchClear.hidden = !query;
+    const filtered = productCatalog.filter((product) => {
+      const categoryMatches = activeProductCategoryId === "all"
+        || String(product.category_id) === activeProductCategoryId;
+      const searchable = [
+        product.product_name, product.category, product.description,
+        product.ingredients, product.key_ingredients, product.brand,
+      ].filter(Boolean).join(" ").toLocaleLowerCase();
+      return categoryMatches && (!query || searchable.includes(query));
+    });
+    renderProductResults(filtered);
+    const categoryLabel = activeProductCategoryId === "all"
+      ? "all categories"
+      : productCategoryGrid.querySelector(`[data-product-category="${CSS.escape(activeProductCategoryId || "")}"] strong`)?.textContent || "this category";
+    productCatalogStatus.textContent = filtered.length
+      ? `${filtered.length} ${filtered.length === 1 ? "product" : "products"} in ${categoryLabel}${query ? ` matching “${productIngredientSearch.value.trim()}”` : ""}. Informational only; not medical advice.`
+      : "";
     productCategoryGrid.querySelectorAll("[data-product-category]").forEach((button) => {
-      const active = button.dataset.productCategory === activeProductCategoryId;
+      const active = button.dataset.productCategory === (activeProductCategoryId || "all");
       button.classList.toggle("is-active", active);
       button.setAttribute("aria-pressed", String(active));
     });
-    const requestId = ++productRequestId;
-    $("#products-pagination").hidden = true;
-    showProductLoading("Loading products in this category");
-    const startedAt = performance.now();
-    try {
-      const response = await fetch(productApiUrl(`/api/products?category_id=${encodeURIComponent(categoryId)}`));
-      const result = await response.json();
-      if (!response.ok) throw productApiError(response, result, "Products");
-      await waitForProductLoader(startedAt);
-      if (requestId !== productRequestId) return;
-      const products = Array.isArray(result.products) ? result.products : [];
-      renderProductResults(products);
-      productCatalogStatus.textContent = products.length
-        ? `${products.length} sample ${products.length === 1 ? "item" : "items"} in this category. Informational only; not medical advice.`
-        : "No sample products are available in this category yet.";
-    } catch (error) {
-      if (requestId !== productRequestId) return;
-      endProductLoading();
-      productGrid.replaceChildren();
-      productCatalogStatus.textContent = error.message || "Products are temporarily unavailable.";
-    }
   }
 
   productCategoryGrid.addEventListener("click", (event) => {
     const button = event.target.closest("[data-product-category]");
     if (button) {
-      $("#product-ingredient-search").value = "";
-      selectProductCategory(button.dataset.productCategory);
+      activeProductCategoryId = button.dataset.productCategory;
+      renderFilteredProducts();
     }
   });
-  const productIngredientSearch = $("#product-ingredient-search");
-  let productSearchTimer;
   productIngredientSearch.addEventListener("input", () => {
-    clearTimeout(productSearchTimer);
-    const requestId = ++productRequestId;
-    const ingredient = productIngredientSearch.value.trim();
-    if (!ingredient) {
-      const categoryId = activeProductCategoryId || productCategoryGrid.querySelector("[data-product-category]")?.dataset.productCategory;
-      if (categoryId) selectProductCategory(categoryId);
-      return;
-    }
-    productSearchTimer = setTimeout(async () => {
-      activeProductCategoryId = null;
-      productCategoryGrid.querySelectorAll("[data-product-category]").forEach((button) => {
-        button.classList.remove("is-active");
-        button.setAttribute("aria-pressed", "false");
-      });
-      $("#products-pagination").hidden = true;
-      showProductLoading(`Searching ingredients for “${ingredient}”`);
-      const startedAt = performance.now();
-      try {
-        const response = await fetch(productApiUrl(`/api/products?ingredient=${encodeURIComponent(ingredient)}`));
-        const result = await response.json();
-        if (!response.ok) throw productApiError(response, result, "Product search");
-        await waitForProductLoader(startedAt);
-        if (requestId !== productRequestId) return;
-        const products = Array.isArray(result.products) ? result.products : [];
-        renderProductResults(products);
-        productCatalogStatus.textContent = products.length
-          ? `${products.length} ${products.length === 1 ? "product matches" : "products match"} “${ingredient}” in the ingredients list.`
-          : `No products contain “${ingredient}” in the ingredients list.`;
-      } catch (error) {
-        if (requestId !== productRequestId) return;
-        endProductLoading();
-        productGrid.replaceChildren();
-        productCatalogStatus.textContent = error.message || "Product search is temporarily unavailable.";
-      }
-    }, 250);
+    renderFilteredProducts();
+  });
+  productSearchClear.addEventListener("click", () => {
+    productIngredientSearch.value = "";
+    productIngredientSearch.focus();
+    renderFilteredProducts();
+  });
+  $("#product-reset-filters").addEventListener("click", () => {
+    productIngredientSearch.value = "";
+    activeProductCategoryId = "all";
+    renderFilteredProducts();
+    productIngredientSearch.focus();
   });
   productGrid.addEventListener("keydown", (event) => {
     const card = event.target.closest("[data-open-product]");
@@ -1779,18 +1759,31 @@
     }
   });
 
-  async function loadProductCategories() {
-    productCatalogStatus.textContent = "Loading product categories…";
+  async function loadProductCategories({ quiet = false } = {}) {
+    const requestId = ++productCategoryRequestId;
+    if (!quiet) productCatalogStatus.textContent = "Loading product categories…";
     try {
-      const response = await fetch(productApiUrl("/api/product-categories"));
+      const response = await fetch(productApiUrl("/api/product-categories"), { cache: "no-store" });
       const result = await response.json();
       if (!response.ok) throw productApiError(response, result, "Product categories");
+      if (requestId !== productCategoryRequestId) return;
       const categories = Array.isArray(result.categories) ? result.categories : [];
       productCategoryGrid.replaceChildren();
+      const allButton = document.createElement("button");
+      allButton.type = "button";
+      allButton.className = "product-category-card is-active";
+      allButton.dataset.productCategory = "all";
+      allButton.setAttribute("aria-pressed", "true");
+      allButton.innerHTML = "<strong>All</strong>";
+      productCategoryGrid.append(allButton);
+      const uniqueCategories = new Map();
       categories.forEach((category) => {
+        const key = String(category.category_name || "").trim().toLocaleLowerCase();
+        if (!key || uniqueCategories.has(key)) return;
+        uniqueCategories.set(key, category);
         const button = document.createElement("button");
         button.type = "button";
-        button.className = "card product-category-card";
+        button.className = "product-category-card";
         button.dataset.productCategory = String(category.category_id);
         button.setAttribute("aria-pressed", "false");
         const name = document.createElement("strong");
@@ -1805,19 +1798,43 @@
         button.append(name, count);
         productCategoryGrid.append(button);
       });
-      // A search typed while the categories were loading owns the grid and status.
-      if (productIngredientSearch.value.trim()) return;
-      if (!categories.length) {
-        productCatalogStatus.textContent = "No product categories are available yet.";
-        return;
-      }
-      await selectProductCategory(categories[0].category_id);
+      if (!quiet) showProductLoading("Loading the product guide");
+      const startedAt = performance.now();
+      const responses = await Promise.all([...uniqueCategories.values()].map(async (category) => {
+        const response = await fetch(productApiUrl(`/api/products?category_id=${encodeURIComponent(category.category_id)}`), { cache: "no-store" });
+        const result = await response.json();
+        if (!response.ok) throw productApiError(response, result, "Products");
+        return (Array.isArray(result.products) ? result.products : []).map((product) => ({
+          ...product,
+          category_id: category.category_id,
+          key_ingredients: product.ingredients || "",
+        }));
+      }));
+      if (!quiet) await waitForProductLoader(startedAt);
+      if (requestId !== productCategoryRequestId) return;
+      productCatalog = responses.flat();
+      const categoryStillExists = [...uniqueCategories.values()].some((category) => String(category.category_id) === activeProductCategoryId);
+      if (!categoryStillExists) activeProductCategoryId = "all";
+      renderFilteredProducts();
     } catch (error) {
+      if (requestId !== productCategoryRequestId) return;
+      if (quiet) return;
+      endProductLoading();
       productCategoryGrid.replaceChildren();
-      if (productIngredientSearch.value.trim()) return;
+      productGrid.replaceChildren();
+      productEmptyState.hidden = true;
       productCatalogStatus.textContent = error.message || "Product categories are temporarily unavailable.";
     }
   }
+  window.addEventListener("focus", () => {
+    if (currentView === "products") loadProductCategories({ quiet: true });
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && currentView === "products") loadProductCategories({ quiet: true });
+  });
+  setInterval(() => {
+    if (!document.hidden && currentView === "products") loadProductCategories({ quiet: true });
+  }, 30000);
   pmOverlay.addEventListener("click", (e) => { if (e.target === pmOverlay) closeProduct(); });
 
   const pmStars = $("#pm-star-input");
@@ -2789,7 +2806,6 @@
 
   function renderScanViews() {
     renderHistory();
-    renderProgressList();
     renderOverviewCharts();
   }
 
@@ -2809,7 +2825,10 @@
 
   function replaceCachedScan(scan) {
     const index = scansCache.findIndex((entry) => entry.id === scan.id);
-    if (index >= 0) scansCache[index] = scan;
+    if (index >= 0) {
+      const photoThumbnail = scansCache[index].photoThumbnail;
+      scansCache[index] = { ...scan, ...(photoThumbnail ? { photoThumbnail } : {}) };
+    }
   }
 
   async function persistScan(entry) {
@@ -3009,7 +3028,7 @@
     const top = [...counts.entries()]
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .slice(0, 6);
-    $("#find-state").textContent = top.length ? "All time" : "Preview";
+    $("#find-state").textContent = top.length ? "All time" : scans.length ? "No findings" : "No scans";
     const findList = $("#find-list");
     if (top.length) {
       const max = top[0][1];
@@ -3021,30 +3040,12 @@
         </div>`)
         .join("");
     } else {
-      findList.innerHTML = [74, 55, 38]
-        .map((w) => `<div class="find-row is-ghost">
-          <span class="skel skel-name"></span>
-          <span class="find-track"><span class="skel skel-fill" style="--w:${w}%"></span></span>
-          <span class="skel skel-count"></span>
-        </div>`)
-        .join("");
+      findList.innerHTML = `<p class="find-empty">No scan findings yet. Complete a scan to see your most common patterns here.</p>`;
     }
   }
 
   function saveScan(entry) {
-    let entries = [];
-    try { entries = JSON.parse(localStorage.getItem("skinwise.scans") || "[]"); } catch { entries = []; }
     const entries = scansCache;
-    if (pendingFollowUpParentId) {
-      const parent = entries.find((scan) => scan.id === pendingFollowUpParentId);
-      if (parent?.tracked && parent.mode === entry.mode) {
-        entry.followUpOf = parent.id;
-      } else {
-        historyReturnParentId = null;
-        toast("This scan was saved separately because it could not be linked to the tracked analysis.");
-      }
-      pendingFollowUpParentId = null;
-    }
     entries.unshift(entry);
     entries.splice(50);
     persistScan(entry);
@@ -3194,196 +3195,6 @@
 
     section.hidden = false;
     updateHistoryFollowUpSlide(0);
-  }
-
-  function renderProgressList() {
-    const list = $("#tracked-scans-list");
-    if (!list) return;
-    const scans = getScans();
-    const trackedScans = scans
-      .map((entry, index) => ({ entry, index }))
-      .filter(({ entry }) => entry.tracked);
-    const scores = trackedScans
-      .map(({ entry }) => Number(entry.confidence))
-      .filter((score) => Number.isFinite(score));
-    $("#progress-tracked-count").textContent = String(trackedScans.length);
-    $("#progress-average-score").textContent = scores.length
-      ? `${Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length)}%`
-      : "—";
-    $("#progress-latest-date").textContent = trackedScans.length
-      ? new Date(trackedScans[0].entry.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })
-      : "No scans yet";
-    if (!trackedScans.length) {
-      list.innerHTML = '<div class="tracked-scans-empty"><span class="tracked-scans-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16Z"/><path d="M12 7v6M9 10h6"/></svg></span><strong>Your timeline starts here</strong><p>Open any scan result and choose “Track progress” to add one.</p></div>';
-      setupPagination(list, $("#progress-pagination"), { threshold: 6, pageSize: 6 });
-      return;
-    }
-
-    list.innerHTML = trackedScans.map(({ entry, index }) => {
-      const title = entry.mode === "hair"
-        ? "Hair & scalp analysis"
-        : entry.mode === "nail" ? "Nail analysis"
-          : entry.mode === "condition" ? "Skin condition analysis" : "Skin care analysis";
-      const date = new Date(entry.createdAt);
-      const day = Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString(undefined, { day: "2-digit" });
-      const month = Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString(undefined, { month: "short" });
-      const followUpCount = scans.filter((scan) => scan.followUpOf === entry.id).length;
-      const followUpSummary = followUpCount
-        ? ` · ${followUpCount} follow-up ${followUpCount === 1 ? "scan" : "scans"}`
-        : "";
-      return `<article class="tracked-scan-row">
-        <div class="tracked-scan-date"><strong>${esc(day)}</strong><small>${esc(month)}</small></div>
-        <div class="tracked-scan-info">
-          <strong>${esc(title)}</strong>
-          <small>${esc(String(entry.label || "Unknown / uncertain"))} · ${esc(date.toLocaleString())}${esc(followUpSummary)}</small>
-        </div>
-        <div class="tracked-scan-meta">
-          <span class="tracked-scan-score">${Math.round(Number(entry.confidence) || 0)}% match</span>
-          <div class="tracked-scan-actions">
-            <button class="btn-ghost" type="button" data-progress-detail-index="${index}">View details</button>
-            <button class="btn-ghost progress-untrack" type="button" data-untrack-index="${index}" aria-label="Untrack ${esc(title)}">Untrack</button>
-          </div>
-        </div>
-      </article>`;
-    }).join("");
-    setupPagination(list, $("#progress-pagination"), { threshold: 6, pageSize: 6 });
-  }
-
-  function setScanTracked(id, tracked) {
-    const scans = getScans();
-    const scan = scans.find((entry) => entry.id === id);
-    if (!scan || Boolean(scan.tracked) === tracked) return;
-    if (!isStoredScanId(id)) {
-      toast("Only analyses saved to your account can be tracked.");
-      return;
-    }
-    scan.tracked = tracked;
-    renderProgressList();
-    updateProgressButton();
-    fetch(`/api/me/scans/${id}`, {
-      method: "PATCH",
-      headers: authHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify({ tracked }),
-    }).then((response) => {
-      if (!response.ok) throw new Error();
-    }).catch(() => {
-      scan.tracked = !tracked;
-      renderProgressList();
-      updateProgressButton();
-      toast("The progress tracker could not be updated. Please try again.");
-    });
-  }
-
-  const progressDetailOverlay = $("#progress-detail-overlay");
-  let progressFollowUpScanHome = null;
-  let progressFollowUpScanHomeNextSibling = null;
-  let progressDetailReturnFocus = null;
-
-  function restoreProgressFollowUpScan() {
-    if (progressFollowUpScanHome) {
-      if (progressFollowUpScanHomeNextSibling?.parentNode === progressFollowUpScanHome) {
-        progressFollowUpScanHome.insertBefore(scanFlow, progressFollowUpScanHomeNextSibling);
-      } else {
-        progressFollowUpScanHome.append(scanFlow);
-      }
-      progressFollowUpScanHome = null;
-      progressFollowUpScanHomeNextSibling = null;
-    }
-    $("#progress-followup-scan-host").hidden = true;
-    $("[data-start-followup-scan]").hidden = false;
-    $("[data-untrack-progress-detail]").hidden = false;
-  }
-
-  function cancelProgressFollowUpScan() {
-    if (!progressFollowUpActive) return;
-    pendingFollowUpParentId = null;
-    historyReturnParentId = null;
-    progressFollowUpActive = false;
-    resetScanFlow();
-    showStep("step-category");
-    restoreProgressFollowUpScan();
-    $("#progress-followup-status").textContent = "Follow-up scan cancelled.";
-    $("[data-start-followup-scan]").focus();
-  }
-
-  function closeProgressDetail() {
-    cancelProgressFollowUpScan();
-    progressDetailOverlay.classList.remove("is-open");
-    progressDetailOverlay.setAttribute("aria-hidden", "true");
-    if (!pmOverlay.classList.contains("is-open")) {
-      document.body.style.overflow = "";
-    }
-    const focusTarget = progressDetailReturnFocus && progressDetailReturnFocus.isConnected
-      ? progressDetailReturnFocus
-      : $("#progress-timeline-title");
-    progressDetailReturnFocus = null;
-    focusTarget?.focus();
-  }
-
-  function openProgressDetail(index) {
-    const scans = getScans();
-    const entry = scans[index];
-    if (!entry || !entry.tracked || !["skincare", "condition", "hair", "nail"].includes(entry.mode)) return;
-    if (typeof entry.id !== "string" || !entry.id) entry.id = createScanId();
-    progressDetailReturnFocus = document.activeElement;
-    progressDetailOverlay.dataset.scanIndex = String(index);
-    progressDetailOverlay.dataset.scanId = entry.id;
-    $("#progress-followup-status").textContent = "";
-    const date = new Date(entry.createdAt);
-    const title = entry.mode === "hair"
-      ? "Hair & scalp analysis"
-      : entry.mode === "nail" ? "Nail analysis"
-        : entry.mode === "condition" ? "Skin condition analysis" : "Skin care analysis";
-    const score = Math.max(0, Math.min(100, Math.round(Number(entry.confidence) || 0)));
-    $("#progress-detail-date").textContent = Number.isNaN(date.getTime()) ? "Saved analysis" : date.toLocaleString();
-    $("#progress-detail-title").textContent = String(entry.label || "Unknown / uncertain");
-    $("#progress-detail-mode").textContent = title;
-    $("#progress-detail-score").textContent = `${score}%`;
-    $("#progress-detail-finding").textContent = String(entry.label || "Unknown / uncertain");
-    $("#progress-detail-guidance-title").textContent = String(entry.guidanceTitle || (
-      entry.concern ? "Professional assessment recommended" : "About this result"
-    ));
-    $("#progress-detail-guidance-note").textContent = String(entry.guidanceNote || (
-      entry.concern
-        ? "This saved result was flagged for professional assessment. It is not a diagnosis."
-        : "Care ideas were not saved for this older analysis. This result is informational and is not a diagnosis."
-    ));
-
-    const tips = Array.isArray(entry.skincareTips) ? entry.skincareTips : [];
-    const tipsSection = $("#progress-detail-tips-section");
-    const tipsList = $("#progress-detail-tips");
-    tipsList.replaceChildren();
-    tips.forEach((tip) => {
-      const item = document.createElement("li");
-      item.textContent = String(tip);
-      tipsList.append(item);
-    });
-    tipsSection.hidden = tips.length === 0;
-
-    const ingredients = entry.mode === "skincare" && Array.isArray(entry.ingredients)
-      ? entry.ingredients : [];
-    const productsSection = $("#progress-detail-products-section");
-    const productsList = $("#progress-detail-products");
-    productsList.replaceChildren();
-    ingredients.forEach((recommendation) => {
-      const card = document.createElement("article");
-      card.className = "progress-detail-product";
-      const category = document.createElement("small");
-      category.textContent = "Ingredient";
-      const name = document.createElement("strong");
-      name.textContent = String(recommendation.ingredient || "Skincare ingredient");
-      const description = document.createElement("p");
-      description.textContent = String(recommendation.why || "General ingredient information.");
-      card.append(category, name, description);
-      productsList.append(card);
-    });
-    productsSection.hidden = ingredients.length === 0;
-    $("#progress-detail-products-title").textContent = String(entry.productTitle || "Ingredients to look for");
-    $("#progress-detail-product-note").textContent = String(entry.productDisclaimer || "");
-    progressDetailOverlay.classList.add("is-open");
-    progressDetailOverlay.setAttribute("aria-hidden", "false");
-    document.body.style.overflow = "hidden";
-    $("[data-close-progress-detail]", progressDetailOverlay).focus();
   }
 
   function openHistoryResult(index) {
