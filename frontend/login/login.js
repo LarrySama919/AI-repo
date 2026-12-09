@@ -306,7 +306,7 @@ if (authForm) {
   function dashboardForRole(role) {
     if (role === "admin") return "../Admin/dashboard.html";
     if (role === "moderator") return "../Moderator/dashboard.html";
-    return "../User/dashboard.html";
+    return "../User/dashboard.html" + (params.get("next") === "scan-start" ? "#scan-start" : "");
   }
 
   async function resumeRememberedLogin() {

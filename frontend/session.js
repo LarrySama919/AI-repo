@@ -5,17 +5,21 @@ window.skinwiseSession = (() => {
   const token = storage.getItem(key);
   const headers = { Authorization: "Bearer " + token };
 
-  function end() {
+  function loginUrl(continueToScan = false) {
+    return login + (continueToScan && location.hash === "#scan-start" ? "?next=scan-start" : "");
+  }
+
+  function end(continueToScan = false) {
     if (storage.getItem(key) === token) {
       storage.removeItem(key);
       storage.removeItem("skinwise.user");
     }
-    location.replace(login);
+    location.replace(loginUrl(continueToScan));
   }
 
   async function open(role) {
     if (!token) {
-      end();
+      end(true);
       return false;
     }
     const requestController = new AbortController();
@@ -27,7 +31,7 @@ window.skinwiseSession = (() => {
         signal: requestController.signal,
       });
       if (result.status === 401) {
-        end();
+        end(true);
         return false;
       }
       if (!result.ok) throw new Error();
