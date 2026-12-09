@@ -209,7 +209,7 @@ body::before {
 
 /* ================= overview ================= */
 .pulse-strip {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px;
 }
 .pulse-tile {
   position: relative; display: grid; grid-template-columns: 42px minmax(0, 1fr); grid-template-rows: auto auto;
