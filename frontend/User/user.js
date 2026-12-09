@@ -1990,7 +1990,7 @@
     doctorButton.hidden = !showWarning;
 
     if (highConcern) {
-      $("#result-warning-title").textContent = "Professional assessment recommended.";
+      $("#result-warning-title").textContent = "Urgent: Dermatologist Evaluation Strongly Recommended";
       const message = professionalReviewMessage ||
         "This result should be reviewed by a qualified healthcare professional. It is not a diagnosis.";
       $("#result-warning-message").textContent = reportedWorsening
@@ -2026,6 +2026,7 @@
       card.classList.toggle("is-active", active);
       card.setAttribute("aria-pressed", String(active));
     });
+    $("#spot-framing-tip").hidden = scanMode !== "condition";
     $("#scan-photo-panel").hidden = !selectedCard;
     const status = $("#scan-category-status");
     status.hidden = !selectedCard;
@@ -2215,6 +2216,8 @@
     clearIngredientRecommendationUI();
     const doctorButton = $("#result-doctor-button");
     if (doctorButton) doctorButton.hidden = true;
+    const guidanceDoctorButton = $("#result-guidance-doctor-button");
+    if (guidanceDoctorButton) guidanceDoctorButton.hidden = true;
     $("#result-summary").textContent = `${modeTitle(scanMode)} · Ready for review`;
     scanStepIndex = 0;
     setProgress();
@@ -2599,15 +2602,29 @@
         ? `Top-class model score: ${confidence}%. This score is not a probability of disease.`
         : "Confidence will appear here after analysis.";
     }
-    const highConcern = dualResult
+    const matchedClass = dualResult
+      ? (selectedResult?.is_known
+        ? selectedResult.label
+        : selectedResult?.candidate_label || selectedResult?.label || selectedResult?.candidate_class)
+      : (predictionResult?.predicted_class || predictionResult?.candidate_class);
+    const recognizedLesionClass = scanMode === "condition" &&
+      ["akiec", "bcc", "bkl", "df", "mel", "nv", "vasc"].includes(matchedClass);
+    const lesionConfidenceExplanation = selectedResult?.uncertainty_reason === "below_threshold" &&
+      Number.isFinite(selectedResult.threshold)
+      ? `The model score (${confidence}%) is below its acceptance threshold (${Math.round(selectedResult.threshold * 100)}%).`
+      : `The lesion model has no calibrated acceptance threshold yet, so this candidate remains uncertain (model score: ${confidence}%).`;
+    const highRiskClass = scanMode === "condition" && ["bcc", "mel", "akiec", "Acral_Lentiginous_Melanoma"]
+      .includes(matchedClass);
+    const highConcern = highRiskClass || (dualResult
       ? Boolean(predictionResult.safety?.professional_review_recommended)
       : Boolean(predictionResult && (
         ["changing", "worsening"].includes(predictionResult.context_change) ||
-        (scanMode === "condition" && ["mel", "bcc", "akiec"].includes(predictionResult.predicted_class)) ||
+        (scanMode === "condition" && ["mel", "bcc", "akiec", "Acral_Lentiginous_Melanoma"].includes(predictionResult.predicted_class || predictionResult.candidate_class)) ||
         (scanMode === "nail" && /melanoma/i.test(predictionResult.predicted_class || predictionResult.candidate_class || ""))
-      ));
+      )));
     $("#result-summary").textContent = `${modeTitle(scanMode)} · Results ready`;
-    updateResultWarning(highConcern, false, predictionResult.safety?.message || "");
+    const urgentGuidance = `This image shares visual features with a potentially serious skin condition (${predictedName}). Skincare products cannot treat this—please have a qualified dermatologist examine this spot in person as soon as possible. (Informational AI output only, not a medical diagnosis.)`;
+    updateResultWarning(highConcern, false, highRiskClass ? urgentGuidance : predictionResult.safety?.message || "");
     const tipsList = $("#skincare-tips");
     tipsList.replaceChildren();
     const imageSkincareTips = dualResult && scanMode === "skincare" && Array.isArray(predictionResult.skincare_tips)
@@ -2660,10 +2677,18 @@
       productDisclaimer.hidden = true;
     }
     if (isUnknown) {
-      $("#result-guidance-title").textContent = scanMode === "hair"
+      $("#result-guidance-title").textContent = highRiskClass
+        ? "Skincare Recommendations Withheld — See a Dermatologist"
+        : recognizedLesionClass
+          ? "Uncertain Lesion Match — Skincare Tips Withheld"
+        : scanMode === "hair"
         ? "Uncertain scalp result"
         : scanMode === "nail" ? "Uncertain nail result" : "No supported class recognized";
-      $("#result-guidance-note").textContent = highConcern
+      $("#result-guidance-note").textContent = highRiskClass
+        ? urgentGuidance
+        : recognizedLesionClass
+          ? `This image most closely matches a skin-mark pattern (${predictedName}), but the match is uncertain. ${lesionConfidenceExplanation} Because this is a lesion pattern rather than a cosmetic facial concern, tailored skincare ingredients are withheld. A dermatologist should evaluate any new or changing spot. This AI output is informational only, not a diagnosis.`
+        : highConcern
         ? (predictionResult.safety?.message || "A model signal warrants professional review. Ingredient suggestions are withheld.")
         : scanMode === "hair"
           ? "This image does not clearly match a supported scalp class. Use gentle, fragrance-free scalp care, avoid acne spot treatments, and consult a dermatologist if the area persists or changes."
@@ -2671,8 +2696,10 @@
             ? "This image does not clearly match a supported nail class. Avoid irritating products and consult a qualified clinician about persistent or changing nail changes."
             : "This model has not accepted the selected output. No tailored skincare tips are shown; contact a qualified clinician about a changing or concerning area.";
     } else if (highConcern) {
-      $("#result-guidance-title").textContent = "Professional assessment recommended";
-      $("#result-guidance-note").textContent = predictionResult.safety?.message ||
+      $("#result-guidance-title").textContent = highRiskClass
+        ? "Skincare Recommendations Withheld — See a Dermatologist"
+        : "Professional assessment recommended";
+      $("#result-guidance-note").textContent = highRiskClass ? urgentGuidance : predictionResult.safety?.message ||
         (["changing", "worsening"].includes(predictionResult.context_change)
           ? "You reported that this area is new, changing, or worsening. Consider professional assessment. This image result is not a diagnosis."
           : "A model signal warrants professional review. It is not a diagnosis or cancer probability; ingredient suggestions are withheld.");
@@ -2687,6 +2714,9 @@
           : predictionResult.disclaimer || "General information only; these tips are not a diagnosis or treatment plan.";
     }
     const historyLabel = predictedName;
+    $("#result-guidance-doctor-button").hidden = !(
+      isUnknown && recognizedLesionClass && !highRiskClass
+    );
     const historyEntry = {
       id: createScanId(),
       mode: scanMode,
@@ -3314,6 +3344,7 @@
     $("#result-guidance-note").textContent = entry.guidanceNote || (entry.concern
       ? "This saved result was flagged for professional assessment. It is not a diagnosis."
       : "Care ideas were not saved for this older analysis. This result is informational and is not a diagnosis.");
+    $("#result-guidance-doctor-button").hidden = entry.guidanceTitle !== "Uncertain Lesion Match — Skincare Tips Withheld";
     const reportedWorsening = entry.mode !== "hair" && entry.symptoms?.change === "Getting worse";
     updateResultWarning(
       Boolean(entry.concern),
