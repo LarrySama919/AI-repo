@@ -3,7 +3,7 @@
     <div>
       <p class="eyebrow"><span class="eyebrow-dot"></span> Account</p>
       <h1>Manage your <em>account.</em></h1>
-      <p class="lede">Profile, notifications and privacy — all in one place.</p>
+      <p class="lede">Profile and privacy preferences — all in one place.</p>
     </div>
     <button class="dashboard-back btn-ghost" type="button" data-dashboard-back>← Back</button>
   </div>
@@ -12,27 +12,15 @@
       <div class="card-head"><h3>Profile</h3></div>
       <div class="settings-row">
         <span class="avatar avatar-lg" data-auth-initials></span>
-        <div class="field"><label>Display name</label><input type="text" data-auth-name-input readonly /></div>
+        <div class="field"><label for="settings-display-name">Display name</label><input id="settings-display-name" type="text" data-auth-name-input autocomplete="name" /></div>
         <div class="field"><label>Email</label><input type="email" data-auth-email-input readonly /></div>
       </div>
-      <button class="btn-primary" type="button" data-toast="Profile saved (demo) ✓">Save changes</button>
-    </article>
-    <article class="card settings-card" data-anim="card">
-      <div class="card-head"><h3>Notifications</h3></div>
-      <label class="switch-row"><span>Scan reminders</span><input type="checkbox" checked /><i></i></label>
-      <label class="switch-row"><span>Product recommendations</span><input type="checkbox" checked /><i></i></label>
-      <label class="switch-row"><span>Weekly progress email</span><input type="checkbox" /><i></i></label>
+      <button class="btn-primary" type="button" data-settings-save-profile>Save changes</button>
     </article>
     <article class="card settings-card" data-anim="card">
       <div class="card-head"><h3>Privacy</h3></div>
-      <label class="switch-row"><span>Store my scan photos privately</span><input type="checkbox" checked /><i></i></label>
-      <label class="switch-row"><span>Use my scans to improve the model</span><input type="checkbox" /><i></i></label>
-      <button class="btn-danger" type="button" data-toast="All data would be deleted (demo only).">Delete all my data</button>
-    </article>
-    <article class="card settings-card" data-anim="card">
-      <div class="card-head"><h3>Appearance</h3></div>
-      <label class="switch-row"><span>Dark mode</span><input type="checkbox" data-theme-switch /><i></i></label>
-      <p class="lede">A softer green theme for evenings. Your choice is saved on this device.</p>
+      <label class="switch-row"><span>Store my scan photos privately</span><input type="checkbox" checked data-setting="privateScanPhotos" /><i></i></label>
+      <button class="btn-danger" type="button" data-settings-delete-data>Delete all my data</button>
     </article>
   </div>
 </section>
