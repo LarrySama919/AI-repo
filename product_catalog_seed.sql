@@ -8,7 +8,9 @@ INSERT IGNORE INTO product_categories (category_name) VALUES
     ('Sunscreen'),
     ('Serum'),
     ('Exfoliant'),
-    ('Eye Care');
+    ('Eye Care'),
+    ('Cleanser'),
+    ('Treatment');
 
 INSERT INTO products
     (product_name, brand, category, description, ingredients, price, currency, is_active)

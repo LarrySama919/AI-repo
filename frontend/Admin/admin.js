@@ -1065,14 +1065,15 @@
   }
 
   function createProductCategoryCard(category, products) {
-    const card = document.createElement("button");
-    card.type = "button";
+    const categoryRecord = productCategoryItems.find((item) =>
+      getProductCategoryKey(item.category_name) === getProductCategoryKey(category));
+    const card = document.createElement("article");
     card.className = "product-category-card";
-    card.dataset.action = "open-product-category";
     card.dataset.category = category;
     card.dataset.categoryKey = getProductCategoryKey(category);
+    card.dataset.categoryId = categoryRecord?.category_id ? String(categoryRecord.category_id) : "";
     card.dataset.filtered = "false";
-    card.setAttribute("aria-label", `${category}, ${products.length} products. View category.`);
+    card.setAttribute("aria-label", `${category}, ${products.length} products.`);
 
     const eyebrow = document.createElement("span");
     eyebrow.className = "product-category-card-eyebrow";
@@ -1083,10 +1084,28 @@
     const count = document.createElement("span");
     count.className = "product-category-card-count";
     count.textContent = `${products.length} ${products.length === 1 ? "product" : "products"}`;
-    const link = document.createElement("span");
-    link.className = "product-category-card-link";
+    const link = document.createElement("button");
+    link.type = "button";
+    link.className = "product-category-card-link btn-ghost";
+    link.dataset.action = "open-product-category";
+    link.dataset.category = category;
     link.textContent = "View products";
-    card.append(eyebrow, name, count, link);
+    const actions = document.createElement("div");
+    actions.className = "product-category-card-actions";
+    if (categoryRecord?.category_id) {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "product-category-delete btn-ghost danger-text";
+      remove.dataset.action = "delete-product-category";
+      remove.dataset.categoryId = String(categoryRecord.category_id);
+      remove.dataset.categoryName = category;
+      remove.setAttribute("aria-label", "Delete category");
+      remove.title = "Delete category";
+      remove.innerHTML = '<svg class="ico" aria-hidden="true"><use href="#i-trash"></use></svg>';
+      actions.append(remove);
+    }
+    actions.append(link);
+    card.append(eyebrow, name, count, actions);
     return card;
   }
 
@@ -2532,8 +2551,8 @@
 
   toastCloseButton.addEventListener("click", dismissToast);
 
-  function notify(message, { centered = false, error = false, persistent = false, vibrate = false } = {}) {
-    toastTitle.textContent = error ? "Date filter needs attention" : "";
+  function notify(message, { centered = false, error = false, persistent = false, vibrate = false, title = "" } = {}) {
+    toastTitle.textContent = title || (error ? "Action failed" : "");
     toastMessage.textContent = message;
     toastEl.classList.toggle("is-error", error);
     toastEl.classList.toggle("is-centered", centered);
@@ -3844,6 +3863,30 @@
       selectedProductCategory = button.dataset.category;
       cardPages.products = 1;
       renderProductCards(productCatalogItems);
+      return;
+    }
+    if (action === "delete-product-category") {
+      const categoryName = button.dataset.categoryName || "this category";
+      if (!window.confirm(`Delete “${categoryName}”? Products in this category will be archived and removed from the User Product Guide. Their review history will be retained.`)) return;
+      try {
+        const result = await adminJson(
+          `/api/admin/product-categories/${encodeURIComponent(button.dataset.categoryId)}`,
+          "DELETE",
+        );
+        if (getProductCategoryKey(selectedProductCategory) === getProductCategoryKey(categoryName)) {
+          selectedProductCategory = null;
+          selectedProductArea = null;
+        }
+        cardPages.products = 1;
+        await Promise.all([loadProducts(), loadOverview()]);
+        notify(`${categoryName} deleted. ${result.archived_products || 0} ${result.archived_products === 1 ? "product was" : "products were"} archived.`);
+      } catch (error) {
+        notify(error.message || "The product category could not be deleted.", {
+          error: true,
+          persistent: true,
+          title: "Category deletion failed",
+        });
+      }
       return;
     }
     if (action === "back-product-categories") {

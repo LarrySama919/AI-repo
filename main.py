@@ -609,11 +609,7 @@ def get_product_categories():
                     "LEFT JOIN products p ON p.category_id = c.category_id "
                     "AND p.is_active = 1 "
                     "GROUP BY c.category_id, c.category_name "
-                    "ORDER BY CASE c.category_name "
-                    "WHEN 'Moisturizer' THEN 1 WHEN 'Toner' THEN 2 "
-                    "WHEN 'Face Wash & Cleansers' THEN 3 WHEN 'Sunscreen' THEN 4 "
-                    "WHEN 'Serum' THEN 5 WHEN 'Exfoliant' THEN 6 WHEN 'Eye Care' THEN 7 "
-                    "ELSE 100 END, category_name"
+                    "ORDER BY c.category_name, c.category_id"
                 )
                 categories = cursor.fetchall()
         return {"categories": categories}
