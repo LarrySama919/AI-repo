@@ -53,9 +53,22 @@ function start() {
     const angle = (i / palette.length) * Math.PI * 2;
     mesh.position.set(Math.cos(angle) * 8, Math.sin(angle) * 4, -3 - (i % 3) * 1.5);
     mesh.userData = { speed: 0.22 + i * 0.06, phase: i * 1.7, spin: 0.1 + (i % 3) * 0.05, baseY: mesh.position.y };
+    mesh.userData.baseOpacity = mesh.material.opacity;
     group.add(mesh);
     return mesh;
   });
+
+  // Dark theme: deeper greens and clay, so the blobs glow softly instead of greying the page.
+  const darkPalette = [0x7fb196, 0x4c8069, 0xd8906f, 0x9cc8ae, 0x5f927b, 0xd6ae82];
+  function applyTheme() {
+    const dark = document.documentElement.dataset.theme === "dark";
+    blobs.forEach((mesh, i) => {
+      mesh.material.color.setHex(dark ? darkPalette[i] : palette[i]);
+      mesh.material.opacity = Math.min(0.5, mesh.userData.baseOpacity * (dark ? 2 : 1));
+    });
+    renderer.render(scene, camera);
+  }
+  window.addEventListener("skinwise:theme", applyTheme);
 
   function resize() {
     const w = window.innerWidth;
@@ -65,6 +78,7 @@ function start() {
     camera.updateProjectionMatrix();
   }
   resize();
+  applyTheme();
   window.addEventListener("resize", () => { resize(); if (reduceMotion) renderer.render(scene, camera); });
 
   const pointerTarget = { x: 0, y: 0 };

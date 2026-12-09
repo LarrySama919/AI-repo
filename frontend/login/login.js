@@ -101,6 +101,7 @@ if (authForm) {
   // A small squash of the cap tab when something goes wrong.
   function signalError() {
     restartClass(cap, "is-bumping");
+    window.authBg?.pulse("error");
   }
 
   function setTitle(text) {
@@ -121,7 +122,7 @@ if (authForm) {
     ].filter((el) => el && !el.hidden && !el.classList.contains("auth-announcement") && el.getClientRects().length);
     items.forEach((el, index) => {
       // On first load the card itself is already rising, so content only fades in.
-      const from = ready ? `translateX(${direction * 14}px)` : "none";
+      const from = ready ? "translateY(8px)" : "none";
       el.animate([
         { opacity: 0, transform: from },
         { opacity: 1, transform: "none" },
@@ -136,9 +137,9 @@ if (authForm) {
     if (prefersReducedMotion) return;
     const after = formWrap.getBoundingClientRect().height;
     if (ready && Math.abs(after - before) > 2) {
-      formWrap.style.overflow = "clip";
+      formWrap.style.overflowY = "clip"; // vertical only, so field edges and focus rings are never cut at the sides
       const resize = formWrap.animate([{ height: before + "px" }, { height: after + "px" }], { duration: 440, easing: EASE });
-      const done = () => { formWrap.style.overflow = ""; };
+      const done = () => { formWrap.style.overflowY = ""; };
       resize.addEventListener("finish", done, { once: true });
       resize.addEventListener("cancel", done, { once: true });
     }
@@ -710,6 +711,7 @@ if (authForm) {
         if (pending.purpose === "login") requestBody.remember_me = Boolean(pending.remember);
         const result = await post("verify", requestBody);
         otpSlotsGroup.classList.add("is-verified");
+        window.authBg?.pulse("ok");
         otpProgress.textContent = "Code verified.";
         await wait(650);
         if (pending.purpose === "reset_password") {

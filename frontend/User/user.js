@@ -469,7 +469,12 @@
   const notificationList = $("[data-notification-list]");
   const notificationCount = $("[data-notification-count]");
   const markNotificationsRead = $("[data-notification-mark-read]");
+  const clearNotifications = $("[data-notification-clear-all]");
+  const notificationMotionOk = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let userNotifications = [];
+  let clearedNotifications = null;
+  let clearedTimer = null;
+  let notificationsBusy = false;
 
   function persistUserNotifications() {
     try {
@@ -493,17 +498,35 @@
       unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"
     );
     markNotificationsRead.disabled = unreadCount === 0;
+    if (clearNotifications) clearNotifications.disabled = userNotifications.length === 0;
     notificationList.replaceChildren();
 
     if (!userNotifications.length) {
-      const emptyState = document.createElement("p");
+      const emptyState = document.createElement("div");
       emptyState.className = "notification-empty";
-      emptyState.textContent = "The bell is quiet for now. I’ll let you know when there’s an update.";
+      const text = document.createElement("p");
+      if (clearedNotifications) {
+        emptyState.classList.add("is-cleared");
+        const count = clearedNotifications.length;
+        text.textContent = `Cleared ${count} notification${count === 1 ? "" : "s"}.`;
+        const undo = document.createElement("button");
+        undo.type = "button";
+        undo.className = "notification-undo";
+        undo.dataset.notificationUndo = "";
+        undo.textContent = "Undo";
+        emptyState.append(text, undo);
+      } else {
+        text.textContent = "The bell is quiet for now. I’ll let you know when there’s an update.";
+        emptyState.append(text);
+      }
       notificationList.append(emptyState);
       return;
     }
 
     userNotifications.forEach((notification) => {
+      const row = document.createElement("div");
+      row.className = "user-notification-row";
+      row.dataset.notificationRow = notification.id;
       const item = document.createElement("button");
       item.type = "button";
       item.className = `user-notification${notification.read ? "" : " is-unread"}`;
@@ -529,8 +552,69 @@
       }`;
       content.append(title, message, meta);
       item.append(icon, content);
-      notificationList.append(item);
+
+      const dismiss = document.createElement("button");
+      dismiss.type = "button";
+      dismiss.className = "user-notification-dismiss";
+      dismiss.dataset.notificationDismiss = notification.id;
+      dismiss.setAttribute("aria-label", `Clear notification: ${notification.title}`);
+      dismiss.title = "Clear";
+      dismiss.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+
+      row.append(item, dismiss);
+      notificationList.append(row);
     });
+  }
+
+  // Small burst of flecks from the point a notification is cleared.
+  function notificationBurst(x, y, count = 10) {
+    if (!notificationMotionOk) return;
+    const hue = getComputedStyle(document.documentElement).getPropertyValue("--orange").trim() || "#cc795f";
+    for (let i = 0; i < count; i += 1) {
+      const fleck = document.createElement("span");
+      fleck.className = "notification-fleck";
+      fleck.style.left = `${x}px`;
+      fleck.style.top = `${y}px`;
+      fleck.style.background = i % 3 === 0 ? "var(--green, #324f43)" : hue;
+      document.body.append(fleck);
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.6;
+      const dist = 22 + Math.random() * 26;
+      fleck.animate(
+        [
+          { transform: "translate(-50%, -50%) scale(1)", opacity: 1 },
+          { transform: `translate(calc(-50% + ${Math.cos(angle) * dist}px), calc(-50% + ${Math.sin(angle) * dist}px)) scale(0)`, opacity: 0 },
+        ],
+        { duration: 520 + Math.random() * 240, easing: "cubic-bezier(.15,.7,.3,1)" }
+      ).finished.then(() => fleck.remove(), () => fleck.remove());
+    }
+  }
+
+  // Slide a row out to the right, then fold its height so the rest close the gap.
+  function animateNotificationOut(row, delay = 0) {
+    if (!notificationMotionOk) return Promise.resolve();
+    const height = row.offsetHeight;
+    const style = getComputedStyle(row);
+    row.classList.add("is-leaving");
+    const slide = row.animate(
+      [
+        { transform: "translateX(0) skewX(0)", filter: "blur(0)", opacity: 1 },
+        { transform: "translateX(-10px) skewX(0)", filter: "blur(0)", opacity: 1, offset: 0.22 },
+        { transform: "translateX(115%) skewX(-12deg)", filter: "blur(3px)", opacity: 0 },
+      ],
+      { duration: 420, delay, easing: "cubic-bezier(.55,0,.75,.2)", fill: "forwards" }
+    );
+    return slide.finished.then(() => row.animate(
+      [
+        { height: `${height}px`, marginTop: style.marginTop, marginBottom: style.marginBottom },
+        { height: "0px", marginTop: "0px", marginBottom: "0px" },
+      ],
+      { duration: 240, easing: "cubic-bezier(.4,0,.2,1)", fill: "forwards" }
+    ).finished).catch(() => {});
+  }
+
+  function forgetClearedNotifications() {
+    clearedNotifications = null;
+    clearTimeout(clearedTimer);
   }
 
   try {
@@ -577,7 +661,62 @@
     persistUserNotifications();
     renderUserNotifications();
   });
-  notificationList.addEventListener("click", (event) => {
+  clearNotifications?.addEventListener("click", async () => {
+    if (notificationsBusy || !userNotifications.length) return;
+    notificationsBusy = true;
+    clearNotifications.classList.add("is-sweeping");
+    const rows = [...notificationList.querySelectorAll("[data-notification-row]")];
+    const box = clearNotifications.getBoundingClientRect();
+    notificationBurst(box.left + 14, box.top + box.height / 2, 12);
+    await Promise.all(rows.map((row, index) => animateNotificationOut(row, Math.min(index, 8) * 55)));
+    clearedNotifications = userNotifications;
+    userNotifications = [];
+    persistUserNotifications();
+    renderUserNotifications();
+    clearNotifications.classList.remove("is-sweeping");
+    notificationsBusy = false;
+    clearTimeout(clearedTimer);
+    clearedTimer = setTimeout(() => {
+      forgetClearedNotifications();
+      if (!userNotifications.length) renderUserNotifications();
+    }, 8000);
+  });
+  notificationList.addEventListener("click", async (event) => {
+    if (event.target.closest("[data-notification-undo]")) {
+      if (!clearedNotifications) return;
+      userNotifications = clearedNotifications.concat(userNotifications).slice(0, 20);
+      forgetClearedNotifications();
+      persistUserNotifications();
+      renderUserNotifications();
+      notificationList.querySelectorAll("[data-notification-row]").forEach((row, index) => {
+        row.classList.add("is-returning");
+        row.style.animationDelay = `${Math.min(index, 8) * 45}ms`;
+      });
+      markNotificationsRead.focus();
+      return;
+    }
+
+    const dismiss = event.target.closest("[data-notification-dismiss]");
+    if (dismiss) {
+      const row = dismiss.closest("[data-notification-row]");
+      if (!row || row.classList.contains("is-leaving")) return;
+      const id = dismiss.dataset.notificationDismiss;
+      const next = row.nextElementSibling || row.previousElementSibling;
+      const box = dismiss.getBoundingClientRect();
+      notificationBurst(box.left + box.width / 2, box.top + box.height / 2);
+      await animateNotificationOut(row);
+      userNotifications = userNotifications.filter((entry) => entry.id !== id);
+      forgetClearedNotifications();
+      persistUserNotifications();
+      renderUserNotifications();
+      // Keep keyboard users in the list rather than dropping focus to <body>.
+      const target = next && notificationList.querySelector(
+        `[data-notification-row="${CSS.escape(next.dataset.notificationRow || "")}"] .user-notification`
+      );
+      (target || clearNotifications || markNotificationsRead).focus({ preventScroll: true });
+      return;
+    }
+
     const item = event.target.closest("[data-user-notification]");
     if (!item) return;
     const notification = userNotifications.find((entry) => entry.id === item.dataset.userNotification);
@@ -593,7 +732,8 @@
     if (scanIndex >= 0) openHistoryResult(scanIndex);
   });
   document.addEventListener("click", (event) => {
-    if (!event.target.closest(".notification-wrap")) {
+    // composedPath survives the list re-rendering under the click (Undo, Clear).
+    if (!event.composedPath().some((node) => node.classList?.contains("notification-wrap"))) {
       notificationPanel.hidden = true;
       notificationTrigger.setAttribute("aria-expanded", "false");
     }
@@ -1379,12 +1519,75 @@
     }
   }
 
+  // Animated loading state for the product grid: a filling pump bottle in the
+  // status line and skeleton cards shaped like the real product cards.
+  const productLoadMinMs = 450;
+  const productMotionOk = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const waitForProductLoader = (startedAt) => new Promise((resolve) => {
+    setTimeout(resolve, productMotionOk ? Math.max(0, productLoadMinMs - (performance.now() - startedAt)) : 0);
+  });
+
+  function showProductLoading(label) {
+    productCatalogStatus.classList.add("is-loading");
+    productCatalogStatus.innerHTML = `
+      <span class="catalog-loader" aria-hidden="true">
+        <svg viewBox="0 0 32 40" fill="none">
+          <defs><clipPath id="catalog-loader-clip"><rect x="7" y="14" width="18" height="23" rx="5"/></clipPath></defs>
+          <g clip-path="url(#catalog-loader-clip)">
+            <g class="catalog-loader-liquid">
+              <path class="catalog-loader-wave catalog-loader-wave--back" d="M-32 6c4-3 8-3 12 0s8 3 12 0 8-3 12 0 8 3 12 0 8-3 12 0 8 3 12 0 8-3 12 0V40H-32Z"/>
+              <path class="catalog-loader-wave" d="M-32 6c4 3 8 3 12 0s8-3 12 0 8 3 12 0 8-3 12 0 8 3 12 0 8-3 12 0 8 3 12 0V40H-32Z"/>
+            </g>
+          </g>
+          <rect x="7" y="14" width="18" height="23" rx="5" stroke="currentColor" stroke-width="2"/>
+          <path d="M12.5 14v-3.5h7V14M16 10.5V6h6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="catalog-loader-bubble"></span><span class="catalog-loader-bubble"></span><span class="catalog-loader-bubble"></span>
+      </span>
+      <span class="catalog-loading-text"></span>
+      <span class="catalog-loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>`;
+    productCatalogStatus.querySelector(".catalog-loading-text").textContent = label;
+
+    productGrid.classList.add("is-loading");
+    productGrid.setAttribute("aria-busy", "true");
+    const skeletons = Array.from({ length: 8 }, (_, index) => {
+      const card = document.createElement("div");
+      card.className = "product-skeleton";
+      card.setAttribute("aria-hidden", "true");
+      card.style.setProperty("--i", index);
+      card.innerHTML = `
+        <div class="ps-visual"><span class="ps-ring"></span><span class="ps-bottle"></span><span class="ps-shadow"></span></div>
+        <span class="ps-line ps-pill"></span>
+        <span class="ps-line ps-title"></span>
+        <span class="ps-line ps-title ps-short"></span>
+        <span class="ps-line ps-text"></span>
+        <span class="ps-line ps-text ps-short"></span>
+        <div class="ps-foot"><span class="ps-line"></span><span class="ps-line"></span></div>`;
+      return card;
+    });
+    productGrid.replaceChildren(...skeletons);
+  }
+
+  function endProductLoading() {
+    const wasLoading = productGrid.classList.contains("is-loading");
+    productCatalogStatus.classList.remove("is-loading");
+    productGrid.classList.remove("is-loading");
+    productGrid.removeAttribute("aria-busy");
+    return wasLoading;
+  }
+
   function renderProductResults(products) {
+    const arriving = endProductLoading();
     productGrid.replaceChildren();
-    products.forEach((product) => {
+    products.forEach((product, index) => {
       productCatalogById.set(String(product.product_id), product);
       const card = document.createElement("article");
       card.className = "card product-card";
+      if (arriving && productMotionOk) {
+        card.classList.add("is-arriving");
+        card.style.setProperty("--i", index % 8);
+        card.addEventListener("animationend", () => card.classList.remove("is-arriving"), { once: true });
+      }
       card.dataset.openProduct = String(product.product_id);
       card.tabIndex = 0;
       card.setAttribute("role", "button");
@@ -1436,13 +1639,14 @@
       button.setAttribute("aria-pressed", String(active));
     });
     const requestId = ++productRequestId;
-    productGrid.replaceChildren();
     $("#products-pagination").hidden = true;
-    productCatalogStatus.textContent = "Loading products in this category…";
+    showProductLoading("Loading products in this category");
+    const startedAt = performance.now();
     try {
       const response = await fetch(productApiUrl(`/api/products?category_id=${encodeURIComponent(categoryId)}`));
       const result = await response.json();
       if (!response.ok) throw productApiError(response, result, "Products");
+      await waitForProductLoader(startedAt);
       if (requestId !== productRequestId) return;
       const products = Array.isArray(result.products) ? result.products : [];
       renderProductResults(products);
@@ -1451,6 +1655,7 @@
         : "No sample products are available in this category yet.";
     } catch (error) {
       if (requestId !== productRequestId) return;
+      endProductLoading();
       productGrid.replaceChildren();
       productCatalogStatus.textContent = error.message || "Products are temporarily unavailable.";
     }
@@ -1480,13 +1685,14 @@
         button.classList.remove("is-active");
         button.setAttribute("aria-pressed", "false");
       });
-      productGrid.replaceChildren();
       $("#products-pagination").hidden = true;
-      productCatalogStatus.textContent = `Searching ingredients for “${ingredient}”…`;
+      showProductLoading(`Searching ingredients for “${ingredient}”`);
+      const startedAt = performance.now();
       try {
         const response = await fetch(productApiUrl(`/api/products?ingredient=${encodeURIComponent(ingredient)}`));
         const result = await response.json();
         if (!response.ok) throw productApiError(response, result, "Product search");
+        await waitForProductLoader(startedAt);
         if (requestId !== productRequestId) return;
         const products = Array.isArray(result.products) ? result.products : [];
         renderProductResults(products);
@@ -1495,6 +1701,7 @@
           : `No products contain “${ingredient}” in the ingredients list.`;
       } catch (error) {
         if (requestId !== productRequestId) return;
+        endProductLoading();
         productGrid.replaceChildren();
         productCatalogStatus.textContent = error.message || "Product search is temporarily unavailable.";
       }
@@ -1534,6 +1741,8 @@
         button.append(name, count);
         productCategoryGrid.append(button);
       });
+      // A search typed while the categories were loading owns the grid and status.
+      if (productIngredientSearch.value.trim()) return;
       if (!categories.length) {
         productCatalogStatus.textContent = "No product categories are available yet.";
         return;
@@ -1541,6 +1750,7 @@
       await selectProductCategory(categories[0].category_id);
     } catch (error) {
       productCategoryGrid.replaceChildren();
+      if (productIngredientSearch.value.trim()) return;
       productCatalogStatus.textContent = error.message || "Product categories are temporarily unavailable.";
     }
   }
