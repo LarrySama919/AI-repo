@@ -2981,9 +2981,9 @@
         ? "Model signal needs professional assessment. No product suggestions were provided."
         : "Model output is informational only and is not a diagnosis.";
       const photoThumbnail = typeof entry.photoThumbnail === "string" && entry.photoThumbnail.startsWith("data:image/jpeg;base64,")
-        ? `<img class="tl-thumb" src="${esc(entry.photoThumbnail)}" alt="Saved scan thumbnail" loading="lazy">`
+        ? `<img class="tl-thumb" src="${esc(entry.photoThumbnail)}" alt="Photo submitted for this analysis" loading="lazy">`
         : "";
-      return `<article class="tl-item"><span class="tl-dot"></span><div class="tl-card" role="button" tabindex="0" data-history-index="${index}" aria-label="View saved analysis result">${photoThumbnail}<span class="tl-date">${esc(date)}</span><h3>${esc(title)}</h3><p>${esc(entry.label)} · model confidence ${Number(entry.confidence)}%</p>${followUpSummary}<p>${esc(status)}</p></div></article>`;
+      return `<article class="tl-item"><span class="tl-dot"></span><div class="tl-card" role="button" tabindex="0" data-history-index="${index}" aria-label="View saved analysis result">${photoThumbnail}<div class="tl-card-content"><span class="tl-date">${esc(date)}</span><h3>${esc(title)}</h3><p>${esc(entry.label)} · model confidence ${Number(entry.confidence)}%</p>${followUpSummary}<p>${esc(status)}</p></div></div></article>`;
     }).join("") : '<article class="card"><h3>No saved analyses yet</h3><p>Start an analysis to add your first report here.</p></article>';
     setupPagination(list, $("#history-pagination"), { threshold: 6, pageSize: 6 });
   }
@@ -3136,6 +3136,19 @@
     $("#result-confidence").dataset.count = String(score);
     $("#result-confidence").dataset.suffix = "%";
     renderHistoryFollowUps(entry);
+    const detailPhoto = $("#history-detail-photo");
+    const detailPhotoImage = $("#history-detail-photo-image");
+    const photoThumbnail = typeof entry.photoThumbnail === "string" && entry.photoThumbnail.startsWith("data:image/jpeg;base64,")
+      ? entry.photoThumbnail
+      : "";
+    detailPhoto.hidden = !photoThumbnail;
+    if (photoThumbnail) {
+      detailPhotoImage.src = photoThumbnail;
+      detailPhotoImage.alt = `Photo submitted for ${modeTitle(entry.mode)} analysis`;
+    } else {
+      detailPhotoImage.removeAttribute("src");
+      detailPhotoImage.alt = "";
+    }
 
     if (!historyResultHomeParent) {
       historyResultHomeParent = historyResultStep.parentNode;
