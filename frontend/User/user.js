@@ -42,6 +42,8 @@
     window.location.replace("../login/login.html");
     return;
   }
+  // Saved analyses loaded from /api/me/scans; see loadScans().
+  let scansCache = [];
 
   function initialsFor(name) {
     const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -450,6 +452,28 @@
   if (nameInput) nameInput.value = displayName;
   if (emailInput) emailInput.value = displayEmail;
 
+  const settingsStorageKey = `skinwise.user-settings:${displayEmail.trim().toLocaleLowerCase()}`;
+  const settingsInputs = $$('[data-setting]');
+  const defaultSettings = Object.fromEntries(settingsInputs.map((input) => [input.dataset.setting, input.checked]));
+  function readSettings() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(settingsStorageKey) || "{}");
+      return Object.fromEntries(Object.entries(defaultSettings).map(([key, fallback]) => [
+        key, typeof saved[key] === "boolean" ? saved[key] : fallback,
+      ]));
+    } catch { return { ...defaultSettings }; }
+  }
+  function persistSettings(settings) {
+    try { localStorage.setItem(settingsStorageKey, JSON.stringify(settings)); }
+    catch { toast("Could not save settings on this device."); }
+  }
+  let userSettings = readSettings();
+  settingsInputs.forEach((input) => { input.checked = userSettings[input.dataset.setting]; });
+  settingsInputs.forEach((input) => input.addEventListener("change", () => {
+    userSettings = { ...userSettings, [input.dataset.setting]: input.checked };
+    persistSettings(userSettings);
+  }));
+
   const logout = window.skinwiseSession.logout;
   $(".side-logout")?.addEventListener("click", logout);
 
@@ -462,6 +486,56 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2600);
   }
+
+  settingsInputs.forEach((input) => input.addEventListener("change", () => {
+    if (input.dataset.setting === "privateScanPhotos" && !input.checked) {
+      const scans = getScans().map(({ photoThumbnail, ...entry }) => entry);
+      try { localStorage.setItem("skinwise.scans", JSON.stringify(scans)); }
+      catch { toast("Could not remove saved photos from this device."); }
+      renderHistory();
+    }
+    toast("Settings saved");
+  }));
+  window.addEventListener("skinwise:theme", () => toast("Settings saved"));
+
+  $("[data-settings-save-profile]")?.addEventListener("click", () => {
+    const nextName = nameInput?.value.trim();
+    if (!nextName) {
+      nameInput?.focus();
+      toast("Enter a display name before saving.");
+      return;
+    }
+    auth.user.full_name = nextName;
+    try { auth.storage.setItem("skinwise.user", JSON.stringify(auth.user)); }
+    catch { toast("Could not save your profile on this device."); return; }
+    $$('[data-auth-name]').forEach((element) => { element.textContent = nextName; });
+    $$('[data-auth-initials]').forEach((element) => { element.textContent = initialsFor(nextName); });
+    nameInput.value = nextName;
+    toast("Profile saved ✓");
+  });
+
+  $("[data-settings-delete-data]")?.addEventListener("click", () => {
+    if (!window.confirm("Delete saved scans, notifications, and settings from this device? This cannot be undone.")) return;
+    try {
+      localStorage.removeItem("skinwise.scans");
+      localStorage.removeItem(notificationStorageKey);
+      localStorage.removeItem(settingsStorageKey);
+      localStorage.removeItem("skinwise.theme");
+    } catch {
+      toast("Could not delete saved data from this device.");
+      return;
+    }
+    userNotifications = [];
+    clearedNotifications = null;
+    userSettings = { ...defaultSettings };
+    window.skinwiseTheme?.set("light");
+    settingsInputs.forEach((input) => { input.checked = userSettings[input.dataset.setting]; });
+    persistUserNotifications();
+    renderUserNotifications();
+    renderHistory();
+    renderOverviewCharts();
+    toast("Saved scans, notifications, and settings deleted.");
+  });
 
   const notificationStorageKey = `skinwise.user-notifications:${auth.user.email.trim().toLocaleLowerCase()}`;
   const notificationTrigger = $("[data-notification-trigger]");
@@ -854,16 +928,6 @@
         });
       }
     }
-    if (view.id === "view-progress") {
-      renderProgressList();
-      runCounters(view);
-      $$(".bar", view).forEach((bar, i) => {
-        gsap.to(bar, { height: bar.dataset.h, duration: 1.1, delay: 0.25 + i * 0.12, ease: "power3.out" });
-      });
-      $$(".metric-fill", view).forEach((fill, i) => {
-        gsap.to(fill, { width: fill.dataset.w, duration: 1.2, delay: 0.3 + i * 0.12, ease: "power3.out" });
-      });
-    }
     if (view.id === "view-history") {
       const dots = $$(".tl-dot", view);
       if (dots.length) {
@@ -873,7 +937,7 @@
   }
 
   // Order of the section rail; transitions slide in the direction you travel.
-  const VIEW_ORDER = ["overview", "scan", "history", "progress", "products", "dermatologists", "settings"];
+  const VIEW_ORDER = ["overview", "scan", "history", "products", "dermatologists", "settings"];
 
   function switchView(name, options = {}) {
     if (viewTween) viewTween.progress(1);
@@ -882,7 +946,7 @@
     if (!incoming || incoming === outgoing) return;
     const dir = VIEW_ORDER.indexOf(name) >= VIEW_ORDER.indexOf(currentView) ? 1 : -1;
 
-    if (name === "scan" && currentView !== "scan" && !progressFollowUpActive) {
+    if (name === "scan" && currentView !== "scan") {
       resetScanForViewEntry();
     }
     if (currentView !== name && !options.fromBack) {
@@ -915,6 +979,9 @@
     const name = location.hash.slice(1);
     if (name === "scan-start") {
       beginScan();
+    } else if (name === "progress") {
+      history.replaceState(null, "", "#history");
+      switchView("history");
     } else if (name && $("#view-" + name)) {
       switchView(name);
     } else if (!name || name === "overview") {
@@ -1100,9 +1167,7 @@
     const nav = button.closest(".pagination");
     const containerId = nav?.id === "history-pagination"
       ? "history-list"
-      : nav?.id === "progress-pagination"
-        ? "tracked-scans-list"
-        : nav?.id === "products-pagination"
+      : nav?.id === "products-pagination"
           ? null
           : nav?.id === "doctors-pagination"
             ? "doctor-grid"
@@ -1116,7 +1181,6 @@
     if (button.dataset.pageAction === "next") state.page += 1;
     if (nav.id === "doctors-pagination") filterDoctors();
     else if (nav.id === "history-pagination") setupPagination(container, nav, { threshold: 6, pageSize: 6 });
-    else if (nav.id === "progress-pagination") setupPagination(container, nav, { threshold: 6, pageSize: 6 });
     else setupPagination(container, nav, { threshold: 8, pageSize: 8 });
   });
 
@@ -1472,7 +1536,7 @@
   function closeProduct() {
     pmOverlay.classList.remove("is-open");
     pmOverlay.setAttribute("aria-hidden", "true");
-    if (!progressDetailOverlay.classList.contains("is-open")) document.body.style.overflow = "";
+    document.body.style.overflow = "";
   }
 
   document.addEventListener("click", (e) => {
@@ -1851,10 +1915,8 @@
   let imagePreviewUrl = null;
   let uploadController = null;
   let activeHistoryEntryId = null;
-  let pendingFollowUpParentId = null;
   let historyReturnParentId = null;
   let activeHistoryFollowUpIndex = 0;
-  let progressFollowUpActive = false;
   const analysisProductCarousel = $("#analysis-product-carousel");
   const analysisProductTrack = $("#analysis-products");
   const analysisProductPagination = $("#analysis-products-pagination");
@@ -1970,16 +2032,6 @@
 
   function createScanId() {
     return `scan-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-  }
-
-  function updateProgressButton() {
-    const scan = getScans().find((entry) => entry.id === activeHistoryEntryId);
-    const button = $("#result-progress-button");
-    button.hidden = Boolean(scan?.followUpOf);
-    if (button.hidden) return;
-    button.textContent = scan?.tracked
-      ? "View in progress tracker →"
-      : "Track progress →";
   }
 
   function updateResultWarning(highConcern, reportedWorsening, professionalReviewMessage = "") {
@@ -2110,7 +2162,6 @@
 
   function beginScan() {
     if (!$("#history-detail").hidden) returnToHistoryList();
-    pendingFollowUpParentId = null;
     historyReturnParentId = null;
     const alreadyOnScanView = currentView === "scan";
     scanMode = "skincare";
@@ -2132,46 +2183,9 @@
     }
   }
 
-  function beginFollowUpScan(parent) {
-    if (!historyDetail.hidden) returnToHistoryList();
-    pendingFollowUpParentId = parent.id;
-    historyReturnParentId = parent.id;
-    scanMode = parent.mode;
-    scanModeChosen = true;
-    resetScanFlow();
-    scanMode = parent.mode;
-    scanModeChosen = true;
-    $("#scan-context-change").value = "";
-    refreshAnimatedDropdown($("#scan-context-change"));
-    $("#scan-context-duration").value = "";
-    refreshAnimatedDropdown($("#scan-context-duration"));
-    updateScanCategoryStatus();
-    $("#scan-change-mode").textContent = "← Back to Progress";
-    $("#photo-continue").textContent = "Save follow-up scan →";
-    progressFollowUpActive = true;
-    const scanHost = $("#progress-followup-scan-host");
-    if (!progressFollowUpScanHome) {
-      progressFollowUpScanHome = scanFlow.parentNode;
-      progressFollowUpScanHomeNextSibling = scanFlow.nextSibling;
-    }
-    scanHost.hidden = false;
-    scanHost.append(scanFlow);
-    scanPhaseViewport.hidden = false;
-    $("#progress-followup-status").textContent = "";
-    $("[data-start-followup-scan]").hidden = true;
-    $("[data-untrack-progress-detail]").hidden = true;
-    showStep("step-upload");
-    $("#scan-upload-title").focus();
-    scanHost.scrollIntoView({
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-      block: "start",
-    });
-  }
-
   function resetScanFlow() {
     if (uploadController) uploadController.abort();
     uploadController = null;
-    progressFollowUpActive = false;
     if (processingTL) processingTL.kill();
     processingTL = null;
     stopWebcam();
@@ -2181,7 +2195,7 @@
     $("#history-return-button").hidden = true;
     $("#history-return-button").textContent = "← Back to history";
     $("#scan-change-mode").textContent = "← Change analysis";
-    $("#result-progress-button").hidden = false;
+    $("#result-history-button").hidden = false;
     $("#history-followups").hidden = true;
     $("#history-followups-track").replaceChildren();
     $("#history-followups-pagination").replaceChildren();
@@ -2244,23 +2258,16 @@
   });
   document.addEventListener("skinwise:view", (event) => {
     if (event.detail === "scan") {
-      if (!progressFollowUpActive) {
-        restoreHistoryResultToScan();
-        historyDetail.hidden = true;
-        document.body.classList.remove("history-modal-open");
-        historyList.hidden = false;
-        $("#history-return-button").hidden = true;
-        historyReturnParentId = null;
-        renderHistory();
-      }
+      restoreHistoryResultToScan();
+      historyDetail.hidden = true;
+      document.body.classList.remove("history-modal-open");
+      historyList.hidden = false;
+      $("#history-return-button").hidden = true;
+      historyReturnParentId = null;
+      renderHistory();
       return;
     }
     stopWebcam();
-    if (progressFollowUpActive) return;
-    if (pendingFollowUpParentId) {
-      pendingFollowUpParentId = null;
-      historyReturnParentId = null;
-    }
   });
   $("#quick-scan").addEventListener("click", beginScan);
   $("#new-scan-button").addEventListener("click", beginScan);
@@ -2280,10 +2287,6 @@
   });
   $("#scan-change-mode").addEventListener("click", () => {
     stopWebcam();
-    if (progressFollowUpActive) {
-      cancelProgressFollowUpScan();
-      return;
-    }
     showStep("step-category", -1);
   });
 
@@ -2347,6 +2350,7 @@
       }
       const response = await fetch(endpoint, {
         method: "POST",
+        headers: authHeaders(),
         body: formData,
         signal: controller.signal,
       });
@@ -2378,9 +2382,7 @@
       dropzone.classList.remove("is-scanning");
       qc.classList.add("pass");
       $("#quality-status-mark").dataset.status = "done";
-      $("#quality-text").textContent = progressFollowUpActive
-        ? "Photo analysis complete. Continue to save this follow-up scan."
-        : "Photo analysis complete. Continue when you’re ready to view your results.";
+      $("#quality-text").textContent = "Photo analysis complete. Continue when you’re ready to view your results.";
       gsap.fromTo(qc, { scale: 0.96 }, { scale: 1, duration: 0.4, ease: "back.out(2)" });
       gsap.fromTo($("#photo-continue"), { scale: 0.96 }, { scale: 1, duration: 0.4, ease: "back.out(2)" });
     } catch (error) {
@@ -2507,24 +2509,6 @@
     });
 
     processingTL.add(() => {
-      if (progressFollowUpActive) {
-        const parentId = pendingFollowUpParentId;
-        presentResult({ showResultPage: false });
-        progressFollowUpActive = false;
-        historyReturnParentId = null;
-        const savedEntry = getScans().find((scan) => scan.id === activeHistoryEntryId);
-        const linkedToParent = savedEntry?.followUpOf === parentId;
-        processingTL = null;
-        resetScanFlow();
-        showStep("step-category");
-        restoreProgressFollowUpScan();
-        $("#progress-followup-status").textContent = linkedToParent
-          ? "Follow-up scan saved to this tracked analysis."
-          : "Scan saved separately in History.";
-        toast(linkedToParent ? "Follow-up scan saved to Progress and History." : "Scan saved separately in History.");
-        $("[data-start-followup-scan]").focus();
-        return;
-      }
       showStep("step-result");
       presentResult();
     });
@@ -2645,12 +2629,13 @@
     );
     const recommendationData = dualResult && responseIsSkincare
       ? predictionResult.ingredient_recommendations : null;
-    const recommendedIngredients = !recommendationsSuppressed && !isUnknown && !highConcern &&
+    const availableRecommendations = !recommendationsSuppressed && !isUnknown && !highConcern &&
       Array.isArray(recommendationData)
       ? recommendationData.filter((recommendation) =>
         recommendation && typeof recommendation.ingredient === "string" && recommendation.ingredient.trim()
       )
       : [];
+    const recommendedIngredients = availableRecommendations;
     recommendedIngredients.forEach((recommendation) => {
       const card = document.createElement("article");
       card.className = "analysis-product";
@@ -2718,7 +2703,7 @@
       isUnknown && recognizedLesionClass && !highRiskClass
     );
     const historyEntry = {
-      id: createScanId(),
+      id: Number.isInteger(predictionResult?.analysis_id) ? String(predictionResult.analysis_id) : createScanId(),
       mode: scanMode,
       label: historyLabel,
       confidence,
@@ -2735,14 +2720,27 @@
       guidanceNote: $("#result-guidance-note").textContent,
       skincareTips,
       productTitle: recommendedIngredients.length ? $("#product-results-title").textContent : "",
-      ingredients: recommendedIngredients.map((recommendation) => ({
+      ingredients: availableRecommendations.map((recommendation) => ({
         ingredient: recommendation.ingredient || "",
         why: recommendation.why || ""
       })),
-      productDisclaimer: recommendedIngredients.length
+      productDisclaimer: availableRecommendations.length
         ? predictionResult.recommendation_disclaimer || "Ingredient information is general and non-medical, not a diagnosis or treatment plan."
         : ""
     };
+    if (userSettings.privateScanPhotos) {
+      const preview = $("#drop-preview");
+      if (preview?.complete && preview.naturalWidth) {
+        const scale = Math.min(1, 320 / Math.max(preview.naturalWidth, preview.naturalHeight));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(preview.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(preview.naturalHeight * scale));
+        const context = canvas.getContext("2d");
+        context?.drawImage(preview, 0, 0, canvas.width, canvas.height);
+        try { historyEntry.photoThumbnail = canvas.toDataURL("image/jpeg", 0.62); }
+        catch { /* The text analysis remains saveable if photo storage is unavailable. */ }
+      }
+    }
     if (predictionResult) {
       activeHistoryEntryId = historyEntry.id;
       saveScan(historyEntry);
@@ -2755,7 +2753,6 @@
         $("#history-return-button").hidden = false;
       }
     }
-    updateProgressButton();
     $("#result-confidence").dataset.count = String(confidence);
     $("#result-confidence").dataset.suffix = "%";
     if (showResultPage) {
@@ -2774,11 +2771,78 @@
   const TREND_PAD_T = 18;
   const TREND_PAD_B = 20;
 
+  /* Scan history lives in the database (skin_analyses). This in-memory list
+     mirrors it (scansCache is declared near the top of this file) so the
+     rendering code can read scans synchronously. */
   function getScans() {
+    return scansCache;
+  }
+
+  function authHeaders(extra = {}) {
+    const token = auth.storage.getItem("skinwise.access_token");
+    return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
+  }
+
+  function isStoredScanId(id) {
+    return typeof id === "string" && /^[0-9]+$/.test(id);
+  }
+
+  function renderScanViews() {
+    renderHistory();
+    renderProgressList();
+    renderOverviewCharts();
+  }
+
+  async function loadScans() {
     try {
-      const raw = JSON.parse(localStorage.getItem("skinwise.scans") || "[]");
-      return Array.isArray(raw) ? raw : [];
-    } catch { return []; }
+      const response = await fetch("/api/me/scans", { headers: authHeaders(), cache: "no-store" });
+      if (response.status === 401) return window.skinwiseSession.logout();
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      const unsaved = scansCache.filter((scan) => !isStoredScanId(scan.id));
+      scansCache = [...unsaved, ...(Array.isArray(data.scans) ? data.scans : [])];
+    } catch {
+      toast("Your saved analyses could not be loaded. Reload to try again.");
+    }
+    renderScanViews();
+  }
+
+  function replaceCachedScan(scan) {
+    const index = scansCache.findIndex((entry) => entry.id === scan.id);
+    if (index >= 0) scansCache[index] = scan;
+  }
+
+  async function persistScan(entry) {
+    if (!isStoredScanId(entry.id)) {
+      toast("This result was not saved to your account. Sign in again to keep future analyses.");
+      return;
+    }
+    try {
+      const response = await fetch(`/api/me/scans/${entry.id}`, {
+        method: "PUT",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          label: entry.label,
+          concern: entry.concern,
+          symptoms: entry.symptoms,
+          guidance_title: entry.guidanceTitle,
+          guidance_note: entry.guidanceNote,
+          skincare_tips: entry.skincareTips,
+          product_title: entry.productTitle,
+          // Ingredients are stored by the server in guidance_text when the scan runs.
+          product_disclaimer: entry.productDisclaimer,
+          follow_up_of: isStoredScanId(entry.followUpOf) ? Number(entry.followUpOf) : null,
+        }),
+      });
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (data.scan) {
+        replaceCachedScan(data.scan);
+        renderScanViews();
+      }
+    } catch {
+      toast("This result could not be saved to your account. It will disappear when you reload.");
+    }
   }
 
   function smoothPath(coords) {
@@ -2896,10 +2960,6 @@
     if (pulseTotal) {
       pulseTotal.dataset.count = scans.length;
       pulseTotal.textContent = scans.length;
-      const pulseTracked = $("#pulse-tracked");
-      const trackedTotal = scans.filter((s) => s.tracked).length;
-      pulseTracked.dataset.count = trackedTotal;
-      pulseTracked.textContent = trackedTotal;
       const newest = scans[0];
       const pulseLatest = $("#pulse-latest");
       const pulseLast = $("#pulse-last");
@@ -2974,6 +3034,7 @@
   function saveScan(entry) {
     let entries = [];
     try { entries = JSON.parse(localStorage.getItem("skinwise.scans") || "[]"); } catch { entries = []; }
+    const entries = scansCache;
     if (pendingFollowUpParentId) {
       const parent = entries.find((scan) => scan.id === pendingFollowUpParentId);
       if (parent?.tracked && parent.mode === entry.mode) {
@@ -2985,30 +3046,28 @@
       pendingFollowUpParentId = null;
     }
     entries.unshift(entry);
-    entries = entries.slice(0, 50);
-    localStorage.setItem("skinwise.scans", JSON.stringify(entries));
+    entries.splice(50);
+    persistScan(entry);
     userNotifications.unshift({
-      id: createScanId(),
-      scanId: entry.id,
-      title: "Analysis complete",
-      message: entry.concern
-        ? "Your result recommends a professional assessment. This is informational, not a diagnosis."
-        : "Your analysis has been saved. Open it to review your result.",
-      category: modeTitle(entry.mode),
-      createdAt: new Date().toISOString(),
-      read: false,
+        id: createScanId(),
+        scanId: entry.id,
+        title: "Analysis complete",
+        message: entry.concern
+          ? "Your result recommends a professional assessment. This is informational, not a diagnosis."
+          : "Your analysis has been saved. Open it to review your result.",
+        category: modeTitle(entry.mode),
+        createdAt: new Date().toISOString(),
+        read: false,
     });
     userNotifications = userNotifications.slice(0, 20);
     persistUserNotifications();
     renderUserNotifications();
     renderHistory();
-    renderProgressList();
     renderOverviewCharts();
   }
 
   function renderHistory() {
-    let entries = [];
-    try { entries = JSON.parse(localStorage.getItem("skinwise.scans") || "[]"); } catch { entries = []; }
+    const entries = getScans();
     const list = $("#history-list");
     if (!list) return;
     $("#dashboard-scan-count").textContent = entries.length
@@ -3031,7 +3090,10 @@
       const status = entry.concern
         ? "Model signal needs professional assessment. No product suggestions were provided."
         : "Model output is informational only and is not a diagnosis.";
-      return `<article class="tl-item"><span class="tl-dot"></span><div class="tl-card" role="button" tabindex="0" data-history-index="${index}" aria-label="View saved analysis result"><span class="tl-date">${esc(date)}</span><h3>${esc(title)}</h3><p>${esc(entry.label)} · model confidence ${Number(entry.confidence)}%</p>${followUpSummary}<p>${esc(status)}</p></div></article>`;
+      const photoThumbnail = typeof entry.photoThumbnail === "string" && entry.photoThumbnail.startsWith("data:image/jpeg;base64,")
+        ? `<img class="tl-thumb" src="${esc(entry.photoThumbnail)}" alt="Photo submitted for this analysis" loading="lazy">`
+        : "";
+      return `<article class="tl-item"><span class="tl-dot"></span><div class="tl-card" role="button" tabindex="0" data-history-index="${index}" aria-label="View saved analysis result">${photoThumbnail}<div class="tl-card-content"><span class="tl-date">${esc(date)}</span><h3>${esc(title)}</h3><p>${esc(entry.label)} · model confidence ${Number(entry.confidence)}%</p>${followUpSummary}<p>${esc(status)}</p></div></div></article>`;
     }).join("") : '<article class="card"><h3>No saved analyses yet</h3><p>Start an analysis to add your first report here.</p></article>';
     setupPagination(list, $("#history-pagination"), { threshold: 6, pageSize: 6 });
   }
@@ -3191,10 +3253,25 @@
     const scans = getScans();
     const scan = scans.find((entry) => entry.id === id);
     if (!scan || Boolean(scan.tracked) === tracked) return;
+    if (!isStoredScanId(id)) {
+      toast("Only analyses saved to your account can be tracked.");
+      return;
+    }
     scan.tracked = tracked;
-    localStorage.setItem("skinwise.scans", JSON.stringify(scans));
     renderProgressList();
     updateProgressButton();
+    fetch(`/api/me/scans/${id}`, {
+      method: "PATCH",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ tracked }),
+    }).then((response) => {
+      if (!response.ok) throw new Error();
+    }).catch(() => {
+      scan.tracked = !tracked;
+      renderProgressList();
+      updateProgressButton();
+      toast("The progress tracker could not be updated. Please try again.");
+    });
   }
 
   const progressDetailOverlay = $("#progress-detail-overlay");
@@ -3247,10 +3324,7 @@
     const scans = getScans();
     const entry = scans[index];
     if (!entry || !entry.tracked || !["skincare", "condition", "hair", "nail"].includes(entry.mode)) return;
-    if (typeof entry.id !== "string" || !entry.id) {
-      entry.id = createScanId();
-      localStorage.setItem("skinwise.scans", JSON.stringify(scans));
-    }
+    if (typeof entry.id !== "string" || !entry.id) entry.id = createScanId();
     progressDetailReturnFocus = document.activeElement;
     progressDetailOverlay.dataset.scanIndex = String(index);
     progressDetailOverlay.dataset.scanId = entry.id;
@@ -3319,10 +3393,7 @@
     const confidence = Number(entry.confidence);
     if (!Number.isFinite(confidence)) return;
 
-    if (typeof entry.id !== "string" || !entry.id) {
-      entry.id = createScanId();
-      localStorage.setItem("skinwise.scans", JSON.stringify(scans));
-    }
+    if (typeof entry.id !== "string" || !entry.id) entry.id = createScanId();
     scanMode = entry.mode;
     scanModeChosen = true;
     updateScanCategoryStatus();
@@ -3359,36 +3430,23 @@
       tipsList.append(item);
     });
     tipsList.hidden = tipsList.children.length === 0;
-    const ingredients = entry.mode === "skincare" && Array.isArray(entry.ingredients)
-      ? entry.ingredients : [];
-    const productContainer = $("#analysis-products");
-    productContainer.replaceChildren();
-    ingredients.forEach((recommendation) => {
-      const card = document.createElement("article");
-      card.className = "analysis-product";
-      const category = document.createElement("span");
-      category.textContent = "Ingredient";
-      const name = document.createElement("h4");
-      name.textContent = String(recommendation.ingredient || "Skincare ingredient");
-      const description = document.createElement("p");
-      description.textContent = String(recommendation.why || "General ingredient information.");
-      const content = document.createElement("div");
-      content.className = "analysis-product-content";
-      content.append(category, name, description);
-      card.append(content);
-      productContainer.append(card);
-    });
-    refreshAnalysisProductCarousel();
-    const productTitle = $("#product-results-title");
-    productTitle.textContent = ingredients.length ? (entry.productTitle || "Ingredients to look for") : "";
-    productTitle.hidden = ingredients.length === 0;
-    const productDisclaimer = $("#product-disclaimer");
-    productDisclaimer.textContent = ingredients.length ? (entry.productDisclaimer || "") : "";
-    productDisclaimer.hidden = ingredients.length === 0 || !entry.productDisclaimer;
+    renderSavedRecommendations(entry);
     $("#result-confidence").dataset.count = String(score);
     $("#result-confidence").dataset.suffix = "%";
     renderHistoryFollowUps(entry);
-    updateProgressButton();
+    const detailPhoto = $("#history-detail-photo");
+    const detailPhotoImage = $("#history-detail-photo-image");
+    const photoThumbnail = typeof entry.photoThumbnail === "string" && entry.photoThumbnail.startsWith("data:image/jpeg;base64,")
+      ? entry.photoThumbnail
+      : "";
+    detailPhoto.hidden = !photoThumbnail;
+    if (photoThumbnail) {
+      detailPhotoImage.src = photoThumbnail;
+      detailPhotoImage.alt = `Photo submitted for ${modeTitle(entry.mode)} analysis`;
+    } else {
+      detailPhotoImage.removeAttribute("src");
+      detailPhotoImage.alt = "";
+    }
 
     if (!historyResultHomeParent) {
       historyResultHomeParent = historyResultStep.parentNode;
@@ -3419,6 +3477,35 @@
     runCounters($("#step-result"));
     drawRing($(".ring-result", $("#step-result")), score, 0.3);
     $("[data-close-history-detail]", historyDetail).focus({ preventScroll: true });
+  }
+
+  function renderSavedRecommendations(entry) {
+    const ingredients = entry.mode === "skincare" && Array.isArray(entry.ingredients)
+      ? entry.ingredients : [];
+    const productContainer = $("#analysis-products");
+    productContainer.replaceChildren();
+    const productTitle = $("#product-results-title");
+    const productDisclaimer = $("#product-disclaimer");
+    ingredients.forEach((recommendation) => {
+      const card = document.createElement("article");
+      card.className = "analysis-product";
+      const category = document.createElement("span");
+      category.textContent = "Ingredient";
+      const name = document.createElement("h4");
+      name.textContent = String(recommendation.ingredient || "Skincare ingredient");
+      const description = document.createElement("p");
+      description.textContent = String(recommendation.why || "General ingredient information.");
+      const content = document.createElement("div");
+      content.className = "analysis-product-content";
+      content.append(category, name, description);
+      card.append(content);
+      productContainer.append(card);
+    });
+    refreshAnalysisProductCarousel();
+    productTitle.textContent = ingredients.length ? (entry.productTitle || "Ingredients to look for") : "";
+    productTitle.hidden = ingredients.length === 0;
+    productDisclaimer.textContent = ingredients.length ? (entry.productDisclaimer || "") : "";
+    productDisclaimer.hidden = ingredients.length === 0 || !entry.productDisclaimer;
   }
 
   const historyList = $("#history-list");
@@ -3512,51 +3599,43 @@
     event.preventDefault();
     openHistoryResult(Number(item.dataset.historyIndex));
   });
-  $("#tracked-scans-list").addEventListener("click", (event) => {
-    const button = event.target.closest("[data-untrack-index]");
-    if (button) {
-      const scan = getScans()[Number(button.dataset.untrackIndex)];
-      if (scan) setScanTracked(scan.id, false);
-      return;
-    }
-    const details = event.target.closest("[data-progress-detail-index]");
-    if (details) openProgressDetail(Number(details.dataset.progressDetailIndex));
-  });
-
-  function startProgressFollowUpScan() {
-    if (progressFollowUpActive) return;
-    const scanId = progressDetailOverlay.dataset.scanId;
-    const parent = getScans().find((scan) => scan.id === scanId);
-    if (!parent || !parent.tracked) {
-      toast("This tracked analysis is no longer available.");
-      return;
-    }
-    beginFollowUpScan(parent);
-  }
-
-  progressDetailOverlay.addEventListener("click", (event) => {
-    if (event.target.closest("[data-start-followup-scan]")) {
-      startProgressFollowUpScan();
-      return;
-    }
-    if (event.target === progressDetailOverlay || event.target.closest("[data-close-progress-detail]")) {
-      closeProgressDetail();
-    }
-    if (event.target.closest("[data-untrack-progress-detail]")) {
-      const scan = getScans()[Number(progressDetailOverlay.dataset.scanIndex)];
-      if (scan) setScanTracked(scan.id, false);
-      closeProgressDetail();
-    }
-  });
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && progressDetailOverlay.classList.contains("is-open")) {
-      closeProgressDetail();
-    }
-  });
-  $("#result-progress-button").addEventListener("click", () => {
-    setScanTracked(activeHistoryEntryId, true);
-  });
   renderHistory();
+  loadScans();
+  setupPhotoPrivacySetting();
+
+  async function setupPhotoPrivacySetting() {
+    const toggle = $("#setting-photos-private");
+    if (!toggle) return;
+    try {
+      const response = await fetch("/api/me/settings", { headers: authHeaders(), cache: "no-store" });
+      if (!response.ok) throw new Error();
+      toggle.checked = Boolean((await response.json()).scan_photos_private);
+      toggle.disabled = false;
+    } catch {
+      toggle.title = "This setting could not be loaded. Reload to try again.";
+      return;
+    }
+    toggle.addEventListener("change", async () => {
+      const wanted = toggle.checked;
+      toggle.disabled = true;
+      try {
+        const response = await fetch("/api/me/settings", {
+          method: "PATCH",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ scan_photos_private: wanted }),
+        });
+        if (!response.ok) throw new Error();
+        toast(wanted
+          ? "Your scan photos are now private. Admins can't view them."
+          : "Admins can now view your scan photos when reviewing a scan.");
+      } catch {
+        toggle.checked = !wanted;
+        toast("Your photo privacy setting could not be saved. Please try again.");
+      } finally {
+        toggle.disabled = false;
+      }
+    });
+  }
 
   /* ---------------- bubble menu bridge ---------------- */
   // The React Bits bubble menu (bubble-menu.js) drives navigation through this hook.
@@ -3576,6 +3655,7 @@
     gsap.fromTo(".topbar", { y: -18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, delay: 0.1, ease: "power3.out" });
     const initial = location.hash.replace("#", "");
     if (initial === "scan-start") beginScan();
+    else if (initial === "progress") switchView("history");
     else if (initial === "sample-report") {
       beginScan();
       showStep("step-result");

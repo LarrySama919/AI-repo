@@ -44,10 +44,11 @@ window.skinwiseSession = (() => {
       let expiryTimer;
       function scheduleExpiry(expiry) {
         clearTimeout(expiryTimer);
+        if (!expiry) return;
         expiryTimer = setTimeout(end, Math.max(0, Date.parse(expiry) - Date.now()));
       }
       scheduleExpiry(session.expires_at);
-      if (role === "admin" || role === "moderator") {
+      if (role === "admin") {
         let pending = false;
         async function recordActivity(event) {
           if (!event.isTrusted || document.hidden || pending) return;

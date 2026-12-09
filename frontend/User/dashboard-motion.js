@@ -10,11 +10,11 @@
   const $$ = (s, c = document) => [...c.querySelectorAll(s)];
 
   const REVEAL = [
-    ".tl-item", ".tracked-scan-row", ".tracked-scans-empty", ".product-card", ".doctor-card",
-    ".product-category-card", ".doctor-search", ".progress-hero", ".progress-section-head",
+    ".tl-item", ".product-card", ".doctor-card",
+    ".product-category-card", ".doctor-search",
     ".ai-analysis-shell",
   ].join(",");
-  const SPOT = ".card, .tl-card, .tracked-scan-row, .pulse-tile, .scan-mode-card, .progress-stat";
+  const SPOT = ".card, .tl-card, .pulse-tile, .scan-mode-card";
   const TILT = ".module-card, .product-card, .doctor-card, .pulse-tile";
 
   function onReady(fn) {
@@ -190,12 +190,6 @@
         button.style.translate = `${(dx * 0.18).toFixed(1)}px ${(dy * 0.28).toFixed(1)}px`;
       }
 
-      const hero = target.closest(".progress-hero");
-      if (hero) {
-        const r = hero.getBoundingClientRect();
-        hero.style.setProperty("--ox", ((x - r.left) / r.width - 0.5).toFixed(3));
-        hero.style.setProperty("--oy", ((y - r.top) / r.height - 0.5).toFixed(3));
-      }
     };
 
     document.addEventListener("pointermove", (event) => {
@@ -208,11 +202,6 @@
       if (event.relatedTarget && document.documentElement.contains(event.relatedTarget)) {
         if (tilted && !tilted.contains(event.relatedTarget)) { resetTilt(tilted); tilted = null; }
         if (magnet && !magnet.contains(event.relatedTarget)) { resetMagnet(magnet); magnet = null; }
-        const hero = event.target.closest?.(".progress-hero");
-        if (hero && !hero.contains(event.relatedTarget)) {
-          hero.style.removeProperty("--ox");
-          hero.style.removeProperty("--oy");
-        }
         return;
       }
       resetTilt(tilted); tilted = null;

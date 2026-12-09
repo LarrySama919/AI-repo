@@ -505,8 +505,8 @@
     if (dialog.open) dialog.close();
   }
 
-  if (!isAdmin && role !== "Moderator") {
-    showFeedback('Set window.CURRENT_USER_ROLE to "Admin" or "Moderator" before loading this script.', true);
+  if (!isAdmin) {
+    showFeedback('Set window.CURRENT_USER_ROLE to "Admin" before loading this script.', true);
     return;
   }
 

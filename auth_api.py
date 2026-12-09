@@ -1,6 +1,7 @@
 """Transactional email challenges for registration, sign-in and password recovery."""
 import hashlib
 import hmac
+import logging
 import os
 import re
 import secrets
@@ -19,6 +20,7 @@ from pydantic import BaseModel, Field
 from database import create_access_token, database_connection, hash_password, verify_password
 
 router = APIRouter(prefix="/api/auth")
+logger = logging.getLogger(__name__)
 USER_FIELDS = "user_id, full_name, email, password_hash, role, email_verified, account_status"
 MINUTE = timedelta(minutes=1)
 WINDOW = timedelta(minutes=15)
@@ -83,8 +85,10 @@ def transaction():
     except pymysql.err.IntegrityError as exc:
         if exc.args[0] == 1062:
             raise HTTPException(409, "This email is registered. Sign in or reset your password.") from None
+        logger.exception("Authentication request failed because a backend dependency is unavailable.")
         raise HTTPException(503, "Authentication is temporarily unavailable.") from None
-    except (pymysql.MySQLError, OSError, smtplib.SMTPException, ValueError) as exc:
+    except (pymysql.MySQLError, OSError, smtplib.SMTPException, ValueError):
+        logger.exception("Authentication request failed because a backend dependency is unavailable.")
         raise HTTPException(503, "Authentication is temporarily unavailable. Please try again.") from None
 
 
@@ -222,7 +226,7 @@ def login(req: LoginInput):
         if not user or not verify_password(req.password, user["password_hash"]):
             fail_login(db, cur, uid, "invalid_credentials", failures)
         if user["account_status"] != "active":
-            log(cur, uid, "account_suspended")
+            log(cur, uid, "account_banned" if user["account_status"] == "banned" else "account_suspended")
             db.commit()
             raise HTTPException(401, "Invalid email or password.")
         return issue(cur, user, "login")
@@ -309,16 +313,20 @@ def verify(req: VerifyInput, user_agent: str = Header(default="")):
             user.pop("password_hash")
             user["email_verified"] = True
             remember = req.remember_me and user["role"] == "user"
-            lifetime = timedelta(days=7) if remember else timedelta(minutes=30)
-            staff = user["role"] in ("admin", "moderator")
-            token = create_access_token(user, None if staff else int(lifetime.total_seconds()))
+            staff = user["role"] == "admin"
+            # user_sessions.expires_at is NOT NULL in the database, so every
+            # session needs a deadline. Staff sessions slide on activity.
+            lifetime = (timedelta(minutes=30) if staff
+                        else timedelta(days=7) if remember else timedelta(days=1))
+            token = create_access_token(user, None)
             started = now()
             cur.execute(
                 "INSERT INTO user_sessions (user_id, token_hash, device_label, remember_me, "
                 "created_at, last_active_at, expires_at) VALUES (%s,%s,%s,%s,%s,%s,%s)",
                 (uid, hashlib.sha256(token.encode()).digest(), user_agent[:120] or "Unknown browser",
-                 remember, started, started, started + lifetime))
-            return {"access_token": token, "token_type": "bearer", "expires_in": int(lifetime.total_seconds()),
+                 remember, started, started, started + lifetime if lifetime else None))
+            return {"access_token": token, "token_type": "bearer",
+                    "expires_in": int(lifetime.total_seconds()) if lifetime else None,
                     "remember_me": remember, "user": user}
         return {"verified": True, "purpose": purpose}
 
@@ -353,19 +361,20 @@ def current_session(authorization: str = Header(default="")):
     with transaction() as (_, cur):
         cur.execute("SELECT u.user_id, u.full_name, u.email, u.role, s.expires_at FROM user_sessions s "
                     "JOIN users u ON u.user_id=s.user_id WHERE s.token_hash=%s AND s.revoked_at IS NULL "
-                    "AND s.expires_at>%s AND u.account_status='active' FOR UPDATE", (key, now()))
+                    "AND (s.expires_at IS NULL OR s.expires_at>%s) AND u.account_status='active' FOR UPDATE",
+                    (key, now()))
         user = cur.fetchone()
         if not user:
             raise HTTPException(401, "Please sign in again.")
         active_at = now()
         expiry = user.pop("expires_at")
-        if expiry <= active_at:
+        if expiry is not None and expiry <= active_at:
             raise HTTPException(401, "Please sign in again.")
-        if user["role"] in ("admin", "moderator"):
+        if user["role"] == "admin":
             expiry = active_at + timedelta(minutes=30)
         cur.execute("UPDATE user_sessions SET last_active_at=%s, expires_at=%s WHERE token_hash=%s",
                     (active_at, expiry, key))
-        return {"expires_at": iso(expiry), "user": user}
+        return {"expires_at": iso(expiry) if expiry is not None else None, "user": user}
 
 
 @router.post("/logout")

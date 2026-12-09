@@ -218,8 +218,8 @@ h1 em, h2 em { color: #8a9c83; font-family: Georgia, serif; font-weight: 400; }
 .result-card { width: min(100%, 425px); justify-self: center; padding: 25px 27px 20px; border: 1px solid rgba(255,255,255,.44); border-radius: 10px; background: #fbfaf5; box-shadow: 0 22px 65px rgba(0,0,0,.17); color: var(--ink); transform: rotate(1deg); }
 .result-card-header { display: flex; justify-content: space-between; align-items: start; }
 .result-kicker { color: #889188; font-size: 8px; font-weight: 700; letter-spacing: 1.2px; }
+.result-badge { flex: 0 0 auto; margin-left: 12px; padding: 5px 9px; border: 1px solid #dfe6d9; border-radius: 999px; background: #eef2e9; color: #5c7562; font-size: 8px; font-weight: 700; letter-spacing: .8px; line-height: 1; }
 .result-card h3 { margin: 5px 0 0; font: 700 18px var(--display); letter-spacing: -.6px; }
-.result-menu { color: #8c998e; letter-spacing: 3px; font-size: 20px; line-height: 1; }
 .result-date { margin-top: 8px; color: #8b948d; font-size: 9px; }
 .result-date span { padding-inline: 4px; }
 .result-signal { display: flex; align-items: center; gap: 14px; margin-top: 22px; padding: 15px; background: #f0f2eb; border-radius: 7px; }
@@ -229,7 +229,7 @@ h1 em, h2 em { color: #8a9c83; font-family: Georgia, serif; font-weight: 400; }
 .result-signal small { margin-top: 4px; color: #7f8d82; font-size: 9px; }
 .result-lines { padding: 18px 2px 12px; }
 .result-lines > div { display: grid; grid-template-columns: 1fr 1fr 42px; align-items: center; gap: 10px; margin-block: 12px; color: #64736a; font-size: 9px; }
-.result-lines i { height: 4px; background: #e6e9df; border-radius: 4px; overflow: hidden; }
+.result-lines i { height: 4px; background: #e6e9df; border-radius: 4px; }
 .result-lines i b { display: block; height: 100%; background: #91a48a; border-radius: inherit; }
 .result-lines small { color: #9aa299; font-size: 8px; text-align: right; }
 .result-foot { display: flex; align-items: center; gap: 8px; padding-top: 14px; border-top: 1px solid #e8e9e1; color: #78847b; font-size: 9px; }
@@ -459,6 +459,10 @@ h1 em, h2 em { color: #8a9c83; font-family: Georgia, serif; font-weight: 400; }
   .insights-inner { gap: 36px; }
   .floating-note { right: -5px; }
   .product-visual { height: 195px; }
+}
+
+@media (max-width: 850px) {
+  .insights-inner { grid-template-columns: 1fr; gap: 36px; }
 }
 
 @media (max-width: 650px) {

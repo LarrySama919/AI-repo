@@ -2,6 +2,12 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "api",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": ["-m", "uvicorn", "main:app", "--port", "8001"],
+      "port": 8001
+    },
+    {
       "name": "frontend-static",
       "runtimeExecutable": "python",
       "runtimeArgs": [
