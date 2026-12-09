@@ -3,12 +3,13 @@ import json
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 import re
 import numpy as np
 import pymysql
 from auth_api import router as auth_router, session_hash
-from fastapi import FastAPI, File, Form, Header, Query, Request, UploadFile, HTTPException
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Header, Query, Request, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -21,7 +22,8 @@ from database import (
     DatabaseConfigurationError,
     check_database,
 )
-from admin_api import app as admin_api_app
+from admin_api import app as admin_api_app, require_admin
+from user_api import optional_user, record_analysis, router as user_router, store_scan_image
 
 logger = logging.getLogger(__name__)
 
@@ -87,6 +89,7 @@ app.add_middleware(
 
 
 app.include_router(auth_router)
+app.include_router(user_router)
 
 # Define class names (Update these if your HAM10000 classes differ)
 CLASS_NAMES = ['akiec', 'bcc', 'bkl', 'df', 'mel', 'nv', 'vasc']
@@ -203,6 +206,39 @@ def read_root():
         "hair_model_loaded": hair_model is not None,
         "nail_model_loaded": nail_model is not None,
     }
+
+
+@app.get("/api/admin/ai-model-status")
+def admin_ai_model_status(_admin: dict = Depends(require_admin)):
+    models = [
+        ("condition", "Skin condition", model, MODEL_PATH),
+        ("skincare", "Skin appearance", cosmetic_model, COSMETIC_MODEL_PATH),
+        ("hair", "Hair and scalp", hair_model, HAIR_MODEL_PATH),
+        ("nail", "Nail condition", nail_model, NAIL_MODEL_PATH),
+    ]
+    try:
+        statuses = []
+        for key, name, loaded_model, model_path in models:
+            try:
+                file_updated_at = datetime.fromtimestamp(
+                    model_path.stat().st_mtime, timezone.utc
+                ).isoformat()
+            except FileNotFoundError:
+                file_updated_at = None
+            statuses.append({
+                "key": key,
+                "name": name,
+                "status": "active" if loaded_model is not None else "unavailable",
+                "version": None,
+                "file_updated_at": file_updated_at,
+            })
+        return {"models": statuses}
+    except OSError:
+        logger.exception("Admin AI model metadata could not be read.")
+        raise HTTPException(
+            status_code=503,
+            detail="AI model availability is temporarily unavailable.",
+        ) from None
 
 
 @app.get("/api/doctors")
@@ -343,12 +379,42 @@ def _skincare_tips(label: str) -> list[str]:
     ]
 
 
+async def _save_user_analysis(
+    authorization: str,
+    background_tasks: BackgroundTasks,
+    mode: str,
+    result: dict,
+    image_bytes: bytes,
+    content_type: str,
+    ingredients: list[dict] | None = None,
+):
+    """Store a signed-in user's analysis; returns analysis_id or None.
+
+    Storage problems never block the user's result: the dashboard is told the
+    scan was not saved instead.
+    """
+    user = await run_in_threadpool(optional_user, authorization)
+    if not user:
+        return None
+    try:
+        analysis_id = await run_in_threadpool(
+            record_analysis, user["user_id"], mode, result, ingredients
+        )
+    except Exception:
+        logger.exception("Analysis could not be stored for user %s.", user["user_id"])
+        return None
+    background_tasks.add_task(store_scan_image, analysis_id, image_bytes, content_type or "")
+    return analysis_id
+
+
 @app.post("/api/analyze-skin")
 async def analyze_skin(
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     mode: str = Form("skincare"),
     context_change: str = Form(""),
     context_duration: str = Form(""),
+    authorization: str = Header(default=""),
 ):
     """Run both skin models and return informational, non-diagnostic results."""
     if mode not in {"skincare", "condition"}:
@@ -400,8 +466,17 @@ async def analyze_skin(
         _ingredient_recommendations(cosmetic_result["candidate_label"])
         if can_recommend else []
     )
+    # Store only the result for the mode the user selected (the one shown on screen).
+    selected_result = cosmetic_result if mode == "skincare" else disease_result
+    analysis_id = await _save_user_analysis(
+        authorization, background_tasks, mode,
+        {"label": selected_result["candidate_label"], "confidence": selected_result["confidence"],
+         "is_known": selected_result["is_known"]},
+        image_bytes, file.content_type, ingredient_recommendations,
+    )
     return {
         "success": True,
+        "analysis_id": analysis_id,
         "mode": mode,
         "context": {"change": context_change, "duration": context_duration},
         "disease": disease_result,
@@ -424,10 +499,12 @@ async def analyze_skin(
 
 @app.post("/api/predict")
 async def predict_skin(
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     mode: str = Form("condition"),
     context_change: str = Form(""),
     context_duration: str = Form(""),
+    authorization: str = Header(default=""),
 ):
     if mode not in {"condition", "skincare", "hair", "nail"}:
         raise HTTPException(
@@ -490,9 +567,15 @@ async def predict_skin(
             else None
         )
         predicted_class = candidate_class if is_known is not False else "unknown"
-        
+        analysis_id = await _save_user_analysis(
+            authorization, background_tasks, mode,
+            {"label": candidate_class, "confidence": confidence, "is_known": is_known},
+            image_bytes, file.content_type,
+        )
+
         return {
             "success": True,
+            "analysis_id": analysis_id,
             "mode": mode,
             "context_change": context_change if context_change in {"", "stable", "changing", "worsening"} else "",
             "context_duration": context_duration if context_duration in {
@@ -521,9 +604,12 @@ def get_product_categories():
         with database_connection() as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
-                    "SELECT category_id, category_name "
-                    "FROM product_categories "
-                    "ORDER BY CASE category_name "
+                    "SELECT c.category_id, c.category_name, COUNT(p.product_id) AS product_count "
+                    "FROM product_categories c "
+                    "LEFT JOIN products p ON p.category_id = c.category_id "
+                    "AND p.is_active = 1 "
+                    "GROUP BY c.category_id, c.category_name "
+                    "ORDER BY CASE c.category_name "
                     "WHEN 'Moisturizer' THEN 1 WHEN 'Toner' THEN 2 "
                     "WHEN 'Face Wash & Cleansers' THEN 3 WHEN 'Sunscreen' THEN 4 "
                     "WHEN 'Serum' THEN 5 WHEN 'Exfoliant' THEN 6 WHEN 'Eye Care' THEN 7 "
@@ -678,5 +764,5 @@ if frontend_path.is_dir():
 # needs the single `uvicorn main:app` server to serve every workspace.
 for route in admin_api_app.routes:
     route_path = getattr(route, "path", "")
-    if route_path.startswith(("/api/admin/", "/api/moderator/")):
+    if route_path.startswith("/api/admin/"):
         app.router.routes.append(route)

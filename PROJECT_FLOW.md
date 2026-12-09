@@ -2,7 +2,7 @@
 
 ## What the project does
 
-Skinwise is an educational skin and hair image analysis web application. A browser dashboard sends an image to a FastAPI backend, which runs one or more TensorFlow/Keras classifiers and returns informational labels, confidence values, guidance, and (in eligible skincare scans) sample product suggestions. Separate Admin and Moderator screens manage users, products, reviews, and reports through authenticated API routes. It is not a medical device and does not diagnose or rule out disease.
+Skinwise is an educational skin and hair image analysis web application. A browser dashboard sends an image to a FastAPI backend, which runs one or more TensorFlow/Keras classifiers and returns informational labels, confidence values, guidance, and (in eligible skincare scans) sample product suggestions. A separate Admin screen manages users, products, reviews, and reports through authenticated API routes. It is not a medical device and does not diagnose or rule out disease.
 
 ## Main components
 
@@ -10,9 +10,9 @@ Skinwise is an educational skin and hair image analysis web application. A brows
 | --- | --- | --- |
 | API and model inference | `main.py` | Starts FastAPI, loads model/catalog artifacts, handles auth and image-analysis endpoints, serves `frontend/`. |
 | Database and authentication | `database.py` | Creates verified-TLS TiDB connections, checks the DB, hashes passwords with scrypt, registers/authenticates users, and signs 30-minute bearer tokens. |
-| Staff APIs | `admin_api.py` | Admin and moderator authorization, dashboards, user/product/review/report operations, and audit logging. |
+| Staff APIs | `admin_api.py` | Admin authorization, dashboard, user/product/review/report operations, and audit logging. |
 | User interface | `frontend/User/` | User dashboard, scan wizard, webcam capture, result display, history, and progress views. |
-| Staff interfaces | `frontend/Admin/`, `frontend/Moderator/` | Staff dashboards that call the corresponding protected API endpoints. |
+| Admin interface | `frontend/Admin/` | Admin dashboard that calls the protected admin API endpoints. |
 | Model training | `train_model.py`, `train_cosmetic_model.py`, `train_hair_model.py` | Prepare, train, evaluate, and save the three model artifacts and their metadata. |
 | Data exploration | `eda.py`, `create_image_dataset_csvs.py` | HAM10000 and optional Amazon Beauty exploratory analysis; generate CSV indexes for image datasets. |
 | Product catalog | `skincare_products.json` | Local label-to-concern and sample product mappings used by skin analysis. |
@@ -70,7 +70,7 @@ Skinwise is an educational skin and hair image analysis web application. A brows
 
 1. `POST /api/auth/register` validates name/email/password, hashes the password with scrypt, inserts a user row, and returns a signed bearer token. `POST /api/auth/login` verifies the stored hash and active status, then returns a token. Tokens expire after 30 minutes.
 2. The API uses `database.py` to connect to TiDB with TLS 1.2+, CA and hostname verification, parameterized SQL, and short-lived per-operation connections. `.env` supplies credentials and the token secret; the API can start when TiDB is unavailable, while DB health reports failure.
-3. Admin and Moderator frontends send bearer tokens to `/api/admin/...` and `/api/moderator/...`. `admin_api.py` verifies token signatures/expiry and role before returning or modifying staff data. Admin endpoints cover overview, users, moderators, products, scans/analysis summaries, issues, support/review reports, logs, profile, and product reviews. Moderator routes provide a narrower subset.
+3. The Admin frontend sends bearer tokens to `/api/admin/...`. `admin_api.py` verifies token signatures/expiry and the admin role before returning or modifying data. Admin endpoints cover overview, users, products, scan records (result, guidance, and the scan photo unless the user made photos private), analysis summaries, issues, support/review reports, logs, profile, and product reviews. There is no moderator role.
 
 The repository does not automatically create or migrate database tables. The connected TiDB schema must already exist. Although staff routes support database-backed scan/report/review summaries and product management, the end-user scan flow does not write scan history to the database. User scan history is local storage.
 
@@ -84,7 +84,6 @@ The repository does not automatically create or migrate database tables. The con
 | `POST /api/analyze-skin` | Combined skin-condition and cosmetic analysis, tips, optional catalog matches. |
 | `POST /api/predict` | Single condition, skincare, or hair classifier prediction. |
 | `/api/admin/*` | Protected admin management and reporting. |
-| `/api/moderator/*` | Protected moderator workflows. |
 
 FastAPI also serves the browser application at `/frontend/...`. Run locally with `python -m uvicorn main:app --reload`, then open `/frontend/User/dashboard.html`.
 

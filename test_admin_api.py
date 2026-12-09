@@ -74,73 +74,131 @@ class AdminApiTests(unittest.TestCase):
         context.__enter__.return_value = connection
         with patch.object(admin_api, "database_connection", return_value=context):
             summary = admin_api.fetch_analysis_summary()
+        scan_summary_query = cursor.execute.call_args_list[0].args[0]
         latest_query = cursor.execute.call_args_list[2].args[0]
+        activity_query = cursor.execute.call_args_list[4].args[0]
+        self.assertIn("NOT EXISTS", scan_summary_query)
         self.assertNotIn("guidance_text", latest_query)
         self.assertNotIn("guidance_text", summary["latest"])
+        self.assertIn("quality_rejected", activity_query)
+        self.assertIn("issue_followup_updated", activity_query)
+        self.assertIn("recent_activities", summary)
 
-    def test_moderator_role_is_read_from_database(self):
+    def test_scan_history_loads_all_rows_and_marks_quality_rejections(self):
         connection = MagicMock()
         cursor = connection.cursor.return_value.__enter__.return_value
-        cursor.fetchone.return_value = {
-            "user_id": 42, "role": "moderator", "account_status": "active"
-        }
-        context = MagicMock()
-        context.__enter__.return_value = connection
-        credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials="signed-token")
-        with patch.object(admin_api, "verify_access_token", return_value={"sub": "42"}), \
-             patch.object(admin_api, "database_connection", return_value=context):
-            self.assertEqual(admin_api.require_moderator(credentials)["role"], "moderator")
-
-    def test_admin_token_cannot_use_moderator_only_routes(self):
-        connection = MagicMock()
-        cursor = connection.cursor.return_value.__enter__.return_value
-        cursor.fetchone.return_value = {
-            "user_id": 42, "role": "admin", "account_status": "active"
-        }
-        context = MagicMock()
-        context.__enter__.return_value = connection
-        credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials="signed-token")
-        with patch.object(admin_api, "verify_access_token", return_value={"sub": "42"}), \
-             patch.object(admin_api, "database_connection", return_value=context):
-            with self.assertRaises(HTTPException) as raised:
-                admin_api.require_moderator(credentials)
-        self.assertEqual(raised.exception.status_code, 403)
-
-    def test_moderator_cannot_change_staff_account_status(self):
-        connection = MagicMock()
-        cursor = connection.cursor.return_value.__enter__.return_value
-        cursor.fetchone.return_value = {"role": "moderator", "account_status": "active"}
+        cursor.fetchall.return_value = []
         context = MagicMock()
         context.__enter__.return_value = connection
         with patch.object(admin_api, "database_connection", return_value=context):
-            with self.assertRaises(HTTPException) as raised:
-                admin_api.update_moderator_user(
-                    7,
-                    admin_api.ModeratorUserUpdate(account_status="suspended"),
-                    42,
-                )
-        self.assertEqual(raised.exception.status_code, 403)
-        self.assertEqual(cursor.execute.call_count, 1)
+            self.assertEqual(admin_api.fetch_scan_records(), [])
+        query = cursor.execute.call_args.args[0]
+        self.assertIn("analysis_results", query)
+        self.assertIn("quality_rejected", query)
+        self.assertNotIn("LIMIT 200", query)
 
-    def test_moderator_can_suspend_a_regular_user_and_audit_it(self):
+    def scan_detail(self, **scan_overrides):
         connection = MagicMock()
         cursor = connection.cursor.return_value.__enter__.return_value
-        cursor.fetchone.return_value = {"role": "user", "account_status": "active"}
-        cursor.rowcount = 1
+        scan = {
+            "analysis_id": 86, "user_id": 7, "analysis_type": "skincare", "model_name": "skin_cosmetic_model.keras",
+            "status": "completed", "user_name": "Test User",
+            "guidance_text": '[{"ingredient": "Salicylic acid", "why": "Clears pores."}]',
+            "result_details": '{"concern": false, "guidanceNote": "Use a gentle cleanser.", '
+                              '"skincareTips": ["Avoid squeezing."], "symptoms": {"change": "Stable"}}',
+            "image_url": "https://res.cloudinary.com/demo/image/authenticated/v1/skinwise/scans/analysis-86.jpg",
+            "scan_photos_private": 0,
+        }
+        scan.update(scan_overrides)
+        cursor.fetchone.return_value = scan
+        cursor.fetchall.side_effect = [
+            [{"prediction": "Blackheads", "confidence": 0.83, "is_uncertain": 0}],
+            [{"quality_passed": 1}],
+        ]
         context = MagicMock()
         context.__enter__.return_value = connection
         with patch.object(admin_api, "database_connection", return_value=context):
-            result = admin_api.update_moderator_user(
-                7,
-                admin_api.ModeratorUserUpdate(account_status="suspended"),
-                42,
-            )
-        self.assertEqual(result, {"user_id": 7, "account_status": "suspended"})
-        update_call = cursor.execute.call_args_list[1]
-        self.assertIn("UPDATE users SET account_status", update_call.args[0])
-        audit_call = cursor.execute.call_args_list[2]
-        self.assertIn("staff_audit_logs", audit_call.args[0])
-        self.assertEqual(audit_call.args[1][1], "user_suspended")
+            return admin_api.fetch_scan_detail(86)
+
+    def test_scan_detail_returns_selected_result_guidance_and_photo_status(self):
+        detail = self.scan_detail()
+        self.assertEqual(detail["scan"]["model_name"], "skin_cosmetic_model.keras")
+        self.assertEqual(detail["results"], [{"prediction": "Blackheads", "confidence": 0.83, "is_uncertain": 0}])
+        self.assertEqual(detail["guidance"]["ingredients"], [{"ingredient": "Salicylic acid", "why": "Clears pores."}])
+        self.assertEqual(detail["guidance"]["guidance_note"], "Use a gentle cleanser.")
+        self.assertTrue(detail["guidance"]["saved_by_user"])
+        self.assertEqual(detail["scan"]["photo_status"], "available")
+        self.assertNotIn("image_url", detail["scan"])
+
+    def test_scan_detail_hides_private_or_missing_photos(self):
+        self.assertEqual(self.scan_detail(scan_photos_private=1)["scan"]["photo_status"], "private")
+        self.assertEqual(self.scan_detail(image_url=None)["scan"]["photo_status"], "none")
+        unsaved = self.scan_detail(result_details=None, guidance_text=None)
+        self.assertFalse(unsaved["guidance"]["saved_by_user"])
+        self.assertEqual(unsaved["guidance"]["ingredients"], [])
+
+    def test_scan_results_summarize_one_type(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        now = admin_api.datetime.now(admin_api.timezone.utc).replace(tzinfo=None)
+        old = now.replace(year=now.year - 1)
+        scan = {"user_id": 7, "user_name": "Test User", "image_url": "https://res.cloudinary.com/x.jpg",
+                "scan_photos_private": 0, "is_uncertain": 0}
+        cursor.fetchall.side_effect = [
+            [{"analysis_type": "skincare", "total": 3}, {"analysis_type": "hair", "total": 1}],
+            [
+                {**scan, "analysis_id": 3, "created_at": now, "result_label": "Blackheads",
+                 "result_confidence": 0.8, "result_details": '{"concern": true}'},
+                {**scan, "analysis_id": 2, "created_at": now, "result_label": "Blackheads",
+                 "result_confidence": 0.6, "result_details": None, "scan_photos_private": 1},
+                {**scan, "analysis_id": 1, "created_at": old, "result_label": "Redness",
+                 "result_confidence": 0.7, "result_details": None, "image_url": None, "is_uncertain": 1},
+            ],
+        ]
+        context = MagicMock()
+        context.__enter__.return_value = connection
+        with patch.object(admin_api, "database_connection", return_value=context):
+            data = admin_api.fetch_scan_results("skincare")
+        self.assertEqual(data["types"], [
+            {"type": "skincare", "total": 3}, {"type": "condition", "total": 0},
+            {"type": "hair", "total": 1}, {"type": "nail", "total": 0},
+        ])
+        summary = data["summary"]
+        self.assertEqual((summary["total"], summary["last_30_days"], summary["review_flagged"],
+                          summary["uncertain"], summary["photos_available"], summary["photos_private"]),
+                         (3, 2, 1, 1, 1, 1))
+        self.assertAlmostEqual(summary["average_confidence"], 0.7)
+        self.assertEqual(len(data["daily"]), 30)
+        self.assertEqual(data["daily"][-1]["total"], 2)
+        self.assertEqual([(r["label"], r["total"]) for r in data["results"]], [("Blackheads", 2), ("Redness", 1)])
+        self.assertAlmostEqual(data["results"][0]["average_confidence"], 0.7)
+        self.assertEqual([s["photo_status"] for s in data["scans"]], ["available", "private", "none"])
+        self.assertNotIn("image_url", data["scans"][0])
+        self.assertEqual(cursor.execute.call_args.args[1], ("skincare",))
+
+    def test_private_scan_photo_is_never_fetched(self):
+        with patch.object(admin_api, "fetch_scan_photo_source",
+                          return_value={"image_url": "https://res.cloudinary.com/x.jpg", "scan_photos_private": 1}), \
+             patch.object(admin_api, "fetch_scan_image") as fetch_image:
+            with self.assertRaises(HTTPException) as raised:
+                admin_api.admin_scan_photo(86, admin={"user_id": 1})
+        self.assertEqual(raised.exception.status_code, 404)
+        fetch_image.assert_not_called()
+
+    def test_scan_photo_view_is_streamed_and_audited(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        context = MagicMock()
+        context.__enter__.return_value = connection
+        with patch.object(admin_api, "fetch_scan_photo_source",
+                          return_value={"image_url": "https://res.cloudinary.com/x.jpg", "scan_photos_private": 0}), \
+             patch.object(admin_api, "fetch_scan_image", return_value=(b"jpeg-bytes", "image/jpeg")), \
+             patch.object(admin_api, "database_connection", return_value=context):
+            response = admin_api.admin_scan_photo(86, admin={"user_id": 1})
+        self.assertEqual(response.body, b"jpeg-bytes")
+        self.assertEqual(response.media_type, "image/jpeg")
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertEqual(cursor.execute.call_args.args[1][:4], (1, "scan_photo_viewed", "skin_analysis", 86))
         connection.commit.assert_called_once()
 
     def test_system_logs_combine_staff_changes_and_login_attempts(self):
@@ -154,9 +212,9 @@ class AdminApiTests(unittest.TestCase):
                 "target_id": 7,
                 "details": {"account_status": "suspended"},
                 "created_at": "2026-12-01T10:00:00",
-                "actor_name": "Moderator",
-                "actor_email": "mod@example.com",
-                "actor_role": "moderator",
+                "actor_name": "Admin",
+                "actor_email": "admin@example.com",
+                "actor_role": "admin",
             }],
             [{
                 "log_id": 2,
@@ -182,17 +240,7 @@ class AdminApiTests(unittest.TestCase):
         self.assertIn("u.email AS actor_email", cursor.execute.call_args_list[1].args[0])
         self.assertNotIn("attempted_email", cursor.execute.call_args_list[1].args[0])
 
-    def test_moderator_user_list_excludes_staff_roles(self):
-        connection = MagicMock()
-        cursor = connection.cursor.return_value.__enter__.return_value
-        cursor.fetchall.return_value = []
-        context = MagicMock()
-        context.__enter__.return_value = connection
-        with patch.object(admin_api, "database_connection", return_value=context):
-            self.assertEqual(admin_api.fetch_moderator_users(), [])
-        self.assertIn("WHERE u.role = 'user'", cursor.execute.call_args.args[0])
-
-    def test_admin_user_list_excludes_admins_and_moderators(self):
+    def test_admin_user_list_excludes_admins(self):
         connection = MagicMock()
         cursor = connection.cursor.return_value.__enter__.return_value
         cursor.fetchall.return_value = []
@@ -202,21 +250,11 @@ class AdminApiTests(unittest.TestCase):
             self.assertEqual(admin_api.fetch_admin_users(), [])
         self.assertIn("WHERE u.role = 'user'", cursor.execute.call_args.args[0])
 
-    def test_admin_moderator_list_excludes_users_and_admins(self):
-        connection = MagicMock()
-        cursor = connection.cursor.return_value.__enter__.return_value
-        cursor.fetchall.return_value = []
-        context = MagicMock()
-        context.__enter__.return_value = connection
-        with patch.object(admin_api, "database_connection", return_value=context):
-            self.assertEqual(admin_api.fetch_admin_moderators(), [])
-        self.assertIn("WHERE u.role = 'moderator'", cursor.execute.call_args.args[0])
-
-    def test_admin_overview_counts_users_and_moderators_separately(self):
+    def test_admin_overview_counts_regular_users(self):
         connection = MagicMock()
         cursor = connection.cursor.return_value.__enter__.return_value
         cursor.fetchone.side_effect = [
-            {"total_users": 4, "active_users": 3, "suspended_users": 1, "moderators": 2},
+            {"total_users": 4, "active_users": 3, "suspended_users": 1},
             {"total_products": 0, "active_products": 0},
             {"total_scans": 0, "scans_this_month": 0, "scans_last_month": 0,
              "completed_scans": 0, "failed_scans": 0, "average_processing_seconds": None},
@@ -236,13 +274,14 @@ class AdminApiTests(unittest.TestCase):
             "total_users": 4,
             "active_users": 3,
             "suspended_users": 1,
-            "moderators": 2,
         })
         user_query = cursor.execute.call_args_list[0].args[0]
         self.assertIn("SUM(role = 'user')", user_query)
-        self.assertIn("SUM(role = 'moderator')", user_query)
+        self.assertNotIn("moderator", user_query)
         issue_query = cursor.execute.call_args_list[6].args[0]
         self.assertIn("NOT IN ('reviewed', 'resolved')", issue_query)
+        scan_query = cursor.execute.call_args_list[2].args[0]
+        self.assertIn("NOT EXISTS", scan_query)
 
     def test_reviews_use_inclusive_dates_and_newest_first_order(self):
         connection = MagicMock()
@@ -400,14 +439,43 @@ class AdminApiTests(unittest.TestCase):
             )
         self.assertEqual(raised.exception.status_code, 422)
 
-    def test_admin_cannot_change_own_account_role(self):
+    def _patch_user(self, status, execute_side_effect=None):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchone.return_value = {"role": "user"}
+        if execute_side_effect:
+            cursor.execute.side_effect = execute_side_effect
+        context = MagicMock()
+        context.__enter__.return_value = connection
+        with patch.object(admin_api, "database_connection", return_value=context), \
+                patch.object(admin_api, "write_audit_log") as audit:
+            result = admin_api.admin_update_user(
+                admin_api.UserUpdate(account_status=status), user_id=9, admin={"user_id": 1})
+        return result, cursor, audit
+
+    def test_admin_can_ban_a_user(self):
+        result, cursor, audit = self._patch_user("banned")
+        self.assertEqual(result, {"user_id": 9})
+        self.assertEqual(cursor.execute.call_args_list[-1].args,
+                         ("UPDATE users SET account_status = %s WHERE user_id = %s", ["banned", 9]))
+        self.assertEqual(audit.call_args.args[-1], {"account_status": "banned"})
+
+    def test_ban_before_migration_explains_the_missing_database_update(self):
+        def execute(sql, params=None):
+            if sql.startswith("UPDATE"):
+                raise Exception(1265, "Data truncated for column 'account_status'")
         with self.assertRaises(HTTPException) as raised:
-            admin_api.admin_update_user(
-                admin_api.UserUpdate(role="moderator"),
-                user_id=42,
-                admin={"user_id": 42},
-            )
-        self.assertEqual(raised.exception.status_code, 403)
+            self._patch_user("banned", execute)
+        self.assertEqual(raised.exception.status_code, 503)
+        self.assertIn("003_ban_status.sql", raised.exception.detail)
+
+    def test_unknown_account_status_is_rejected(self):
+        with self.assertRaises(ValidationError):
+            admin_api.UserUpdate(account_status="deleted")
+
+    def test_user_roles_can_no_longer_be_changed(self):
+        with self.assertRaises(ValidationError):
+            admin_api.UserUpdate(role="moderator")
 
     def test_product_image_path_rejects_executable_schemes(self):
         self.assertEqual(

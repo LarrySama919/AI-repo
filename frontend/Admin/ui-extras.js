@@ -1,7 +1,7 @@
-/* Skinwise shared dashboard layer (admin + moderator).
-   Adds: confirm dialogs with undo, account menu, notifications (admin),
+/* Skinwise Admin dashboard enhancements.
+   Adds: confirmation dialogs, account menu, notifications,
    product detail panel, logout step, empty states and status animations.
-   Loads after admin.js / moderator.js and builds on their markup. */
+   Loads after admin.js and builds on its markup. */
 (() => {
   // Where "Switch to user account" goes. Change to your real user dashboard path.
   const USER_DASHBOARD_URL = "../User/dashboard.html";
@@ -9,7 +9,6 @@
   const $ = (selector, root = document) => root.querySelector(selector);
   const app = $("#app");
   if (!app) return;
-  const role = app.dataset.profileRole === "moderator" ? "moderator" : "admin";
   const reduce = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const icon = (name, extra = "") => `<svg class="ico ${extra}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
@@ -50,7 +49,7 @@
       <div class="signed-out-card">
         <span class="confirm-mark is-good">${icon("check")}</span>
         <h2 id="sw-signout-title">You're logged out</h2>
-        <p class="muted">Your ${role} session has ended. Thanks for keeping Skinwise safe.</p>
+        <p class="muted">Your admin session has ended. Thanks for keeping Skinwise safe.</p>
         <button class="btn-primary btn-flow" type="button" id="sw-signin">Sign in again</button>
       </div>
     </div>`);
@@ -107,33 +106,23 @@
     });
   }
 
-  function undoToast(message, onUndo) {
-    const toast = $("#sw-undo");
-    toast.querySelector("span").textContent = message;
-    toast.classList.add("show");
-    clearTimeout(undoToast.timer);
-    toast.querySelector("button").onclick = () => { onUndo(); toast.classList.remove("show"); };
-    undoToast.timer = setTimeout(() => toast.classList.remove("show"), 6500);
-  }
-
-  /* ---------- Confirm before risky actions (with undo) ---------- */
+  /* ---------- Confirm before risky actions ---------- */
   const COPY = {
-    ban: (name) => ({ title: `Suspend ${name}?`, copy: "They will not be able to sign in until you reactivate the account.", ok: "Suspend user" }),
-    demote: (name) => ({ title: `Remove moderator role from ${name}?`, copy: "They become a regular user and lose moderation tools.", ok: "Remove role" }),
+    suspend: (name) => ({ title: `Suspend ${name}?`, copy: "They will not be able to sign in until you reactivate the account.", ok: "Suspend user" }),
+    ban: (name) => ({ title: `Ban ${name}?`, copy: "They will not be able to sign in, and the account stays blocked until an admin unbans it. Use this for serious or repeated rule violations.", ok: "Ban user" }),
     delete: (name) => {
-      const isAdmin = role === "admin";
       return {
-        title: `${isAdmin ? "Remove" : "Archive"} ${name}?`,
-        copy: `The product will be removed from active listings but kept in the database. You can restore it from the ${isAdmin ? "Inactive" : "Archived"} filter.`,
-        ok: isAdmin ? "Remove product" : "Archive product"
+        title: `Remove ${name}?`,
+        copy: "The product will be removed from active listings but kept in the database. You can restore it from the Inactive filter.",
+        ok: "Remove product"
       };
     },
     "delete-sample-product": (name) => ({ title: `Remove ${name}?`, copy: "This removes the item from the current product view only. It will not change product records stored in the database.", ok: "Remove product" }),
     "hide-review": (name) => ({ title: `Hide ${name}?`, copy: "Hide a review only for a clear platform rule violation. Choose the rule that applies.", ok: "Hide review" }),
-    hide: () => ({ title: "Hide this review?", copy: "Only hide a review when it breaks a rule. A low rating or honest criticism is not a reason to hide it. The review will leave the product guide, and you can undo this action.", ok: "Hide review" })
+    hide: () => ({ title: "Hide this review?", copy: "Only hide a review when it breaks a rule. A low rating or honest criticism is not a reason to hide it. Administrators can restore a hidden review later.", ok: "Hide review" })
   };
 
-  // admin.js / moderator.js call window.confirm(); we ask first, then let them proceed.
+  // admin.js calls window.confirm(); we ask first, then let it proceed.
   window.confirm = () => window.__swOk === true;
 
   document.addEventListener("click", async (event) => {
@@ -165,26 +154,11 @@
     if (!confirmation) return;
 
     closeDrawer();
-    const parent = row?.parentNode;
-    const next = row?.nextSibling;
     if (action === "hide" || action === "hide-review") button.dataset.moderationReason = confirmation.reason;
-    const leaves = role !== "admin" && row && (action === "delete" || action === "hide" || action === "hide-review" || (action === "demote" && $(".view.is-active")?.id === "view-moderators"));
-    if (leaves && !reduce()) { row.classList.add("row-leaving"); await sleep(230); }
 
     window.__swOk = true;
     button.click();
     window.__swOk = false;
-
-    if (!leaves) return;
-    if (row.isConnected) { row.classList.remove("row-leaving"); return; }
-    if (action === "demote") return;
-    undoToast(action === "delete" ? `${name} deleted.` : action === "hide-review" ? `${name} hidden.` : `Review hidden: ${confirmation.reason}.`, () => {
-      row.classList.remove("row-leaving");
-      delete row.dataset.moderationReason;
-      parent.insertBefore(row, next && next.parentNode === parent ? next : null);
-      row.classList.add("row-in");
-      setTimeout(() => row.classList.remove("row-in"), 700);
-    });
   }, true);
 
   /* ---------- Logout and switch account (flowchart: Logout > End) ---------- */
@@ -197,8 +171,7 @@
   });
 
   async function switchAccount() {
-    const label = role === "admin" ? "admin" : "moderator";
-    if (!(await ask({ title: "Switch to your user account?", copy: `You'll leave the ${label} workspace and open the regular Skinwise dashboard.`, ok: "Switch account", mark: "switch" }))) return;
+    if (!(await ask({ title: "Switch to your user account?", copy: "You'll leave the admin workspace and open the regular Skinwise dashboard.", ok: "Switch account", mark: "switch" }))) return;
     window.location.href = USER_DASHBOARD_URL;
   }
 
@@ -250,7 +223,7 @@
   }
 
   /* ---------- Notifications (admin flowchart: Admin Dashboard > View Notifications) ---------- */
-  if (role === "admin") {
+  if (app.dataset.profileRole === "admin") {
     let notices = [];
     const preferenceStorageKey = "skinwise-admin-notification-preferences";
     const defaultPreferences = { reviewReports: true, supportReports: true, issues: true };
@@ -317,7 +290,8 @@
         title: `${counts.reviewReports} product review reports pending`,
         meta: "Product reviews · from database", go: "reviews", unread: true
       });
-      if (counts.issues) notices.push({
+      // Only while the AI analysis pages are shown (they are commented out in dashboard.html).
+      if (counts.issues && document.querySelector("#view-detection-errors")) notices.push({
         id: "analysis-issues", preference: "issues", icon: "alert",
         title: `${counts.issues} analysis issues need review`,
         meta: "AI analysis · from database", go: "detection-errors", unread: true
@@ -803,7 +777,7 @@
   }
 
   function updateTableRows() {
-    app.querySelectorAll("#view-users tbody tr, #view-moderators tbody tr").forEach((row) => {
+    app.querySelectorAll("#view-users tbody tr").forEach((row) => {
       const cell = row.cells[0];
       const name = cell?.querySelector("strong");
       if (name && !cell.querySelector(".glass-row-avatar")) {

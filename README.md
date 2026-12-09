@@ -16,7 +16,7 @@ python -m uvicorn main:app --reload
 
 Open the dashboard at <http://127.0.0.1:8000/frontend/User/dashboard.html>. The API status is at <http://127.0.0.1:8000/>. The root-level model files `skin_disease_model.keras` and `skin_cosmetic_model.keras` are loaded separately by the API.
 
-The same `main:app` server also serves the Admin and Moderator dashboard APIs.
+The same `main:app` server also serves the Admin dashboard API.
 Start only this server; the dashboards use the same origin and do not require a
 second API process or a separate port.
 
@@ -45,24 +45,30 @@ computer's public IP is allowed by the TiDB cluster's network access settings.
 
 ### User registration and login
 
-Set `AUTH_TOKEN_SECRET` in `.env` to a new random value (at least 32 bytes); do
-not reuse the database password. Generate one with:
+Set `AUTH_TOKEN_SECRET` and `OTP_SECRET` in `.env` to independent random values
+(at least 32 bytes each); do not reuse the database password. Generate each
+with:
 
 ```powershell
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
+Set `GMAIL_ADDRESS` and `GMAIL_APP_PASSWORD` to a Gmail sender and its app
+password; these are used to deliver one-time verification codes. Keep all four
+values private and restart the API after changing `.env`.
+
 The API exposes `POST /api/auth/register` with JSON `{ "full_name": "...",
 "email": "...", "password": "..." }` and `POST /api/auth/login` with
 `{ "email": "...", "password": "..." }`. Passwords must be 12–128
-characters. Passwords are stored as scrypt hashes; the API uses parameterized
-SQL and the existing verified TLS connection. New accounts use the database
-defaults (`role=user`, `email_verified=0`, `account_status=active`); clients
-cannot choose their role. Successful responses include a 30-minute bearer
-token and public user fields, never the password hash. Duplicate registration
-returns 409; invalid login returns a generic 401. Email verification and
-rate-limiting are not implemented yet. Do not expose these endpoints publicly
-until you add rate limiting and email verification.
+characters. After valid credentials, the API emails a one-time code; submit it
+to `POST /api/auth/verify` to complete registration or sign-in. Passwords are
+stored as scrypt hashes, and database access uses parameterized SQL and
+verified TLS. New accounts use the database defaults
+(`role=user`, `email_verified=0`, `account_status=active`); clients cannot
+choose their role. Duplicate registration returns 409 and invalid credentials
+return a generic 401. Backend dependency failures return 503 to the browser
+and are logged server-side for diagnosis. Apply rate limiting before exposing
+these endpoints publicly.
 
 Read-only connection check, without loading TensorFlow models:
 
@@ -106,6 +112,26 @@ and fills missing contact fields on the public listings.
 For an existing database, update the directory API before applying
 [doctors_drop_township_mm.sql](./doctors_drop_township_mm.sql). The directory
 uses the `township` column for display and filtering.
+
+### Session expiry
+
+Before deploying the session expiry change, run these statements once against
+an existing TiDB database:
+
+```sql
+ALTER TABLE skinwise.user_sessions
+    MODIFY COLUMN expires_at DATETIME NULL;
+
+UPDATE skinwise.user_sessions AS s
+JOIN skinwise.users AS u ON u.user_id = s.user_id
+SET s.expires_at = NULL
+WHERE u.role = 'user' AND s.revoked_at IS NULL;
+```
+
+Regular-user sessions expire after 1 day, or 7 days with “Remember me”, and
+are also revoked by logout, password reset, or account deactivation. Admin
+sessions expire after 30 minutes of inactivity. “Remember me” controls whether a
+user session survives closing the browser.
 
 ## Datasets and models
 

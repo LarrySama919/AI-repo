@@ -1970,15 +1970,16 @@ html:has(.app[data-profile-role="admin"]) .product-dialog > #product-form {
   height: calc(100% - 12px);
   margin: 6px;
   overflow-y: auto;
-  padding: 30px;
+  padding: 54px 30px 30px;
   scrollbar-color: var(--cord-scrollbar-thumb) transparent;
   scrollbar-width: thin;
 }
 
-html:has(.app[data-profile-role="admin"]) .product-dialog > #product-form > .dialog-close {
-  position: sticky;
-  top: 0;
-  z-index: 2;
+html:has(.app[data-profile-role="admin"]) .product-dialog > .dialog-close {
+  position: absolute;
+  top: 18px;
+  right: 28px;
+  z-index: 3;
 }
 
 html:has(.app[data-profile-role="admin"]) .product-dialog > #product-form::-webkit-scrollbar {
@@ -2020,14 +2021,19 @@ html:has(.app[data-profile-role="admin"]) .product-dialog > #product-form::-webk
 .app[data-profile-role="admin"] .product-category-dialog .action-row > :is(.btn-primary, .btn-ghost) {
   box-sizing: border-box;
   display: inline-flex;
+  height: 38px;
   min-height: 38px;
   align-items: center;
   justify-content: center;
   line-height: 1.2;
   margin: 0 !important;
+  padding: 9px 13px;
+  align-self: center;
+  flex: 0 0 auto;
 }
 
 .app[data-profile-role="admin"] .product-category-dialog .action-row {
+  min-height: 38px;
   align-items: center;
 }
 
@@ -2266,9 +2272,38 @@ html:has(.app[data-profile-role="admin"]) .product-dialog > #product-form::-webk
 }
 
 .app[data-profile-role="admin"] .product-details-dialog {
+  --border: rgba(50, 79, 67, .16);
+  --ink: #243932;
+  --ink-soft: #64716a;
+  --surface-glass: rgba(255, 255, 255, .55);
+  --text: #243932;
+  --text-soft: #64716a;
   width: min(720px, calc(100% - 32px));
   max-height: min(90vh, 780px);
+  overflow: hidden;
+  padding: 0;
+  background: #f7f6f0;
+  color: #243932;
+}
+
+.app[data-profile-role="admin"] #product-details-dialog {
+  background: #f7f6f0 !important;
+  color: #243932 !important;
+}
+
+.app[data-profile-role="admin"] .product-details-dialog > .dialog-close {
+  position: absolute;
+  top: 16px;
+  right: 20px;
+  z-index: 3;
+}
+
+.app[data-profile-role="admin"] .product-details-scroll {
+  box-sizing: border-box;
+  max-height: inherit;
   overflow-y: auto;
+  padding: 30px;
+  scrollbar-width: thin;
 }
 
 .app[data-profile-role="admin"] .product-details-hero {
@@ -2493,8 +2528,7 @@ html:has(.app[data-profile-role="admin"]) .product-dialog > #product-form::-webk
   gap: 8px;
 }
 
-.app[data-profile-role="admin"] .management-profile-status,
-.app[data-profile-role="admin"] .management-profile-role {
+.app[data-profile-role="admin"] .management-profile-status {
   max-width: 58%;
   overflow: hidden;
   padding: 5px 9px;
@@ -2518,9 +2552,16 @@ html:has(.app[data-profile-role="admin"]) .product-dialog > #product-form::-webk
   color: #8a4436;
 }
 
-.app[data-profile-role="admin"] .management-profile-role {
-  background: rgba(231, 237, 228, 0.86);
-  color: #53675b;
+.app[data-profile-role="admin"] .management-profile-status.is-banned {
+  border-color: rgba(150, 48, 38, 0.28);
+  background: #8f3329;
+  color: #fff;
+}
+
+.app[data-profile-role="admin"][data-theme="dark"] .management-profile-status.is-banned {
+  border-color: rgba(255, 170, 150, 0.35);
+  background: rgba(143, 51, 41, 0.55);
+  color: #ffe1d8;
 }
 
 .app[data-profile-role="admin"] .management-profile-avatar {
@@ -2714,11 +2755,6 @@ html:has(.app[data-profile-role="admin"]) .product-dialog > #product-form::-webk
 .app[data-profile-role="admin"][data-theme="dark"] .management-profile-status.is-suspended {
   border-color: var(--border);
   background: var(--card-inner);
-  color: var(--text-muted);
-}
-
-.app[data-profile-role="admin"][data-theme="dark"] .management-profile-role {
-  background: color-mix(in srgb, var(--primary) 12%, transparent);
   color: var(--text-muted);
 }
 
@@ -3977,17 +4013,6 @@ body:has(.app[data-profile-role="admin"][data-theme="dark"])::after {
   color: var(--text);
 }
 
-.app[data-profile-role="admin"] :is(.table-action, .management-profile-action)[data-action="demote"]:is(:hover, :focus-visible) {
-  border-color: var(--warning) !important;
-  background: color-mix(in srgb, var(--warning) 17%, var(--card)) !important;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning) 30%, transparent) !important;
-  color: var(--warning) !important;
-}
-
-.app[data-profile-role="admin"] :is(.table-action, .management-profile-action)[data-action="demote"]:active {
-  box-shadow: inset 0 2px 5px rgba(0, 0, 0, .18), 0 0 0 3px color-mix(in srgb, var(--warning) 42%, transparent) !important;
-}
-
 .app[data-profile-role="admin"] :is(.table-action, .management-profile-action)[data-action="delete"]:is(:hover, :focus-visible) {
   border-color: var(--danger) !important;
   background: color-mix(in srgb, var(--danger) 12%, var(--card)) !important;
@@ -4034,14 +4059,7 @@ body:has(.app[data-profile-role="admin"][data-theme="dark"])::after {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 28%, transparent) !important;
 }
 
-.app[data-profile-role="admin"] :is(.table-action, .management-profile-action)[data-action="promote"]:is(:hover, :focus-visible) {
-  border-color: var(--primary) !important;
-  background: color-mix(in srgb, var(--primary) 20%, var(--surface)) !important;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 30%, transparent) !important;
-}
-
-.app[data-profile-role="admin"] :is(.table-action, .management-profile-action)[data-action="ban"]:active,
-.app[data-profile-role="admin"] :is(.table-action, .management-profile-action)[data-action="promote"]:active {
+.app[data-profile-role="admin"] :is(.table-action, .management-profile-action)[data-action="ban"]:active {
   transform: scale(.97);
 }
 
