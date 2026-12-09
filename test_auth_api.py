@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from PIL import Image
 import auth_api as auth
 from auth_api import send_code as original_send_code
+from auth_api import transaction as original_transaction
 
 
 class Cursor:
@@ -95,23 +96,49 @@ class AuthTests(unittest.TestCase):
         ).fetchone()
         self.assertEqual(tuple(row), (None, "failure", "invalid_credentials"))
 
-    def test_remember_me_expiry_and_logout(self):
-        for role, remembered, lifetime in (
-            ("user", True, timedelta(days=7)), ("admin", False, timedelta(minutes=30)),
-            ("moderator", False, timedelta(minutes=30)),
+    def test_backend_auth_failures_are_logged_but_remain_generic_to_clients(self):
+        failure = auth.pymysql.err.OperationalError(2003, "database unavailable")
+        with patch.object(auth, "transaction", original_transaction), \
+             patch.object(auth, "database_connection", side_effect=failure):
+            with self.assertLogs("auth_api", level="ERROR") as captured:
+                with self.assertRaises(HTTPException) as raised:
+                    with auth.transaction():
+                        pass
+
+        self.assertEqual(raised.exception.status_code, 503)
+        self.assertEqual(
+            raised.exception.detail,
+            "Authentication is temporarily unavailable. Please try again.",
+        )
+        self.assertIn("database unavailable", captured.output[0])
+
+    def test_role_specific_session_expiry_and_logout(self):
+        # user_sessions.expires_at is NOT NULL, so user sessions have a fixed
+        # deadline; staff sessions slide 30 minutes on each session check.
+        for role, request_remember, remembered, lifetime in (
+            ("user", False, False, timedelta(days=1)), ("user", True, True, timedelta(days=7)),
+            ("admin", True, False, timedelta(minutes=30)),
         ):
             with self.subTest(role=role):
                 self.clock += timedelta(minutes=1)
                 self.db.execute("UPDATE users SET role=?", (role,))
                 challenge = auth.login(self.req)
                 result = auth.verify(auth.VerifyInput(challenge=challenge["challenge"],
-                    code=self.mail.call_args.args[2], remember_me=True), "Test browser")
+                    code=self.mail.call_args.args[2], remember_me=request_remember), "Test browser")
                 self.assertEqual(result["remember_me"], remembered)
+                self.assertEqual(
+                    result["expires_in"],
+                    int(lifetime.total_seconds()) if lifetime else None,
+                )
                 bearer = "Bearer " + result["access_token"]
-                self.assertEqual(auth.current_session(bearer)["expires_at"], auth.iso(self.clock + lifetime))
-                if remembered:
-                    auth.logout(bearer)
+                if role == "user":
+                    deadline = auth.iso(self.clock + lifetime)
+                    self.assertEqual(auth.current_session(bearer)["expires_at"], deadline)
+                    self.clock += lifetime - timedelta(minutes=1)
+                    self.assertEqual(auth.current_session(bearer)["expires_at"], deadline)
+                    self.clock += timedelta(minutes=1)
                 else:
+                    self.assertEqual(auth.current_session(bearer)["expires_at"], auth.iso(self.clock + lifetime))
                     self.clock += timedelta(minutes=29)
                     self.assertEqual(auth.current_session(bearer)["expires_at"], auth.iso(self.clock + lifetime))
                     self.clock += lifetime

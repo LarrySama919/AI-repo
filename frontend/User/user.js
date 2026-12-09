@@ -42,6 +42,8 @@
     window.location.replace("../login/login.html");
     return;
   }
+  // Saved analyses loaded from /api/me/scans; see loadScans().
+  let scansCache = [];
 
   function initialsFor(name) {
     const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -2345,6 +2347,7 @@
       }
       const response = await fetch(endpoint, {
         method: "POST",
+        headers: authHeaders(),
         body: formData,
         signal: controller.signal,
       });
@@ -2670,7 +2673,7 @@
     }
     const historyLabel = predictedName;
     const historyEntry = {
-      id: createScanId(),
+      id: Number.isInteger(predictionResult?.analysis_id) ? String(predictionResult.analysis_id) : createScanId(),
       mode: scanMode,
       label: historyLabel,
       confidence,
@@ -2738,11 +2741,78 @@
   const TREND_PAD_T = 18;
   const TREND_PAD_B = 20;
 
+  /* Scan history lives in the database (skin_analyses). This in-memory list
+     mirrors it (scansCache is declared near the top of this file) so the
+     rendering code can read scans synchronously. */
   function getScans() {
+    return scansCache;
+  }
+
+  function authHeaders(extra = {}) {
+    const token = auth.storage.getItem("skinwise.access_token");
+    return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
+  }
+
+  function isStoredScanId(id) {
+    return typeof id === "string" && /^[0-9]+$/.test(id);
+  }
+
+  function renderScanViews() {
+    renderHistory();
+    renderProgressList();
+    renderOverviewCharts();
+  }
+
+  async function loadScans() {
     try {
-      const raw = JSON.parse(localStorage.getItem("skinwise.scans") || "[]");
-      return Array.isArray(raw) ? raw : [];
-    } catch { return []; }
+      const response = await fetch("/api/me/scans", { headers: authHeaders(), cache: "no-store" });
+      if (response.status === 401) return window.skinwiseSession.logout();
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      const unsaved = scansCache.filter((scan) => !isStoredScanId(scan.id));
+      scansCache = [...unsaved, ...(Array.isArray(data.scans) ? data.scans : [])];
+    } catch {
+      toast("Your saved analyses could not be loaded. Reload to try again.");
+    }
+    renderScanViews();
+  }
+
+  function replaceCachedScan(scan) {
+    const index = scansCache.findIndex((entry) => entry.id === scan.id);
+    if (index >= 0) scansCache[index] = scan;
+  }
+
+  async function persistScan(entry) {
+    if (!isStoredScanId(entry.id)) {
+      toast("This result was not saved to your account. Sign in again to keep future analyses.");
+      return;
+    }
+    try {
+      const response = await fetch(`/api/me/scans/${entry.id}`, {
+        method: "PUT",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          label: entry.label,
+          concern: entry.concern,
+          symptoms: entry.symptoms,
+          guidance_title: entry.guidanceTitle,
+          guidance_note: entry.guidanceNote,
+          skincare_tips: entry.skincareTips,
+          product_title: entry.productTitle,
+          // Ingredients are stored by the server in guidance_text when the scan runs.
+          product_disclaimer: entry.productDisclaimer,
+          follow_up_of: isStoredScanId(entry.followUpOf) ? Number(entry.followUpOf) : null,
+        }),
+      });
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (data.scan) {
+        replaceCachedScan(data.scan);
+        renderScanViews();
+      }
+    } catch {
+      toast("This result could not be saved to your account. It will disappear when you reload.");
+    }
   }
 
   function smoothPath(coords) {
@@ -2934,9 +3004,20 @@
   function saveScan(entry) {
     let entries = [];
     try { entries = JSON.parse(localStorage.getItem("skinwise.scans") || "[]"); } catch { entries = []; }
+    const entries = scansCache;
+    if (pendingFollowUpParentId) {
+      const parent = entries.find((scan) => scan.id === pendingFollowUpParentId);
+      if (parent?.tracked && parent.mode === entry.mode) {
+        entry.followUpOf = parent.id;
+      } else {
+        historyReturnParentId = null;
+        toast("This scan was saved separately because it could not be linked to the tracked analysis.");
+      }
+      pendingFollowUpParentId = null;
+    }
     entries.unshift(entry);
-    entries = entries.slice(0, 50);
-    localStorage.setItem("skinwise.scans", JSON.stringify(entries));
+    entries.splice(50);
+    persistScan(entry);
     userNotifications.unshift({
         id: createScanId(),
         scanId: entry.id,
@@ -2956,8 +3037,7 @@
   }
 
   function renderHistory() {
-    let entries = [];
-    try { entries = JSON.parse(localStorage.getItem("skinwise.scans") || "[]"); } catch { entries = []; }
+    const entries = getScans();
     const list = $("#history-list");
     if (!list) return;
     $("#dashboard-scan-count").textContent = entries.length
@@ -3086,6 +3166,196 @@
     updateHistoryFollowUpSlide(0);
   }
 
+  function renderProgressList() {
+    const list = $("#tracked-scans-list");
+    if (!list) return;
+    const scans = getScans();
+    const trackedScans = scans
+      .map((entry, index) => ({ entry, index }))
+      .filter(({ entry }) => entry.tracked);
+    const scores = trackedScans
+      .map(({ entry }) => Number(entry.confidence))
+      .filter((score) => Number.isFinite(score));
+    $("#progress-tracked-count").textContent = String(trackedScans.length);
+    $("#progress-average-score").textContent = scores.length
+      ? `${Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length)}%`
+      : "—";
+    $("#progress-latest-date").textContent = trackedScans.length
+      ? new Date(trackedScans[0].entry.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+      : "No scans yet";
+    if (!trackedScans.length) {
+      list.innerHTML = '<div class="tracked-scans-empty"><span class="tracked-scans-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16Z"/><path d="M12 7v6M9 10h6"/></svg></span><strong>Your timeline starts here</strong><p>Open any scan result and choose “Track progress” to add one.</p></div>';
+      setupPagination(list, $("#progress-pagination"), { threshold: 6, pageSize: 6 });
+      return;
+    }
+
+    list.innerHTML = trackedScans.map(({ entry, index }) => {
+      const title = entry.mode === "hair"
+        ? "Hair & scalp analysis"
+        : entry.mode === "nail" ? "Nail analysis"
+          : entry.mode === "condition" ? "Skin condition analysis" : "Skin care analysis";
+      const date = new Date(entry.createdAt);
+      const day = Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString(undefined, { day: "2-digit" });
+      const month = Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString(undefined, { month: "short" });
+      const followUpCount = scans.filter((scan) => scan.followUpOf === entry.id).length;
+      const followUpSummary = followUpCount
+        ? ` · ${followUpCount} follow-up ${followUpCount === 1 ? "scan" : "scans"}`
+        : "";
+      return `<article class="tracked-scan-row">
+        <div class="tracked-scan-date"><strong>${esc(day)}</strong><small>${esc(month)}</small></div>
+        <div class="tracked-scan-info">
+          <strong>${esc(title)}</strong>
+          <small>${esc(String(entry.label || "Unknown / uncertain"))} · ${esc(date.toLocaleString())}${esc(followUpSummary)}</small>
+        </div>
+        <div class="tracked-scan-meta">
+          <span class="tracked-scan-score">${Math.round(Number(entry.confidence) || 0)}% match</span>
+          <div class="tracked-scan-actions">
+            <button class="btn-ghost" type="button" data-progress-detail-index="${index}">View details</button>
+            <button class="btn-ghost progress-untrack" type="button" data-untrack-index="${index}" aria-label="Untrack ${esc(title)}">Untrack</button>
+          </div>
+        </div>
+      </article>`;
+    }).join("");
+    setupPagination(list, $("#progress-pagination"), { threshold: 6, pageSize: 6 });
+  }
+
+  function setScanTracked(id, tracked) {
+    const scans = getScans();
+    const scan = scans.find((entry) => entry.id === id);
+    if (!scan || Boolean(scan.tracked) === tracked) return;
+    if (!isStoredScanId(id)) {
+      toast("Only analyses saved to your account can be tracked.");
+      return;
+    }
+    scan.tracked = tracked;
+    renderProgressList();
+    updateProgressButton();
+    fetch(`/api/me/scans/${id}`, {
+      method: "PATCH",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ tracked }),
+    }).then((response) => {
+      if (!response.ok) throw new Error();
+    }).catch(() => {
+      scan.tracked = !tracked;
+      renderProgressList();
+      updateProgressButton();
+      toast("The progress tracker could not be updated. Please try again.");
+    });
+  }
+
+  const progressDetailOverlay = $("#progress-detail-overlay");
+  let progressFollowUpScanHome = null;
+  let progressFollowUpScanHomeNextSibling = null;
+  let progressDetailReturnFocus = null;
+
+  function restoreProgressFollowUpScan() {
+    if (progressFollowUpScanHome) {
+      if (progressFollowUpScanHomeNextSibling?.parentNode === progressFollowUpScanHome) {
+        progressFollowUpScanHome.insertBefore(scanFlow, progressFollowUpScanHomeNextSibling);
+      } else {
+        progressFollowUpScanHome.append(scanFlow);
+      }
+      progressFollowUpScanHome = null;
+      progressFollowUpScanHomeNextSibling = null;
+    }
+    $("#progress-followup-scan-host").hidden = true;
+    $("[data-start-followup-scan]").hidden = false;
+    $("[data-untrack-progress-detail]").hidden = false;
+  }
+
+  function cancelProgressFollowUpScan() {
+    if (!progressFollowUpActive) return;
+    pendingFollowUpParentId = null;
+    historyReturnParentId = null;
+    progressFollowUpActive = false;
+    resetScanFlow();
+    showStep("step-category");
+    restoreProgressFollowUpScan();
+    $("#progress-followup-status").textContent = "Follow-up scan cancelled.";
+    $("[data-start-followup-scan]").focus();
+  }
+
+  function closeProgressDetail() {
+    cancelProgressFollowUpScan();
+    progressDetailOverlay.classList.remove("is-open");
+    progressDetailOverlay.setAttribute("aria-hidden", "true");
+    if (!pmOverlay.classList.contains("is-open")) {
+      document.body.style.overflow = "";
+    }
+    const focusTarget = progressDetailReturnFocus && progressDetailReturnFocus.isConnected
+      ? progressDetailReturnFocus
+      : $("#progress-timeline-title");
+    progressDetailReturnFocus = null;
+    focusTarget?.focus();
+  }
+
+  function openProgressDetail(index) {
+    const scans = getScans();
+    const entry = scans[index];
+    if (!entry || !entry.tracked || !["skincare", "condition", "hair", "nail"].includes(entry.mode)) return;
+    if (typeof entry.id !== "string" || !entry.id) entry.id = createScanId();
+    progressDetailReturnFocus = document.activeElement;
+    progressDetailOverlay.dataset.scanIndex = String(index);
+    progressDetailOverlay.dataset.scanId = entry.id;
+    $("#progress-followup-status").textContent = "";
+    const date = new Date(entry.createdAt);
+    const title = entry.mode === "hair"
+      ? "Hair & scalp analysis"
+      : entry.mode === "nail" ? "Nail analysis"
+        : entry.mode === "condition" ? "Skin condition analysis" : "Skin care analysis";
+    const score = Math.max(0, Math.min(100, Math.round(Number(entry.confidence) || 0)));
+    $("#progress-detail-date").textContent = Number.isNaN(date.getTime()) ? "Saved analysis" : date.toLocaleString();
+    $("#progress-detail-title").textContent = String(entry.label || "Unknown / uncertain");
+    $("#progress-detail-mode").textContent = title;
+    $("#progress-detail-score").textContent = `${score}%`;
+    $("#progress-detail-finding").textContent = String(entry.label || "Unknown / uncertain");
+    $("#progress-detail-guidance-title").textContent = String(entry.guidanceTitle || (
+      entry.concern ? "Professional assessment recommended" : "About this result"
+    ));
+    $("#progress-detail-guidance-note").textContent = String(entry.guidanceNote || (
+      entry.concern
+        ? "This saved result was flagged for professional assessment. It is not a diagnosis."
+        : "Care ideas were not saved for this older analysis. This result is informational and is not a diagnosis."
+    ));
+
+    const tips = Array.isArray(entry.skincareTips) ? entry.skincareTips : [];
+    const tipsSection = $("#progress-detail-tips-section");
+    const tipsList = $("#progress-detail-tips");
+    tipsList.replaceChildren();
+    tips.forEach((tip) => {
+      const item = document.createElement("li");
+      item.textContent = String(tip);
+      tipsList.append(item);
+    });
+    tipsSection.hidden = tips.length === 0;
+
+    const ingredients = entry.mode === "skincare" && Array.isArray(entry.ingredients)
+      ? entry.ingredients : [];
+    const productsSection = $("#progress-detail-products-section");
+    const productsList = $("#progress-detail-products");
+    productsList.replaceChildren();
+    ingredients.forEach((recommendation) => {
+      const card = document.createElement("article");
+      card.className = "progress-detail-product";
+      const category = document.createElement("small");
+      category.textContent = "Ingredient";
+      const name = document.createElement("strong");
+      name.textContent = String(recommendation.ingredient || "Skincare ingredient");
+      const description = document.createElement("p");
+      description.textContent = String(recommendation.why || "General ingredient information.");
+      card.append(category, name, description);
+      productsList.append(card);
+    });
+    productsSection.hidden = ingredients.length === 0;
+    $("#progress-detail-products-title").textContent = String(entry.productTitle || "Ingredients to look for");
+    $("#progress-detail-product-note").textContent = String(entry.productDisclaimer || "");
+    progressDetailOverlay.classList.add("is-open");
+    progressDetailOverlay.setAttribute("aria-hidden", "false");
+    document.body.style.overflow = "hidden";
+    $("[data-close-progress-detail]", progressDetailOverlay).focus();
+  }
+
   function openHistoryResult(index) {
     const scans = getScans();
     const entry = scans[index];
@@ -3093,10 +3363,7 @@
     const confidence = Number(entry.confidence);
     if (!Number.isFinite(confidence)) return;
 
-    if (typeof entry.id !== "string" || !entry.id) {
-      entry.id = createScanId();
-      localStorage.setItem("skinwise.scans", JSON.stringify(scans));
-    }
+    if (typeof entry.id !== "string" || !entry.id) entry.id = createScanId();
     scanMode = entry.mode;
     scanModeChosen = true;
     updateScanCategoryStatus();
@@ -3302,6 +3569,42 @@
     openHistoryResult(Number(item.dataset.historyIndex));
   });
   renderHistory();
+  loadScans();
+  setupPhotoPrivacySetting();
+
+  async function setupPhotoPrivacySetting() {
+    const toggle = $("#setting-photos-private");
+    if (!toggle) return;
+    try {
+      const response = await fetch("/api/me/settings", { headers: authHeaders(), cache: "no-store" });
+      if (!response.ok) throw new Error();
+      toggle.checked = Boolean((await response.json()).scan_photos_private);
+      toggle.disabled = false;
+    } catch {
+      toggle.title = "This setting could not be loaded. Reload to try again.";
+      return;
+    }
+    toggle.addEventListener("change", async () => {
+      const wanted = toggle.checked;
+      toggle.disabled = true;
+      try {
+        const response = await fetch("/api/me/settings", {
+          method: "PATCH",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ scan_photos_private: wanted }),
+        });
+        if (!response.ok) throw new Error();
+        toast(wanted
+          ? "Your scan photos are now private. Admins can't view them."
+          : "Admins can now view your scan photos when reviewing a scan.");
+      } catch {
+        toggle.checked = !wanted;
+        toast("Your photo privacy setting could not be saved. Please try again.");
+      } finally {
+        toggle.disabled = false;
+      }
+    });
+  }
 
   /* ---------------- bubble menu bridge ---------------- */
   // The React Bits bubble menu (bubble-menu.js) drives navigation through this hook.

@@ -9,12 +9,12 @@ import logging
 import os
 import time
 import uuid
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path as FilePath
 from typing import Literal
 from urllib.parse import urlsplit
 
-from fastapi import Depends, FastAPI, File, HTTPException, Path, Query, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Path, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pymysql.err import IntegrityError
 from pydantic import BaseModel, ConfigDict, Field
@@ -22,6 +22,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from dotenv import load_dotenv
 
 from database import _auth_token_secret, database_connection
+from user_api import fetch_scan_image
 
 logger = logging.getLogger(__name__)
 load_dotenv(FilePath(__file__).resolve().parent / ".env", override=False, interpolate=False)
@@ -69,8 +70,8 @@ def verify_access_token(token: str) -> dict | None:
             return None
         if not payload["sub"].isdecimal():
             return None
-        if payload.get("session_bound") is True and payload.get("role") in ("admin", "moderator"):
-            return payload  # Both staff dependencies enforce expiry against the stored token hash.
+        if payload.get("session_bound") is True and payload.get("role") == "admin":
+            return payload  # The admin dependency enforces expiry against the stored token hash.
         if type(payload.get("exp")) is not int:
             return None
         if payload["exp"] <= int(time.time()):
@@ -107,36 +108,6 @@ def require_admin(
         raise HTTPException(status_code=503, detail="Admin service is temporarily unavailable.") from None
     if not user or user["account_status"] != "active" or user["role"] != "admin":
         raise HTTPException(status_code=403, detail="Admin access is required.")
-    return user
-
-
-def require_moderator(
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_auth),
-) -> dict:
-    if credentials is None:
-        raise HTTPException(status_code=401, detail="Sign in with a moderator account.")
-    try:
-        claims = verify_access_token(credentials.credentials)
-        if claims is None:
-            raise HTTPException(status_code=401, detail="Your session is invalid or expired.")
-        user_id = int(claims["sub"])
-        with database_connection() as connection:
-            with connection.cursor() as cursor:
-                cursor.execute(
-                    "SELECT user_id, full_name, email, role, account_status "
-                    "FROM users WHERE user_id = %s AND role = %s AND EXISTS (SELECT 1 FROM user_sessions s "
-                    "WHERE s.user_id=users.user_id AND s.token_hash=%s AND s.revoked_at IS NULL "
-                    "AND s.expires_at>UTC_TIMESTAMP()) LIMIT 1",
-                    (user_id, claims.get("role"), hashlib.sha256(credentials.credentials.encode()).digest()),
-                )
-                user = cursor.fetchone()
-    except HTTPException:
-        raise
-    except Exception:
-        logger.exception("Moderator authentication could not reach the database.")
-        raise HTTPException(status_code=503, detail="Moderator service is temporarily unavailable.") from None
-    if not user or user["account_status"] != "active" or user["role"] != "moderator":
-        raise HTTPException(status_code=403, detail="Moderator access is required.")
     return user
 
 
@@ -329,12 +300,9 @@ class ProductCategorySync(BaseModel):
 
 
 class UserUpdate(BaseModel):
-    role: Literal["user", "moderator"] | None = None
-    account_status: Literal["active", "suspended"] | None = None
+    model_config = ConfigDict(extra="forbid")
 
-
-class ModeratorUserUpdate(BaseModel):
-    account_status: Literal["active", "suspended"]
+    account_status: Literal["active", "suspended", "banned"] | None = None
 
 
 class ReportUpdate(BaseModel):
@@ -436,7 +404,7 @@ def fetch_admin_overview() -> dict:
                 "SELECT COALESCE(SUM(role = 'user'), 0) AS total_users, "
                 "COALESCE(SUM(role = 'user' AND account_status = 'active'), 0) AS active_users, "
                 "COALESCE(SUM(role = 'user' AND account_status = 'suspended'), 0) AS suspended_users, "
-                "COALESCE(SUM(role = 'moderator'), 0) AS moderators "
+                "COALESCE(SUM(role = 'user' AND account_status = 'banned'), 0) AS banned_users "
                 "FROM users"
             )
             users = cursor.fetchone()
@@ -453,11 +421,17 @@ def fetch_admin_overview() -> dict:
                 "COALESCE(SUM(created_at >= DATE_FORMAT(DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 MONTH), "
                 "'%Y-%m-01') AND created_at < DATE_FORMAT(UTC_TIMESTAMP(), '%Y-%m-01')), 0) "
                 "AS scans_last_month, "
-                "COALESCE(SUM(status = 'completed'), 0) AS completed_scans, "
-                "COALESCE(SUM(status = 'failed'), 0) AS failed_scans, "
-                "AVG(CASE WHEN status = 'completed' AND completed_at IS NOT NULL "
-                "THEN TIMESTAMPDIFF(SECOND, created_at, completed_at) END) "
-                "AS average_processing_seconds FROM skin_analyses"
+                "COALESCE(SUM(a.status = 'completed' AND NOT EXISTS ("
+                "SELECT 1 FROM skin_images qi WHERE qi.analysis_id = a.analysis_id "
+                "AND qi.quality_passed = 0)), 0) AS completed_scans, "
+                "COALESCE(SUM(a.status = 'failed' AND NOT EXISTS ("
+                "SELECT 1 FROM skin_images qi WHERE qi.analysis_id = a.analysis_id "
+                "AND qi.quality_passed = 0)), 0) AS failed_scans, "
+                "AVG(CASE WHEN a.status = 'completed' AND a.completed_at IS NOT NULL AND NOT EXISTS ("
+                "SELECT 1 FROM skin_images qi WHERE qi.analysis_id = a.analysis_id "
+                "AND qi.quality_passed = 0) "
+                "THEN TIMESTAMPDIFF(SECOND, a.created_at, a.completed_at) END) "
+                "AS average_processing_seconds FROM skin_analyses a"
             )
             scans = cursor.fetchone()
             cursor.execute(
@@ -516,31 +490,6 @@ def fetch_admin_overview() -> dict:
     }
 
 
-def fetch_moderator_overview(moderator_id: int) -> dict:
-    overview = fetch_admin_overview()
-    with database_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT COUNT(*) AS total_users, "
-                "COALESCE(SUM(account_status = 'active'), 0) AS active_users "
-                "FROM users WHERE role = 'user'"
-            )
-            community_users = cursor.fetchone()
-            cursor.execute(
-                "SELECT l.log_id, l.action, l.target_type, l.target_id, l.details, "
-                "l.created_at, u.full_name AS actor_name "
-                "FROM staff_audit_logs l JOIN users u ON u.user_id = l.actor_id "
-                "WHERE l.actor_id = %s "
-                "ORDER BY l.created_at DESC, l.log_id DESC LIMIT 5",
-                (moderator_id,),
-            )
-            activity = normalize_dates(cursor.fetchall())
-    overview["users"]["total_users"] = community_users["total_users"]
-    overview["users"]["active_users"] = community_users["active_users"]
-    overview["recent_activity"] = activity
-    return overview
-
-
 def fetch_admin_users() -> list[dict]:
     with database_connection() as connection:
         with connection.cursor() as cursor:
@@ -551,63 +500,6 @@ def fetch_admin_users() -> list[dict]:
                 "WHERE u.role = 'user' "
                 "GROUP BY u.user_id, u.full_name, u.email, u.role, u.account_status, "
                 "u.created_at ORDER BY u.created_at DESC, u.user_id DESC"
-            )
-            return normalize_dates(cursor.fetchall())
-
-
-def fetch_moderator_users() -> list[dict]:
-    with database_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT u.user_id, u.full_name, u.email, u.account_status, "
-                "u.created_at, COUNT(a.analysis_id) AS scan_count "
-                "FROM users u LEFT JOIN skin_analyses a ON a.user_id = u.user_id "
-                "WHERE u.role = 'user' "
-                "GROUP BY u.user_id, u.full_name, u.email, u.account_status, u.created_at "
-                "ORDER BY u.created_at DESC, u.user_id DESC"
-            )
-            return normalize_dates(cursor.fetchall())
-
-
-def update_moderator_user(user_id: int, update: ModeratorUserUpdate, moderator_id: int) -> dict:
-    with database_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT role, account_status FROM users WHERE user_id = %s FOR UPDATE",
-                (user_id,),
-            )
-            target = cursor.fetchone()
-            if not target:
-                raise HTTPException(status_code=404, detail="User not found.")
-            if target["role"] != "user":
-                raise HTTPException(status_code=403, detail="Moderators can only manage regular user accounts.")
-            if target["account_status"] != update.account_status:
-                cursor.execute(
-                    "UPDATE users SET account_status = %s WHERE user_id = %s",
-                    (update.account_status, user_id),
-                )
-                write_audit_log(
-                    cursor,
-                    moderator_id,
-                    "user_suspended" if update.account_status == "suspended" else "user_reactivated",
-                    "user",
-                    user_id,
-                    {"account_status": update.account_status},
-                )
-        connection.commit()
-    return {"user_id": user_id, "account_status": update.account_status}
-
-
-def fetch_admin_moderators() -> list[dict]:
-    with database_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT u.user_id, u.full_name, u.email, u.account_status, u.created_at, "
-                "COUNT(DISTINCT m.review_id) AS reviews_handled "
-                "FROM users u LEFT JOIN review_moderations m ON m.moderator_id = u.user_id "
-                "WHERE u.role = 'moderator' "
-                "GROUP BY u.user_id, u.full_name, u.email, u.account_status, u.created_at "
-                "ORDER BY u.created_at DESC, u.user_id DESC"
             )
             return normalize_dates(cursor.fetchall())
 
@@ -642,17 +534,208 @@ def fetch_admin_products() -> list[dict]:
             return normalize_dates(cursor.fetchall())
 
 
+_SCAN_RESULT_COLUMNS = (
+    "(SELECT c.concern_name FROM analysis_results ar "
+    "JOIN skin_concerns c ON c.concern_id = ar.concern_id "
+    "WHERE ar.analysis_id = a.analysis_id ORDER BY ar.result_id LIMIT 1) AS result_label, "
+    "(SELECT ar.confidence FROM analysis_results ar "
+    "WHERE ar.analysis_id = a.analysis_id ORDER BY ar.result_id LIMIT 1) AS result_confidence, "
+)
+
+
+def _photo_status(scan: dict) -> str:
+    """'available', 'private' (user opted out of admin viewing) or 'none'."""
+    if not scan.get("image_url"):
+        return "none"
+    return "private" if scan.get("scan_photos_private") else "available"
+
+
 def fetch_scan_records() -> list[dict]:
     with database_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
-                "SELECT a.analysis_id, a.analysis_type, a.status, a.model_version, "
+                "SELECT a.analysis_id, a.user_id, a.analysis_type, a.status, a.model_name, "
+                + _SCAN_RESULT_COLUMNS +
                 "a.error_code, a.error_message, a.created_at, "
-                "a.completed_at, u.full_name AS user_name "
-                "FROM skin_analyses a JOIN users u ON u.user_id = a.user_id "
-                "ORDER BY a.created_at DESC, a.analysis_id DESC LIMIT 200"
+                "a.completed_at, u.full_name AS user_name, "
+                "a.image_url, u.scan_photos_private, "
+                "EXISTS (SELECT 1 FROM skin_images i WHERE i.analysis_id = a.analysis_id "
+                "AND i.quality_passed = 0) AS quality_rejected "
+                "FROM skin_analyses a LEFT JOIN users u ON u.user_id = a.user_id "
+                "ORDER BY a.created_at DESC, a.analysis_id DESC"
             )
-            return normalize_dates(cursor.fetchall())
+            records = cursor.fetchall()
+    for record in records:
+        record["photo_status"] = _photo_status(record)
+        record.pop("image_url", None)
+        record.pop("scan_photos_private", None)
+    return normalize_dates(records)
+
+
+def fetch_scan_detail(analysis_id: int) -> dict | None:
+    with database_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT a.analysis_id, a.user_id, a.analysis_type, a.status, a.model_name, "
+                "a.guidance_text, a.result_details, a.image_url, u.scan_photos_private, "
+                "a.error_code, a.error_message, a.created_at, a.completed_at, "
+                "u.full_name AS user_name "
+                "FROM skin_analyses a LEFT JOIN users u ON u.user_id = a.user_id "
+                "WHERE a.analysis_id = %s",
+                (analysis_id,),
+            )
+            scan = cursor.fetchone()
+            if not scan:
+                return None
+            cursor.execute(
+                "SELECT c.concern_name AS prediction, ar.confidence, ar.severity_score, "
+                "ar.is_uncertain "
+                "FROM analysis_results ar JOIN skin_concerns c ON c.concern_id = ar.concern_id "
+                "WHERE ar.analysis_id = %s ORDER BY ar.result_id",
+                (analysis_id,),
+            )
+            results = cursor.fetchall()
+            cursor.execute(
+                "SELECT quality_passed, quality_reason, uploaded_at "
+                "FROM skin_images WHERE analysis_id = %s ORDER BY uploaded_at DESC, image_id DESC",
+                (analysis_id,),
+            )
+            images = cursor.fetchall()
+    details = scan.pop("result_details")
+    if isinstance(details, (str, bytes)):
+        details = json.loads(details)
+    details = details or {}
+    try:
+        ingredients = json.loads(scan.pop("guidance_text") or "[]")
+    except ValueError:
+        ingredients = []
+    scan["photo_status"] = _photo_status(scan)
+    scan.pop("image_url", None)
+    scan.pop("scan_photos_private", None)
+    for result in results:
+        if result["confidence"] is not None:
+            result["confidence"] = float(result["confidence"])
+    return {
+        "scan": normalize_dates([scan])[0],
+        "results": normalize_dates(results),
+        "images": normalize_dates(images),
+        "guidance": {
+            "saved_by_user": bool(details),
+            "professional_review": bool(details.get("concern")),
+            "symptoms": details.get("symptoms") or {},
+            "guidance_title": details.get("guidanceTitle", ""),
+            "guidance_note": details.get("guidanceNote", ""),
+            "skincare_tips": details.get("skincareTips") or [],
+            "ingredients": ingredients if isinstance(ingredients, list) else [],
+        },
+    }
+
+
+SCAN_RESULT_TYPES = ("skincare", "condition", "hair", "nail")
+SCAN_RESULTS_DAYS = 30
+SCAN_RESULTS_TABLE_LIMIT = 200
+
+
+def fetch_scan_results(analysis_type: str) -> dict:
+    """Per-type dashboard data: counts, daily volume, result mix and recent scans."""
+    with database_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT analysis_type, COUNT(*) AS total FROM skin_analyses "
+                "WHERE status = 'completed' GROUP BY analysis_type"
+            )
+            type_totals = {row["analysis_type"]: int(row["total"]) for row in cursor.fetchall()}
+            cursor.execute(
+                "SELECT a.analysis_id, a.user_id, u.full_name AS user_name, a.created_at, "
+                "a.result_details, a.image_url, u.scan_photos_private, "
+                "c.concern_name AS result_label, ar.confidence AS result_confidence, ar.is_uncertain "
+                "FROM skin_analyses a "
+                "LEFT JOIN users u ON u.user_id = a.user_id "
+                "LEFT JOIN (SELECT analysis_id, MIN(result_id) AS result_id FROM analysis_results "
+                "  GROUP BY analysis_id) first_result ON first_result.analysis_id = a.analysis_id "
+                "LEFT JOIN analysis_results ar ON ar.result_id = first_result.result_id "
+                "LEFT JOIN skin_concerns c ON c.concern_id = ar.concern_id "
+                "WHERE a.status = 'completed' AND a.analysis_type = %s "
+                "ORDER BY a.created_at DESC, a.analysis_id DESC",
+                (analysis_type,),
+            )
+            rows = cursor.fetchall()
+
+    today = datetime.now(timezone.utc).date()  # created_at is stored in UTC
+    window_start = today.toordinal() - (SCAN_RESULTS_DAYS - 1)
+    daily = {date.fromordinal(window_start + offset).isoformat(): 0 for offset in range(SCAN_RESULTS_DAYS)}
+    mix: dict[str, dict] = {}
+    scans = []
+    confidences = []
+    summary = {"total": len(rows), "last_30_days": 0, "uncertain": 0, "review_flagged": 0,
+               "photos_available": 0, "photos_private": 0}
+    for row in rows:
+        details = row["result_details"]
+        if isinstance(details, (str, bytes)):
+            try:
+                details = json.loads(details)
+            except ValueError:
+                details = None
+        details = details or {}
+        created = row["created_at"]
+        day = created.date().isoformat() if hasattr(created, "date") else str(created)[:10]
+        if day in daily:
+            daily[day] += 1
+            summary["last_30_days"] += 1
+        confidence = float(row["result_confidence"]) if row["result_confidence"] is not None else None
+        uncertain = bool(row["is_uncertain"])
+        label = row["result_label"] or "Not recorded"
+        bucket = mix.setdefault(label, {"label": label, "total": 0, "confidence_sum": 0.0, "scored": 0})
+        bucket["total"] += 1
+        if confidence is not None:
+            confidences.append(confidence)
+            bucket["confidence_sum"] += confidence
+            bucket["scored"] += 1
+        summary["uncertain"] += uncertain
+        summary["review_flagged"] += bool(details.get("concern"))
+        photo_status = _photo_status(row)
+        if photo_status == "available":
+            summary["photos_available"] += 1
+        elif photo_status == "private":
+            summary["photos_private"] += 1
+        if len(scans) < SCAN_RESULTS_TABLE_LIMIT:
+            scans.append({
+                "analysis_id": row["analysis_id"],
+                "user_id": row["user_id"],
+                "user_name": row["user_name"],
+                "created_at": created,
+                "result_label": row["result_label"],
+                "result_confidence": confidence,
+                "is_uncertain": uncertain,
+                "professional_review": bool(details.get("concern")),
+                "photo_status": photo_status,
+            })
+    summary["average_confidence"] = sum(confidences) / len(confidences) if confidences else None
+    results = sorted(
+        ({"label": item["label"], "total": item["total"],
+          "average_confidence": item["confidence_sum"] / item["scored"] if item["scored"] else None}
+         for item in mix.values()),
+        key=lambda item: (-item["total"], item["label"]),
+    )
+    return {
+        "type": analysis_type,
+        "types": [{"type": name, "total": type_totals.get(name, 0)} for name in SCAN_RESULT_TYPES],
+        "summary": summary,
+        "daily": [{"date": day, "total": total} for day, total in daily.items()],
+        "results": results,
+        "scans": normalize_dates(scans),
+    }
+
+
+def fetch_scan_photo_source(analysis_id: int) -> dict | None:
+    with database_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT a.image_url, u.scan_photos_private FROM skin_analyses a "
+                "JOIN users u ON u.user_id = a.user_id WHERE a.analysis_id = %s",
+                (analysis_id,),
+            )
+            return cursor.fetchone()
 
 
 def fetch_analysis_summary() -> dict:
@@ -660,12 +743,18 @@ def fetch_analysis_summary() -> dict:
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT COUNT(*) AS total, "
-                "COALESCE(SUM(status = 'completed'), 0) AS completed, "
-                "COALESCE(SUM(status = 'failed'), 0) AS failed, "
-                "COALESCE(SUM(status IN ('pending', 'processing')), 0) AS in_progress, "
-                "AVG(CASE WHEN status = 'completed' AND completed_at IS NOT NULL "
-                "THEN TIMESTAMPDIFF(SECOND, created_at, completed_at) END) "
-                "AS average_seconds FROM skin_analyses"
+                "COALESCE(SUM(a.status = 'completed' AND NOT EXISTS ("
+                "SELECT 1 FROM skin_images qi WHERE qi.analysis_id = a.analysis_id "
+                "AND qi.quality_passed = 0)), 0) AS completed, "
+                "COALESCE(SUM(a.status = 'failed' AND NOT EXISTS ("
+                "SELECT 1 FROM skin_images qi WHERE qi.analysis_id = a.analysis_id "
+                "AND qi.quality_passed = 0)), 0) AS failed, "
+                "COALESCE(SUM(a.status IN ('pending', 'processing')), 0) AS in_progress, "
+                "AVG(CASE WHEN a.status = 'completed' AND a.completed_at IS NOT NULL AND NOT EXISTS ("
+                "SELECT 1 FROM skin_images qi WHERE qi.analysis_id = a.analysis_id "
+                "AND qi.quality_passed = 0) "
+                "THEN TIMESTAMPDIFF(SECOND, a.created_at, a.completed_at) END) "
+                "AS average_seconds FROM skin_analyses a"
             )
             summary = cursor.fetchone()
             cursor.execute(
@@ -677,7 +766,9 @@ def fetch_analysis_summary() -> dict:
             images = cursor.fetchone()
             cursor.execute(
                 "SELECT analysis_id, analysis_type, completed_at "
-                "FROM skin_analyses WHERE status = 'completed' "
+                "FROM skin_analyses a WHERE a.status = 'completed' AND NOT EXISTS ("
+                "SELECT 1 FROM skin_images qi WHERE qi.analysis_id = a.analysis_id "
+                "AND qi.quality_passed = 0) "
                 "ORDER BY completed_at DESC, analysis_id DESC LIMIT 1"
             )
             latest = cursor.fetchone()
@@ -686,16 +777,53 @@ def fetch_analysis_summary() -> dict:
             cursor.execute(
                 "SELECT DATE(created_at) AS activity_date, "
                 "AVG(TIMESTAMPDIFF(SECOND, created_at, completed_at)) AS average_seconds "
-                "FROM skin_analyses WHERE status = 'completed' AND completed_at IS NOT NULL "
+                "FROM skin_analyses a WHERE a.status = 'completed' AND a.completed_at IS NOT NULL "
+                "AND NOT EXISTS (SELECT 1 FROM skin_images qi WHERE qi.analysis_id = a.analysis_id "
+                "AND qi.quality_passed = 0) "
                 "AND created_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY) "
                 "GROUP BY DATE(created_at) ORDER BY activity_date"
             )
             processing_trend = normalize_dates(cursor.fetchall())
+            cursor.execute(
+                "SELECT activity_type, analysis_id, occurred_at, status "
+                "FROM ("
+                "SELECT 'scan_submitted' AS activity_type, a.analysis_id, a.created_at AS occurred_at, "
+                "'submitted' AS status "
+                "FROM skin_analyses a "
+                "UNION ALL "
+                "SELECT 'analysis_completed' AS activity_type, a.analysis_id, "
+                "a.completed_at AS occurred_at, 'completed' AS status "
+                "FROM skin_analyses a WHERE a.status = 'completed' AND a.completed_at IS NOT NULL "
+                "AND NOT EXISTS (SELECT 1 FROM skin_images qi WHERE qi.analysis_id = a.analysis_id "
+                "AND qi.quality_passed = 0) "
+                "UNION ALL "
+                "SELECT 'quality_rejected' AS activity_type, i.analysis_id, "
+                "i.uploaded_at AS occurred_at, 'quality_rejected' AS status "
+                "FROM skin_images i WHERE i.quality_passed = 0 "
+                "UNION ALL "
+                "SELECT 'technical_issue' AS activity_type, a.analysis_id, "
+                "COALESCE(a.completed_at, a.created_at) AS occurred_at, 'failed' AS status "
+                "FROM skin_analyses a WHERE a.status = 'failed' AND NOT EXISTS ("
+                "SELECT 1 FROM skin_images qi WHERE qi.analysis_id = a.analysis_id "
+                "AND qi.quality_passed = 0) "
+                "UNION ALL "
+                "SELECT 'issue_followup_updated' AS activity_type, "
+                "CASE WHEN l.target_type = 'analysis_issue' THEN l.target_id "
+                "ELSE i.analysis_id END AS analysis_id, l.created_at AS occurred_at, "
+                "JSON_UNQUOTE(JSON_EXTRACT(l.details, '$.status')) AS status "
+                "FROM staff_audit_logs l LEFT JOIN skin_images i "
+                "ON l.target_type = 'image_issue' AND i.image_id = l.target_id "
+                "WHERE l.action = 'admin_issue_status' "
+                ") AS ai_events "
+                "ORDER BY occurred_at DESC LIMIT 12"
+            )
+            recent_activities = normalize_dates(cursor.fetchall())
     return {
         "summary": summary,
         "images": images,
         "latest": latest,
         "processing_trend": processing_trend,
+        "recent_activities": recent_activities,
     }
 
 
@@ -818,15 +946,6 @@ def admin_users(_admin: dict = Depends(require_admin)):
     except Exception:
         logger.exception("Admin user list could not be loaded.")
         raise HTTPException(status_code=503, detail="User data is temporarily unavailable.") from None
-
-
-@app.get("/api/admin/moderators")
-def admin_moderators(_admin: dict = Depends(require_admin)):
-    try:
-        return {"moderators": fetch_admin_moderators()}
-    except Exception:
-        logger.exception("Admin moderator list could not be loaded.")
-        raise HTTPException(status_code=503, detail="Moderator data is temporarily unavailable.") from None
 
 
 @app.get("/api/admin/product-categories")
@@ -1180,9 +1299,9 @@ def admin_update_user(
 ):
     changes = update.model_dump(exclude_unset=True)
     if not changes:
-        raise HTTPException(status_code=422, detail="Provide a role or account status.")
+        raise HTTPException(status_code=422, detail="Provide an account status.")
     if any(value is None for value in changes.values()):
-        raise HTTPException(status_code=422, detail="Role and account status cannot be null.")
+        raise HTTPException(status_code=422, detail="Account status cannot be null.")
     if user_id == admin["user_id"]:
         raise HTTPException(status_code=403, detail="You cannot change your own admin account here.")
     assignments = ", ".join(f"{field} = %s" for field in changes)
@@ -1204,7 +1323,13 @@ def admin_update_user(
         return {"user_id": user_id}
     except HTTPException:
         raise
-    except Exception:
+    except Exception as exc:
+        if changes.get("account_status") == "banned" and getattr(exc, "args", (None,))[0] == 1265:
+            # users.account_status has no 'banned' value until migrations/003_ban_status.sql is applied.
+            raise HTTPException(
+                status_code=503,
+                detail="Banning needs the database update in migrations/003_ban_status.sql.",
+            ) from None
         logger.exception("Admin could not update a user account.")
         raise HTTPException(status_code=503, detail="The user account could not be updated.") from None
 
@@ -1216,6 +1341,71 @@ def admin_scan_records(_admin: dict = Depends(require_admin)):
     except Exception:
         logger.exception("Admin scan history could not be loaded.")
         raise HTTPException(status_code=503, detail="Scan history is temporarily unavailable.") from None
+
+
+@app.get("/api/admin/scan-records/{analysis_id}")
+def admin_scan_detail(
+    analysis_id: int = Path(..., gt=0),
+    _admin: dict = Depends(require_admin),
+):
+    try:
+        detail = fetch_scan_detail(analysis_id)
+        if detail is None:
+            raise HTTPException(status_code=404, detail="Scan record not found.")
+        return detail
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Admin scan details could not be loaded.")
+        raise HTTPException(status_code=503, detail="Scan details are temporarily unavailable.") from None
+
+
+@app.get("/api/admin/scan-results")
+def admin_scan_results(
+    analysis_type: Literal["skincare", "condition", "hair", "nail"] = Query("skincare", alias="type"),
+    _admin: dict = Depends(require_admin),
+):
+    try:
+        return fetch_scan_results(analysis_type)
+    except Exception:
+        logger.exception("Admin scan results could not be loaded.")
+        raise HTTPException(status_code=503, detail="Scan results are temporarily unavailable.") from None
+
+
+@app.get("/api/admin/scan-records/{analysis_id}/photo")
+def admin_scan_photo(
+    analysis_id: int = Path(..., gt=0),
+    admin: dict = Depends(require_admin),
+):
+    """Stream a scan photo to an admin unless the user keeps photos private.
+
+    Each view is written to the staff audit log.
+    """
+    try:
+        source = fetch_scan_photo_source(analysis_id)
+    except Exception:
+        logger.exception("Admin scan photo lookup failed.")
+        raise HTTPException(status_code=503, detail="The scan photo is temporarily unavailable.") from None
+    if not source:
+        raise HTTPException(status_code=404, detail="Scan record not found.")
+    if source["scan_photos_private"]:
+        raise HTTPException(status_code=404, detail="This user keeps scan photos private.")
+    if not source["image_url"]:
+        raise HTTPException(status_code=404, detail="No photo is stored for this scan.")
+    try:
+        data, media_type = fetch_scan_image(source["image_url"])
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                write_audit_log(cursor, admin["user_id"], "scan_photo_viewed", "skin_analysis", analysis_id)
+            connection.commit()
+    except Exception:
+        logger.exception("Admin scan photo %s could not be loaded.", analysis_id)
+        raise HTTPException(status_code=503, detail="The scan photo is temporarily unavailable.") from None
+    return Response(
+        content=data,
+        media_type=media_type,
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 @app.get("/api/admin/analysis-summary")
@@ -1514,166 +1704,3 @@ def admin_restore_product_review(
         raise HTTPException(status_code=503, detail="The review could not be restored.") from None
 
 
-@app.get("/api/moderator/overview")
-def moderator_overview(moderator: dict = Depends(require_moderator)):
-    try:
-        return fetch_moderator_overview(moderator["user_id"])
-    except Exception:
-        logger.exception("Moderator overview could not be loaded.")
-        raise HTTPException(status_code=503, detail="Moderator overview is temporarily unavailable.") from None
-
-
-@app.get("/api/moderator/users")
-def moderator_users(_moderator: dict = Depends(require_moderator)):
-    try:
-        return {"users": fetch_moderator_users()}
-    except Exception:
-        logger.exception("Moderator user list could not be loaded.")
-        raise HTTPException(status_code=503, detail="User data is temporarily unavailable.") from None
-
-
-@app.patch("/api/moderator/users/{user_id}")
-def moderator_update_user(
-    update: ModeratorUserUpdate,
-    user_id: int = Path(..., gt=0),
-    moderator: dict = Depends(require_moderator),
-):
-    try:
-        return update_moderator_user(user_id, update, moderator["user_id"])
-    except HTTPException:
-        raise
-    except Exception:
-        logger.exception("Moderator could not update a user account.")
-        raise HTTPException(status_code=503, detail="The account status could not be updated.") from None
-
-
-@app.get("/api/moderator/products")
-def moderator_products(_moderator: dict = Depends(require_moderator)):
-    try:
-        return {"products": fetch_admin_products()}
-    except Exception:
-        logger.exception("Moderator product list could not be loaded.")
-        raise HTTPException(status_code=503, detail="Product data is temporarily unavailable.") from None
-
-
-@app.post("/api/moderator/product-images", status_code=201)
-async def moderator_upload_product_image(
-    file: UploadFile = File(...),
-    moderator: dict = Depends(require_moderator),
-):
-    return await admin_upload_product_image(file, moderator)
-
-
-@app.post("/api/moderator/products", status_code=201)
-def moderator_create_product(
-    product: ProductCreate,
-    moderator: dict = Depends(require_moderator),
-):
-    return admin_create_product(product, moderator)
-
-
-@app.patch("/api/moderator/products/{product_id}")
-def moderator_update_product(
-    update: ProductUpdate,
-    product_id: int = Path(..., gt=0),
-    moderator: dict = Depends(require_moderator),
-):
-    return admin_update_product(update, product_id, moderator)
-
-
-@app.get("/api/moderator/product-reviews")
-def moderator_product_reviews(
-    page: int = Query(1, ge=1),
-    page_size: int = Query(10, ge=1, le=50),
-    date_from: date | None = None,
-    date_to: date | None = None,
-    status: Literal["public", "hidden", "all"] = "public",
-    product_id: int | None = Query(None, gt=0),
-    moderator: dict = Depends(require_moderator),
-):
-    return admin_product_reviews(
-        page=page,
-        page_size=page_size,
-        date_from=date_from,
-        date_to=date_to,
-        status=status,
-        product_id=product_id,
-        _admin=moderator,
-    )
-
-
-@app.post("/api/moderator/product-reviews/{review_id}/hide", status_code=204)
-def moderator_hide_product_review(
-    request: ReviewHideRequest,
-    review_id: int = Path(..., gt=0),
-    moderator: dict = Depends(require_moderator),
-):
-    return admin_hide_product_review(request, review_id, moderator)
-
-
-@app.post("/api/moderator/product-reviews/{review_id}/restore", status_code=204)
-def moderator_restore_product_review(
-    review_id: int = Path(..., gt=0),
-    moderator: dict = Depends(require_moderator),
-):
-    return admin_restore_product_review(review_id, moderator)
-
-
-@app.get("/api/moderator/review-reports")
-def moderator_review_reports(_moderator: dict = Depends(require_moderator)):
-    try:
-        return {"reports": fetch_review_reports()}
-    except Exception:
-        logger.exception("Moderator product review reports could not be loaded.")
-        raise HTTPException(status_code=503, detail="Product review reports are temporarily unavailable.") from None
-
-
-@app.patch("/api/moderator/review-reports/{report_id}")
-def moderator_update_review_report(
-    update: ReviewReportUpdate,
-    report_id: int = Path(..., gt=0),
-    moderator: dict = Depends(require_moderator),
-):
-    return admin_update_review_report(update, report_id, moderator)
-
-
-@app.get("/api/moderator/support-reports")
-def moderator_support_reports(_moderator: dict = Depends(require_moderator)):
-    try:
-        return {"reports": fetch_support_reports()}
-    except Exception:
-        logger.exception("Moderator support reports could not be loaded.")
-        raise HTTPException(status_code=503, detail="Support reports are temporarily unavailable.") from None
-
-
-@app.patch("/api/moderator/support-reports/{report_id}")
-def moderator_update_support_report(
-    update: ReportUpdate,
-    report_id: int = Path(..., gt=0),
-    moderator: dict = Depends(require_moderator),
-):
-    return admin_update_support_report(update, report_id, moderator)
-
-
-@app.get("/api/moderator/me")
-def moderator_profile(moderator: dict = Depends(require_moderator)):
-    return {
-        "user_id": moderator["user_id"],
-        "full_name": moderator["full_name"],
-        "email": moderator["email"],
-        "role": moderator["role"],
-    }
-
-
-@app.patch("/api/moderator/me")
-def moderator_update_profile(
-    update: ProfileUpdate,
-    moderator: dict = Depends(require_moderator),
-):
-    try:
-        return update_staff_profile(update, moderator)
-    except HTTPException:
-        raise
-    except Exception:
-        logger.exception("Moderator profile could not be updated.")
-        raise HTTPException(status_code=503, detail="The moderator profile could not be updated.") from None

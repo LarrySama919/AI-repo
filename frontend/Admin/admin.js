@@ -24,6 +24,9 @@
   const toastMessage = document.querySelector("#toast-message");
   const toastCloseButton = document.querySelector("#toast-close");
   const dialog = document.querySelector("#detail-dialog");
+  const scanDetailDialog = document.querySelector("#scan-detail-dialog");
+  // The AI analysis pages are commented out in dashboard.html; skip their setup and data loads while hidden.
+  const aiAnalysisEnabled = Boolean(document.querySelector("#view-ai-overview"));
   const productDetailsDialog = document.querySelector("#product-details-dialog");
   const productDialog = document.querySelector("#product-dialog");
   const productCategoryDialog = document.querySelector("#product-category-dialog");
@@ -36,6 +39,11 @@
   let reviewPage = 1;
   let reviewTotalPages = 1;
   const reviewPageSize = 10;
+  let scanPage = 1;
+  const scanPageSize = 10;
+  let scanSearchQuery = "";
+  let scanHistoryRecords = [];
+  let scanDetailRequest = 0;
   let logRecords = [];
   let logPage = 1;
   let logSearchQuery = "";
@@ -281,7 +289,7 @@
   let selectedProductCategory = null;
   let productCategoryItems = [];
   let productCatalogItems = [];
-  const cardPages = { users: 1, moderators: 1, products: 1 };
+  const cardPages = { users: 1, products: 1 };
   const cardPagination = {
     users: {
       grid: "#user-management-grid",
@@ -290,14 +298,6 @@
       pageSize: 8,
       itemLabel: "accounts",
       emptyLabel: "No accounts match your search or filter.",
-    },
-    moderators: {
-      grid: "#moderator-management-grid",
-      controls: "#moderator-management-pagination",
-      card: ".management-profile-card",
-      pageSize: 8,
-      itemLabel: "moderators",
-      emptyLabel: "No moderators match your search.",
     },
     products: {
       grid: "#product-card-grid",
@@ -362,7 +362,6 @@
     button.type = "button";
     button.className = "table-action";
     if (action === "ban") button.classList.add("btn-flow", "btn-flow-danger");
-    else if (action === "promote" || action === "demote") button.classList.add("btn-flow");
     button.dataset.action = action;
     Object.entries(values).forEach(([key, value]) => {
       if (value !== undefined && value !== null) button.dataset[key] = String(value);
@@ -423,10 +422,13 @@
     return ({
       active: "Active",
       suspended: "Suspended",
+      banned: "Banned",
       pending: "Pending",
       processing: "Processing",
       completed: "Complete",
       failed: "Failed",
+      submitted: "Submitted",
+      quality_rejected: "Quality rejected",
       in_progress: "In progress",
       investigating: "Investigating",
       waiting_user: "Waiting for user",
@@ -440,7 +442,7 @@
 
   function statusTone(status) {
     if (["active", "completed", "resolved", "reviewed"].includes(status)) return "good";
-    if (["suspended", "failed", "pending", "in_progress", "open", "escalated"].includes(status)) return "warn";
+    if (["suspended", "banned", "failed", "pending", "processing", "in_progress", "open", "escalated"].includes(status)) return "warn";
     return "soft";
   }
 
@@ -573,44 +575,28 @@
     const row = document.createElement("tr");
     row.dataset.userId = user.user_id;
     row.dataset.status = user.account_status;
-    row.dataset.role = user.role;
+
     row.dataset.details = `${user.full_name} · ${user.email} · ${numberFormat.format(user.scan_count)} scans · Joined ${formatDate(user.created_at)}`;
     addTextCell(row, user.full_name, { strong: true, secondary: user.email });
     addTextCell(row, formatDate(user.created_at));
     addTextCell(row, numberFormat.format(user.scan_count));
-    addTextCell(row, user.role === "admin" ? "Administrator" : user.role === "moderator" ? "Moderator" : "User");
+    addTextCell(row, "User");
     const status = document.createElement("td");
     addPill(status, statusLabel(user.account_status), statusTone(user.account_status));
     row.append(status);
     const actions = document.createElement("td");
     if (user.role !== "admin" && user.user_id !== currentAdminUserId) {
-      addAction(actions, user.account_status === "suspended" ? "Reactivate" : "Suspend",
-        user.account_status === "suspended" ? "unban" : "ban");
-      addAction(actions, user.role === "moderator" ? "Remove moderator" : "Promote",
-        user.role === "moderator" ? "demote" : "promote");
+      userStatusActions(user.account_status).forEach(([label, action]) => addAction(actions, label, action));
     }
     row.append(actions);
     return row;
   }
 
-  function createModeratorRow(moderator) {
-    const row = document.createElement("tr");
-    row.dataset.userId = moderator.user_id;
-    row.dataset.role = "moderator";
-    row.dataset.status = moderator.account_status;
-    row.dataset.details = `${moderator.full_name} · ${moderator.email} · ${numberFormat.format(moderator.reviews_handled)} moderation actions`;
-    addTextCell(row, moderator.full_name, { strong: true, secondary: moderator.email });
-    addTextCell(row, formatDate(moderator.created_at));
-    addTextCell(row, numberFormat.format(moderator.reviews_handled));
-    const status = document.createElement("td");
-    addPill(status, statusLabel(moderator.account_status), statusTone(moderator.account_status));
-    row.append(status);
-    const actions = document.createElement("td");
-    if (moderator.user_id !== currentAdminUserId) {
-      addAction(actions, "Remove moderator", "demote");
-    }
-    row.append(actions);
-    return row;
+  // Active: Suspend + Ban. Suspended: Reactivate + Ban. Banned: Unban.
+  function userStatusActions(status) {
+    if (status === "banned") return [["Unban", "reactivate"]];
+    if (status === "suspended") return [["Reactivate", "reactivate"], ["Ban", "ban"]];
+    return [["Suspend", "suspend"], ["Ban", "ban"]];
   }
 
   function findUserRow(userId) {
@@ -618,18 +604,11 @@
       .find((row) => row.dataset.userId === String(userId)) || null;
   }
 
-  function findModeratorRow(userId) {
-    return [...document.querySelectorAll("#view-moderators tbody tr")]
-      .find((row) => row.dataset.userId === String(userId)) || null;
-  }
-
-  function createManagementCard(row, kind) {
+  function createManagementCard(row) {
     const identity = row.cells[0];
     const name = identity.querySelector("strong")?.textContent || "Unknown account";
     const email = identity.querySelector("small")?.textContent || "";
-    const role = row.dataset.role === "admin" ? "Administrator"
-      : row.dataset.role === "moderator" ? "Moderator" : "User";
-    const status = row.dataset.status === "active" ? "Active" : "Suspended";
+    const status = statusLabel(row.dataset.status);
     const card = document.createElement("article");
     card.className = "management-profile-card";
     card.dataset.userId = row.dataset.userId;
@@ -639,12 +618,10 @@
     const header = document.createElement("div");
     header.className = "management-profile-header";
     const statusBadge = document.createElement("span");
-    statusBadge.className = `management-profile-status ${row.dataset.status === "active" ? "is-active" : "is-suspended"}`;
+    statusBadge.className = `management-profile-status ${row.dataset.status === "active" ? "is-active"
+      : row.dataset.status === "banned" ? "is-banned" : "is-suspended"}`;
     statusBadge.textContent = status;
-    const roleBadge = document.createElement("span");
-    roleBadge.className = "management-profile-role";
-    roleBadge.textContent = role;
-    header.append(statusBadge, roleBadge);
+    header.append(statusBadge);
 
     const avatar = document.createElement("span");
     avatar.className = "management-profile-avatar";
@@ -674,7 +651,7 @@
       metrics.append(metric);
     };
     addMetric("Joined", row.cells[1].textContent);
-    addMetric(kind === "moderator" ? "Reviews handled" : "Scans", row.cells[2].textContent);
+    addMetric("Scans", row.cells[2].textContent);
 
     const actions = document.createElement("div");
     actions.className = "management-profile-actions";
@@ -682,8 +659,8 @@
       const button = document.createElement("button");
       button.type = "button";
       button.className = `management-profile-action ${className}`;
-      if (action === "ban") button.classList.add("btn-flow", "btn-flow-danger");
-      else if (action === "promote" || action === "demote") button.classList.add("btn-flow");
+      if (action === "suspend") button.classList.add("btn-flow");
+      if (action === "ban") button.classList.add("btn-flow", "btn-flow-danger", "is-ban");
       button.dataset.action = action;
       button.dataset.userId = row.dataset.userId;
       button.dataset.user = name;
@@ -691,24 +668,10 @@
       button.textContent = label;
       actions.append(button);
     };
-    if (kind === "user" && row.dataset.role !== "admin" && row.dataset.userId !== String(currentAdminUserId)) {
-      addCardAction(
-        row.dataset.status === "suspended" ? "Reactivate" : "Suspend",
-        row.dataset.status === "suspended" ? "unban" : "ban",
-        "is-secondary",
-      );
-      addCardAction(
-        row.dataset.role === "moderator" ? "Remove moderator" : "Promote",
-        row.dataset.role === "moderator" ? "demote" : "promote",
-        "is-secondary",
-      );
-    } else if (kind === "moderator" && row.dataset.userId !== String(currentAdminUserId)) {
-      addCardAction(
-        row.dataset.status === "suspended" ? "Reactivate" : "Suspend",
-        row.dataset.status === "suspended" ? "unban" : "ban",
-        "is-secondary",
-      );
-      addCardAction("Demote", "demote", "is-secondary");
+    if (row.dataset.userId !== String(currentAdminUserId)) {
+      userStatusActions(row.dataset.status).forEach(([label, action]) => {
+        addCardAction(label, action, "is-secondary");
+      });
     }
     card.append(header, avatar, identityBlock, metrics, actions);
     return card;
@@ -745,9 +708,7 @@
         grid.append(filteredEmpty);
       }
       filteredEmpty.textContent = key === "products" && selectedProductCategory === null
-        ? selectedProductArea === null
-          ? "No areas match your search or filter."
-          : "No categories match your search or filter."
+        ? "No categories match your search or filter."
         : config.emptyLabel;
       filteredEmpty.hidden = false;
     } else if (filteredEmpty) {
@@ -788,7 +749,7 @@
     const rangeStart = matchingCards.length ? firstItem + 1 : 0;
     const rangeEnd = Math.min(lastItem, matchingCards.length);
     const itemLabel = key === "products" && selectedProductCategory === null
-      ? selectedProductArea === null ? "areas" : "categories"
+      ? "categories"
       : config.itemLabel;
     summary.textContent = `${rangeStart}–${rangeEnd} of ${matchingCards.length} ${itemLabel} · Page ${cardPages[key]} of ${pageCount}`;
 
@@ -832,19 +793,19 @@
     controls.append(summary, pageControls);
   }
 
-  function renderManagementCards(gridSelector, bodySelector, viewSelector, kind, error) {
+  function renderManagementCards(gridSelector, bodySelector, viewSelector, error) {
     const grid = document.querySelector(gridSelector);
     grid.replaceChildren();
     const rows = [...document.querySelectorAll(`${bodySelector} > tr[data-user-id]`)];
     if (error || !rows.length) {
       const empty = document.createElement("div");
       empty.className = "management-card-empty";
-      empty.textContent = error || (kind === "moderator" ? "No moderator accounts found." : "No user accounts found.");
+      empty.textContent = error || "No user accounts found.";
       grid.append(empty);
-      renderCardPagination(kind === "moderator" ? "moderators" : "users");
+      renderCardPagination("users");
       return;
     }
-    rows.forEach((row) => grid.append(createManagementCard(row, kind)));
+    rows.forEach((row) => grid.append(createManagementCard(row)));
     applyManagementFilters(viewSelector);
   }
 
@@ -858,7 +819,7 @@
         .find((entry) => entry.dataset.userId === card.dataset.userId);
       card.dataset.filtered = String(!row || row.hidden);
     });
-    renderCardPagination(view.id === "view-moderators" ? "moderators" : "users");
+    renderCardPagination("users");
   }
 
   function applyManagementFilters(viewSelector) {
@@ -868,7 +829,6 @@
     view.querySelectorAll("tbody tr[data-user-id]").forEach((row) => {
       const matchesFilter = filter === "all"
         || row.dataset.status === filter
-        || row.dataset.role === filter
         || row.textContent.toLowerCase().includes(filter.replaceAll("_", " "));
       const matchesSearch = !query || row.textContent.toLowerCase().includes(query);
       row.hidden = !matchesFilter || !matchesSearch;
@@ -1036,6 +996,22 @@
       left.localeCompare(right, undefined, { sensitivity: "base" }));
   }
 
+  function getAllProductCategories() {
+    const categories = new Map();
+    productCategoryItems.forEach((item) => {
+      const category = String(item.category_name || "").trim();
+      const key = getProductCategoryKey(category);
+      if (category && !categories.has(key)) categories.set(key, category);
+    });
+    productCatalogItems.forEach((product) => {
+      const category = String(product.category || "").trim();
+      const key = getProductCategoryKey(category);
+      if (category && !categories.has(key)) categories.set(key, category);
+    });
+    return [...categories.values()].sort((left, right) =>
+      left.localeCompare(right, undefined, { sensitivity: "base" }));
+  }
+
   function getProductAreaForCategory(category) {
     const categoryKey = getProductCategoryKey(category);
     return productAreas.find((area) =>
@@ -1114,39 +1090,6 @@
     return card;
   }
 
-  function createProductAreaCard(area) {
-    const categories = getProductCategoriesForArea(area.id);
-    const card = document.createElement("button");
-    card.type = "button";
-    card.className = "product-category-card product-area-card";
-    card.dataset.action = "open-product-area";
-    card.dataset.area = area.id;
-    card.dataset.filtered = "false";
-    card.setAttribute("aria-label", `${area.label}, ${categories.length} product categories. Browse categories.`);
-
-    const eyebrow = document.createElement("span");
-    eyebrow.className = "product-category-card-eyebrow";
-    eyebrow.textContent = "Area";
-    const name = document.createElement("span");
-    name.className = "product-category-card-name";
-    name.textContent = area.label;
-    const description = document.createElement("span");
-    description.className = "product-area-card-description";
-    description.textContent = area.description;
-    const count = document.createElement("span");
-    count.className = "product-category-card-count product-area-card-count";
-    const countValue = document.createElement("strong");
-    countValue.textContent = String(categories.length);
-    const countLabel = document.createElement("span");
-    countLabel.textContent = categories.length === 1 ? "product category" : "product categories";
-    count.append(countValue, countLabel);
-    const link = document.createElement("span");
-    link.className = "product-category-card-link";
-    link.textContent = "Browse categories";
-    card.append(eyebrow, name, description, count, link);
-    return card;
-  }
-
   function updateProductCatalogHeader() {
     const heading = document.querySelector("#product-catalog-heading");
     const copy = document.querySelector("#product-catalog-copy");
@@ -1155,29 +1098,26 @@
     const catalogActionLabel = document.querySelector("#product-catalog-action-label");
     const lede = document.querySelector("#view-products .view-head .lede");
     const inCategory = selectedProductCategory !== null;
-    const area = productAreas.find((item) => item.id === selectedProductArea);
     const grid = document.querySelector("#product-card-grid");
 
-    catalogAction.hidden = !inCategory && !area;
+    catalogAction.hidden = false;
     catalogAction.dataset.action = inCategory ? "add-product" : "add-category";
     catalogActionLabel.textContent = inCategory ? "Add product" : "Add category";
     heading.textContent = inCategory
       ? selectedProductCategory
-      : area ? `${area.label} categories` : "Product areas";
+      : "Product categories";
     copy.textContent = inCategory
       ? `Products in the ${selectedProductCategory} category.`
-      : area ? `Choose a product category for ${area.label}.` : "Choose an area to browse matching product categories.";
-    backButton.hidden = !inCategory && !area;
-    backButton.textContent = inCategory ? "← Back to categories" : "← Back to areas";
+      : "Choose a product category to view and manage its products.";
+    backButton.hidden = !inCategory;
+    backButton.textContent = "← Back to categories";
     lede.textContent = inCategory
       ? `Browse and manage ${selectedProductCategory} products.`
-      : area
-        ? `Choose a product category for ${area.label}, or add a product category.`
-        : "Choose an area, then a matching product category before adding a product.";
-    grid.classList.toggle("is-product-area-overview", !inCategory && !area);
+      : "Choose a product category before adding or managing a product.";
+    grid.classList.remove("is-product-area-overview");
     grid.setAttribute(
       "aria-label",
-      inCategory ? `${selectedProductCategory} products` : area ? `${area.label} product categories` : "Product areas",
+      inCategory ? `${selectedProductCategory} products` : "Product categories",
     );
   }
 
@@ -1191,47 +1131,24 @@
     const filter = document.querySelector("#view-products .table-filter").value.toLowerCase();
     const productRows = [...document.querySelectorAll("#view-products tbody tr[data-product-id]")];
     if (selectedProductCategory === null) {
-      if (selectedProductArea === null) {
-        grid.querySelectorAll(".product-area-card").forEach((card) => {
-          const area = productAreas.find((item) => item.id === card.dataset.area);
-          const categoryKeys = new Set(getProductCategoriesForArea(card.dataset.area)
-            .map(getProductCategoryKey));
-          const categoryRows = productRows.filter((row) =>
-            categoryKeys.has(getProductCategoryKey(getProductCategoryLabel(row))));
-          const statusRows = categoryRows.filter((row) =>
-            filter === "all" || row.dataset.status === filter);
-          const matchingRows = statusRows.filter((row) =>
-            !search
-              || getProductCategoryLabel(row).toLowerCase().includes(search)
-              || row.textContent.toLowerCase().includes(search));
-          const matchesStatus = filter === "all" || statusRows.length > 0;
+      grid.querySelectorAll(".product-category-card").forEach((card) => {
+        const categoryRows = productRows.filter((row) =>
+          getProductCategoryKey(getProductCategoryLabel(row)) === card.dataset.categoryKey);
+        const matchingRows = categoryRows.filter((row) => {
+          const matchesStatus = filter === "all" || row.dataset.status === filter;
           const matchesSearch = !search
-            || area?.label.toLowerCase().includes(search)
-            || getProductCategoriesForArea(card.dataset.area)
-              .some((category) => category.toLowerCase().includes(search))
-            || matchingRows.length > 0;
-          card.dataset.filtered = String(!matchesStatus || !matchesSearch);
+            || getProductCategoryLabel(row).toLowerCase().includes(search)
+            || row.textContent.toLowerCase().includes(search);
+          return matchesStatus && matchesSearch;
         });
-      } else {
-        grid.querySelectorAll(".product-category-card").forEach((card) => {
-          const categoryRows = productRows.filter((row) =>
-            getProductCategoryKey(getProductCategoryLabel(row)) === card.dataset.categoryKey);
-          const matchingRows = categoryRows.filter((row) => {
-            const matchesStatus = filter === "all" || row.dataset.status === filter;
-            const matchesSearch = !search
-              || getProductCategoryLabel(row).toLowerCase().includes(search)
-              || row.textContent.toLowerCase().includes(search);
-            return matchesStatus && matchesSearch;
-          });
-          const matchesStatus = filter === "all" || categoryRows.some((row) => row.dataset.status === filter);
-          const matchesSearch = !search
-            || (card.dataset.category || "").toLowerCase().includes(search)
-            || matchingRows.length > 0;
-          card.dataset.filtered = String(!matchesStatus || !matchesSearch);
-          const count = card.querySelector(".product-category-card-count");
-          count.textContent = `${matchingRows.length} ${matchingRows.length === 1 ? "product" : "products"}`;
-        });
-      }
+        const matchesStatus = filter === "all" || categoryRows.some((row) => row.dataset.status === filter);
+        const matchesSearch = !search
+          || (card.dataset.category || "").toLowerCase().includes(search)
+          || matchingRows.length > 0;
+        card.dataset.filtered = String(!matchesStatus || !matchesSearch);
+        const count = card.querySelector(".product-category-card-count");
+        count.textContent = `${matchingRows.length} ${matchingRows.length === 1 ? "product" : "products"}`;
+      });
     } else {
       grid.querySelectorAll(".product-card").forEach((card) => {
         const row = findProductRow(card.dataset.productId);
@@ -1263,16 +1180,13 @@
       return;
     }
 
-    if (selectedProductCategory === null && selectedProductArea === null) {
-      productAreas.forEach((area) => grid.append(createProductAreaCard(area)));
-    } else if (selectedProductCategory === null) {
-      const categories = getProductCategoriesForArea(selectedProductArea);
+    if (selectedProductCategory === null) {
+      const categories = getAllProductCategories();
       if (!categories.length) {
         const state = document.createElement("div");
         state.className = "product-card-empty";
         const message = document.createElement("p");
-        const area = productAreas.find((item) => item.id === selectedProductArea);
-        message.textContent = `No product categories are mapped to ${area?.label || "this area"} yet.`;
+        message.textContent = "No product categories yet.";
         state.append(message);
         grid.append(state);
         renderCardPagination("products");
@@ -1401,10 +1315,164 @@
     productDetailsDialog.showModal();
   }
 
+  function isQualityRejected(scan) {
+    return scan.quality_rejected === true
+      || scan.quality_rejected === 1
+      || scan.quality_rejected === "1"
+      || scan.quality_passed === false
+      || scan.quality_passed === 0
+      || scan.quality_passed === "0";
+  }
+
+  function mergeScanRecords(databaseRecords) {
+    const records = new Map();
+    databaseRecords.forEach((scan) => records.set(String(scan.analysis_id), scan));
+    aiDemoRecords.scans.forEach((scan) => {
+      const key = String(scan.analysis_id);
+      if (!records.has(key)) records.set(key, scan);
+    });
+    return [...records.values()].sort((first, second) =>
+      Date.parse(second.created_at || "") - Date.parse(first.created_at || ""));
+  }
+
+  function scanStatusKey(scan) {
+    if (isQualityRejected(scan)) return "quality_rejected";
+    if (scan.status === "in_progress") return "processing";
+    return scan.status || "unknown";
+  }
+
+  function configureScanFilters(records) {
+    const typeFilter = document.querySelector("#scan-type-filter");
+    const statusFilter = document.querySelector("#scan-status-filter");
+    if (!typeFilter || !statusFilter) return;
+    const selectedType = typeFilter.value;
+    const selectedStatus = statusFilter.value;
+    typeFilter.replaceChildren(new Option("All types", "all"));
+    [...new Set(records.map((scan) => scan.analysis_type).filter(Boolean))]
+      .sort()
+      .forEach((type) => typeFilter.add(new Option(analysisTypeLabels[type] || type, type)));
+
+    const statuses = [
+      ["all", "All scans"],
+      ["completed", "Completed"],
+      ["processing", "Processing"],
+      ["pending", "Pending"],
+    ];
+    if (records.some((scan) => scan.status === "failed" && !isQualityRejected(scan))) {
+      statuses.push(["failed", "Failed"]);
+    }
+    if (records.some(isQualityRejected)) {
+      statuses.push(["quality_rejected", "Image quality rejected"]);
+    }
+    statusFilter.replaceChildren(...statuses.map(([value, label]) => new Option(label, value)));
+    if ([...typeFilter.options].some((option) => option.value === selectedType)) {
+      typeFilter.value = selectedType;
+    }
+    if ([...statusFilter.options].some((option) => option.value === selectedStatus)) {
+      statusFilter.value = selectedStatus;
+    }
+  }
+
+  function getFilteredScanHistoryRecords() {
+    const scanSearch = document.querySelector("#scan-history-search");
+    const search = (scanSearch ? scanSearch.value : scanSearchQuery).trim().toLowerCase();
+    const type = document.querySelector("#scan-type-filter")?.value || "all";
+    const status = document.querySelector("#scan-status-filter")?.value || "all";
+    const from = document.querySelector("#scan-date-from")?.value || "";
+    const to = document.querySelector("#scan-date-to")?.value || "";
+    if (from && to && from > to) return [];
+    return scanHistoryRecords.filter((scan) => {
+      if (type !== "all" && scan.analysis_type !== type) return false;
+      if (status !== "all" && scanStatusKey(scan) !== status) return false;
+      const date = String(scan.created_at || "").slice(0, 10);
+      if (from && (!date || date < from)) return false;
+      if (to && (!date || date > to)) return false;
+      if (search) {
+        const searchable = `${scan.analysis_id} ${scan.user_name || ""} ${scan.user_id || ""}`.toLowerCase();
+        if (!searchable.includes(search)) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderScanPagination(total) {
+    const pagination = document.querySelector("#scan-pagination");
+    const summary = document.querySelector("#scan-pagination-summary");
+    const pageButtons = document.querySelector("#scan-page-buttons");
+    if (!pagination || !summary || !pageButtons) return;
+    const pageCount = Math.max(1, Math.ceil(total / scanPageSize));
+    scanPage = Math.min(Math.max(1, scanPage), pageCount);
+    const start = total ? (scanPage - 1) * scanPageSize + 1 : 0;
+    const end = Math.min(scanPage * scanPageSize, total);
+    summary.textContent = total ? `Showing ${start}–${end} of ${numberFormat.format(total)}` : "No matching records";
+    pagination.hidden = total <= scanPageSize;
+    pagination.querySelector('[data-scan-page="prev"]').disabled = scanPage <= 1;
+    pagination.querySelector('[data-scan-page="next"]').disabled = scanPage >= pageCount;
+    pageButtons.replaceChildren();
+    getVisiblePageNumbers(scanPage, pageCount).forEach((page) => {
+      if (page === "ellipsis") {
+        const ellipsis = document.createElement("span");
+        ellipsis.className = "log-page-ellipsis";
+        ellipsis.textContent = "…";
+        pageButtons.append(ellipsis);
+        return;
+      }
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "log-page-button";
+      button.dataset.scanPage = String(page);
+      button.textContent = String(page);
+      button.setAttribute("aria-label", `Page ${page}`);
+      button.setAttribute("aria-current", page === scanPage ? "page" : "false");
+      pageButtons.append(button);
+    });
+  }
+
+  function renderScanHistory() {
+    configureScanFilters(scanHistoryRecords);
+    const from = document.querySelector("#scan-date-from")?.value || "";
+    const to = document.querySelector("#scan-date-to")?.value || "";
+    const filterError = document.querySelector("#scan-filter-error");
+    const count = document.querySelector("#scan-history-count");
+
+    if (from && to && from > to) {
+      if (filterError) {
+        filterError.textContent = "The start date must be on or before the end date.";
+        filterError.hidden = false;
+      }
+      if (count) count.textContent = "Date range needs attention";
+      renderTable("#view-scan-records tbody", [], createScanRow, "", "The start date must be on or before the end date.");
+      renderScanPagination(0);
+      return;
+    }
+    if (filterError) {
+      filterError.hidden = true;
+      filterError.textContent = "";
+    }
+
+    const filtered = getFilteredScanHistoryRecords();
+    scanPage = Math.min(scanPage, Math.max(1, Math.ceil(filtered.length / scanPageSize)));
+    const start = (scanPage - 1) * scanPageSize;
+    renderTable(
+      "#view-scan-records tbody",
+      document.querySelector("#scan-pagination")
+        ? filtered.slice(start, start + scanPageSize)
+        : filtered,
+      createScanRow,
+      "No scan records found.",
+    );
+    if (count) {
+      count.textContent = `${numberFormat.format(filtered.length)} ${filtered.length === 1 ? "record" : "records"}`;
+    }
+    renderScanPagination(filtered.length);
+  }
+
   function createScanRow(scan) {
     const row = document.createElement("tr");
-    row.dataset.status = scan.status;
-    const scanName = `${scan.demo ? "DEMO-" : ""}SC-${scan.analysis_id}`;
+    row.dataset.status = scanStatusKey(scan);
+    row.dataset.analysisId = scan.analysis_id;
+    row.dataset.demo = String(Boolean(scan.demo));
+    const scanName = `SC-${scan.analysis_id}`;
     const analysisType = analysisTypeLabels[scan.analysis_type] || scan.analysis_type;
     const processingMs = scan.completed_at && scan.created_at
       ? Date.parse(scan.completed_at) - Date.parse(scan.created_at)
@@ -1415,23 +1483,25 @@
     addTextCell(row, scanName, { strong: true });
     addTextCell(row, scan.user_name);
     addTextCell(row, analysisType);
+    const resultConfidence = Number(scan.result_confidence);
+    addTextCell(row, scan.result_label || "—", {
+      secondary: scan.result_label && Number.isFinite(resultConfidence)
+        ? `${(resultConfidence * 100).toFixed(1)}% model score`
+        : "",
+    });
     addTextCell(row, formatDate(scan.created_at, true));
     addTextCell(row, processingTime);
     const status = document.createElement("td");
-    addPill(status, scan.status === "pending" ? "Processing" : statusLabel(scan.status), statusTone(scan.status));
+    const displayStatus = isQualityRejected(scan)
+      ? "Image quality rejected"
+      : scan.status === "completed" ? "Completed" : statusLabel(scan.status);
+    addPill(status, displayStatus, isQualityRejected(scan) ? "warn" : statusTone(scan.status));
     row.append(status);
     const actions = document.createElement("td");
-    const description = [
-      `Scan ${scanName}`,
-      `User: ${scan.user_name}`,
-      `Type: ${analysisType}`,
-      `Status: ${scan.status}`,
-      `Processing time: ${processingTime}`,
-      scan.demo ? "Browser-only demo record; not saved to the database." : "",
-      scan.error_code ? `Error code: ${scan.error_code}` : "",
-      scan.error_message || "",
-    ].filter(Boolean).join(" · ");
-    addAction(actions, "View record", "details", { user: scanName, details: description });
+    addAction(actions, "View details", "scan-details", {
+      analysisId: scan.analysis_id,
+      demo: scan.demo ? "true" : "false",
+    });
     row.append(actions);
     return row;
   }
@@ -1476,6 +1546,10 @@
       "This is operational monitoring, not a medical diagnosis.",
     ].join("\n");
     addAction(actions, "Inspect", "details", { user: issueId, details: inspectionDetails });
+    addAction(actions, "Inspect related scan", "scan-details", {
+      analysisId: issue.analysis_id,
+      demo: issue.demo ? "true" : "false",
+    });
     addAction(actions, "Start follow-up", "issue-follow-up", {
       issueType: issue.issue_type,
       targetId: issue.target_id,
@@ -1518,7 +1592,7 @@
     addTextCell(row, formatDate(log.created_at, true));
     const identity = [log.actor_email, log.actor_role]
       .filter(Boolean)
-      .map((value) => value === "admin" ? "Administrator" : value === "moderator" ? "Moderator" : value)
+      .map((value) => value === "admin" ? "Administrator" : value)
       .join(" · ");
     addTextCell(row, log.actor_name || "Unknown account", { strong: true, secondary: identity });
 
@@ -1606,6 +1680,308 @@
     });
   }
 
+  function renderModelStatuses(models) {
+    if (!Array.isArray(models)) throw new Error("The model availability response is invalid.");
+    const list = document.querySelector("#ai-model-status-list");
+    list.replaceChildren();
+    models.forEach((model) => {
+      const card = document.createElement("article");
+      card.className = "ai-model-item";
+      const heading = document.createElement("div");
+      heading.className = "ai-model-heading";
+      const name = document.createElement("strong");
+      name.textContent = model.name;
+      const state = document.createElement("span");
+      addPill(
+        state,
+        model.status === "active" ? "Active" : "Unavailable",
+        model.status === "active" ? "good" : "warn",
+      );
+      heading.append(name, state);
+      const version = document.createElement("small");
+      version.textContent = `Version: ${model.version || "Not recorded"}`;
+      const updated = document.createElement("small");
+      updated.textContent = model.file_updated_at
+        ? `Artifact file updated: ${formatDate(model.file_updated_at, true)}`
+        : "Artifact file date: Not available";
+      card.append(heading, version, updated);
+      list.append(card);
+    });
+    if (!models.length) {
+      const empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = "No AI models are configured.";
+      list.append(empty);
+    }
+  }
+
+  async function loadModelStatuses() {
+    const list = document.querySelector("#ai-model-status-list");
+    try {
+      const response = await adminApi("/api/admin/ai-model-status");
+      const data = await response.json();
+      renderModelStatuses(data.models);
+    } catch (error) {
+      list.replaceChildren();
+      const message = document.createElement("p");
+      message.className = "form-error";
+      message.setAttribute("role", "alert");
+      message.textContent = error.message || "AI model availability could not be loaded.";
+      list.append(message);
+    }
+  }
+
+  function renderRecentAIActivities(activities) {
+    if (!Array.isArray(activities)) throw new Error("The AI activity response is invalid.");
+    const list = document.querySelector("#ai-recent-activities");
+    list.replaceChildren();
+    if (!activities.length) {
+      const empty = document.createElement("li");
+      empty.className = "muted";
+      empty.textContent = "No recorded AI activities are available yet.";
+      list.append(empty);
+      return;
+    }
+    const activityLabels = {
+      scan_submitted: "Scan submitted",
+      analysis_completed: "Analysis completed",
+      quality_rejected: "Image quality rejected",
+      technical_issue: "Technical issue",
+      issue_followup_updated: "Issue follow-up updated",
+    };
+    activities.forEach((activity) => {
+      const item = document.createElement("li");
+      const description = document.createElement("div");
+      description.className = "ai-activity-description";
+      const title = document.createElement("strong");
+      title.textContent = activityLabels[activity.activity_type] || "AI activity";
+      const meta = document.createElement("small");
+      const scanLabel = activity.analysis_id ? `Scan SC-${activity.analysis_id}` : "Scan ID unavailable";
+      meta.textContent = `${scanLabel} · ${formatDate(activity.occurred_at, true)}`;
+      description.append(title, meta);
+      const state = document.createElement("span");
+      const label = activity.status === "completed"
+        ? "Completed"
+        : activity.status ? statusLabel(activity.status) : "Recorded";
+      addPill(state, label, ["failed", "quality_rejected"].includes(activity.status) ? "warn" : "soft");
+      item.append(description, state);
+      if (activity.analysis_id) {
+        const inspect = document.createElement("button");
+        inspect.type = "button";
+        inspect.className = "table-action";
+        inspect.dataset.action = "scan-details";
+        inspect.dataset.analysisId = activity.analysis_id;
+        inspect.textContent = "Inspect scan";
+        item.append(inspect);
+      }
+      list.append(item);
+    });
+  }
+
+  async function loadRecentAIActivities() {
+    const list = document.querySelector("#ai-recent-activities");
+    try {
+      const response = await adminApi("/api/admin/analysis-summary");
+      const data = await response.json();
+      renderRecentAIActivities(data.recent_activities);
+    } catch (error) {
+      list.replaceChildren();
+      const message = document.createElement("li");
+      message.className = "form-error";
+      message.setAttribute("role", "alert");
+      message.textContent = error.message || "Recent AI activities could not be loaded.";
+      list.append(message);
+    }
+  }
+
+  function appendScanDetailField(list, label, value) {
+    const term = document.createElement("dt");
+    term.textContent = label;
+    const description = document.createElement("dd");
+    description.textContent = value == null || value === "" ? "Not recorded" : String(value);
+    list.append(term, description);
+  }
+
+  function renderScanDetails(detail) {
+    const scan = detail.scan;
+    const images = Array.isArray(detail.images) ? detail.images : [];
+    const results = Array.isArray(detail.results) ? detail.results : [];
+    const qualityRejected = images.some((image) =>
+      image.quality_passed === false || image.quality_passed === 0 || image.quality_passed === "0");
+    const processingMs = scan.completed_at && scan.created_at
+      ? Date.parse(scan.completed_at) - Date.parse(scan.created_at)
+      : NaN;
+    const fields = document.createElement("dl");
+    fields.className = "ai-scan-detail-list";
+    [
+      ["Scan ID", `SC-${scan.analysis_id}`],
+      ["User", scan.user_name ? `${scan.user_name} (ID ${scan.user_id})` : `ID ${scan.user_id}`],
+      ["Analysis type", analysisTypeLabels[scan.analysis_type] || scan.analysis_type],
+      ["Submitted", formatDate(scan.created_at, true)],
+      ["Status", qualityRejected ? "Image quality rejected" : statusLabel(scan.status)],
+      ["Processing time", Number.isFinite(processingMs) && processingMs >= 0 ? `${(processingMs / 1000).toFixed(1)}s` : "Not recorded"],
+      ["Model", scan.model_name],
+    ].forEach(([label, value]) => appendScanDetailField(fields, label, value));
+    const predictions = document.createElement("section");
+    predictions.className = "ai-scan-predictions";
+    const predictionHeading = document.createElement("h3");
+    predictionHeading.textContent = "Result";
+    predictions.append(predictionHeading);
+    if (results.length) {
+      const predictionList = document.createElement("ul");
+      results.forEach((result) => {
+        const item = document.createElement("li");
+        const confidence = Number(result.confidence);
+        const confidenceLabel = Number.isFinite(confidence)
+          ? ` · ${(confidence * 100).toFixed(1)}% model score`
+          : "";
+        const uncertainLabel = result.is_uncertain === true || result.is_uncertain === 1
+          ? " · below the model's confidence threshold"
+          : "";
+        item.textContent = `${result.prediction || "Prediction not recorded"}${confidenceLabel}${uncertainLabel}`;
+        predictionList.append(item);
+      });
+      predictions.append(predictionList);
+    } else {
+      const none = document.createElement("p");
+      none.className = "muted";
+      none.textContent = "No prediction results are recorded for this scan.";
+      predictions.append(none);
+    }
+    const guidanceSection = renderScanGuidance(detail.guidance);
+    const imageSection = renderScanPhotoSection(scan);
+    const qualityReasons = images.map((image) => image.quality_reason).filter(Boolean);
+    appendScanDetailField(
+      fields,
+      "Image quality",
+      qualityRejected ? `Rejected${qualityReasons.length ? ` — ${qualityReasons.join("; ")}` : ""}`
+        : images.some((image) => image.quality_passed === true || image.quality_passed === 1 || image.quality_passed === "1")
+          ? "Passed"
+          : "Not recorded",
+    );
+    appendScanDetailField(fields, "Technical error code", scan.error_code);
+    appendScanDetailField(fields, "Technical error", scan.error_message);
+    const content = document.querySelector("#scan-detail-content");
+    content.replaceChildren(fields, predictions, guidanceSection, imageSection);
+  }
+
+  function renderScanGuidance(guidance) {
+    const section = document.createElement("section");
+    section.className = "ai-scan-predictions";
+    const heading = document.createElement("h3");
+    heading.textContent = "What the user was shown";
+    section.append(heading);
+    if (!guidance || !guidance.saved_by_user) {
+      const none = document.createElement("p");
+      none.className = "muted";
+      none.textContent = "The user did not open this result, so no guidance was saved.";
+      section.append(none);
+      return section;
+    }
+    const list = document.createElement("dl");
+    list.className = "ai-scan-detail-list";
+    const symptoms = guidance.symptoms || {};
+    appendScanDetailField(list, "Professional review", guidance.professional_review ? "Recommended" : "Not flagged");
+    appendScanDetailField(list, "Reported change", symptoms.change);
+    appendScanDetailField(list, "Reported duration", String(symptoms.duration || "").replaceAll("_", " "));
+    appendScanDetailField(list, guidance.guidance_title || "Guidance", guidance.guidance_note);
+    section.append(list);
+    const addList = (title, items) => {
+      if (!items.length) return;
+      const subheading = document.createElement("h3");
+      subheading.textContent = title;
+      const ul = document.createElement("ul");
+      items.forEach((text) => {
+        const li = document.createElement("li");
+        li.textContent = text;
+        ul.append(li);
+      });
+      section.append(subheading, ul);
+    };
+    addList("Skincare tips", (guidance.skincare_tips || []).map(String));
+    addList("Recommended ingredients", (guidance.ingredients || [])
+      .filter((item) => item && item.ingredient)
+      .map((item) => (item.why ? `${item.ingredient} — ${item.why}` : String(item.ingredient))));
+    return section;
+  }
+
+  function renderScanPhotoSection(scan) {
+    const section = document.createElement("section");
+    section.className = "ai-scan-image-section";
+    const heading = document.createElement("h3");
+    heading.textContent = "Scan photo";
+    const note = document.createElement("p");
+    note.className = "muted";
+    section.append(heading, note);
+    if (scan.photo_status === "private") {
+      const locked = document.createElement("div");
+      locked.className = "sr-photo-locked sr-photo-locked-lg";
+      locked.innerHTML = '<svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg>';
+      note.textContent = "This user keeps scan photos private, so the photo can't be viewed here.";
+      section.append(locked);
+      return section;
+    }
+    if (scan.photo_status !== "available" || scan.demo) {
+      note.textContent = "No photo is stored for this scan.";
+      return section;
+    }
+    note.textContent = "Loading photo… Opening it is recorded in the audit log.";
+    (async () => {
+      try {
+        const response = await adminApi(
+          `/api/admin/scan-records/${encodeURIComponent(scan.analysis_id)}/photo`,
+          { headers: { Accept: "image/*" } },
+        );
+        const objectUrl = URL.createObjectURL(await response.blob());
+        const image = document.createElement("img");
+        image.alt = `Scan photo for SC-${scan.analysis_id}`;
+        image.addEventListener("load", () => URL.revokeObjectURL(objectUrl), { once: true });
+        image.src = objectUrl;
+        note.textContent = "Viewing this photo is recorded in the audit log.";
+        section.append(image);
+      } catch (error) {
+        note.textContent = error.message || "The scan photo could not be loaded.";
+      }
+    })();
+    return section;
+  }
+
+  async function showScanDetails(scan) {
+    if (!scanDetailDialog) {
+      notify("Scan details are unavailable in this dashboard.");
+      return;
+    }
+    const requestId = ++scanDetailRequest;
+    const title = document.querySelector("#scan-detail-title");
+    const content = document.querySelector("#scan-detail-content");
+    const error = document.querySelector("#scan-detail-error");
+    title.textContent = `Scan SC-${scan.analysis_id}`;
+    error.hidden = true;
+    error.textContent = "";
+    content.replaceChildren();
+    const loading = document.createElement("p");
+    loading.className = "muted";
+    loading.textContent = "Loading scan details…";
+    content.append(loading);
+    if (!scanDetailDialog.open) scanDetailDialog.showModal();
+    try {
+      let detail;
+      if (scan.demo) {
+        detail = { scan, results: [], images: [] };
+      } else {
+        const response = await adminApi(`/api/admin/scan-records/${encodeURIComponent(scan.analysis_id)}`);
+        detail = await response.json();
+      }
+      if (requestId !== scanDetailRequest) return;
+      renderScanDetails(detail);
+    } catch (requestError) {
+      if (requestId !== scanDetailRequest) return;
+      content.replaceChildren();
+      error.textContent = requestError.message || "Scan details could not be loaded.";
+      error.hidden = false;
+    }
+  }
+
   function renderBarChart(selector, activity, unit = " scans") {
     const chart = document.querySelector(selector);
     if (!chart) return;
@@ -1647,11 +2023,11 @@
     const aiCompletion = attempted ? completion : "No data";
     setStats("overview", [
       numberFormat.format(users.total_users),
-      numberFormat.format(users.moderators),
+      numberFormat.format(users.active_users),
       numberFormat.format(products.active_products),
       numberFormat.format(scans.scans_this_month),
       completion,
-    ], ["Registered users", "Moderators", "Active products", "Scans this month", "Analysis completion"]);
+    ], ["Registered users", "Active users", "Active products", "Scans this month", "Analysis completion"]);
     setStats("users", [
       numberFormat.format(users.total_users),
       numberFormat.format(users.active_users),
@@ -1686,9 +2062,11 @@
       item.querySelector("small").textContent = attention[index][1];
     });
     setOverviewLoading(false);
-    document.querySelector("#view-ai-overview .date-stamp").firstChild.textContent = "ADMIN DATA SOURCE ";
-    document.querySelector("#view-ai-overview .date-stamp b").textContent = "Connected";
-    document.querySelector("#ai-review-count").textContent = String(data.open_issues);
+    if (aiAnalysisEnabled) {
+      document.querySelector("#view-ai-overview .date-stamp").firstChild.textContent = "ADMIN DATA SOURCE ";
+      document.querySelector("#view-ai-overview .date-stamp b").textContent = "Connected";
+      document.querySelector("#ai-review-count").textContent = String(data.open_issues);
+    }
     window.skinwiseAdminNotificationCounts = {
       reviewReports: Number(data.pending_review_reports),
       issues: Number(data.open_issues),
@@ -1724,7 +2102,9 @@
     const count = pageLoadingCounts.get(view) || 0;
     pageLoadingCounts.set(view, count + 1);
     if (count === 0) {
-      const skeleton = document.querySelector("#admin-page-skeleton-template").content.cloneNode(true);
+      // Page-shaped skeleton from admin-skeletons.js; the generic template is the fallback.
+      const skeleton = window.skinwiseAdminSkeleton?.(view)
+        || document.querySelector("#admin-page-skeleton-template").content.cloneNode(true);
       view.prepend(skeleton);
       view.classList.add("admin-page-loading");
       view.setAttribute("aria-busy", "true");
@@ -1768,7 +2148,8 @@
       document.querySelectorAll("#view-ai-overview .stat-num").forEach((number) => {
         number.textContent = "—";
       });
-      document.querySelector("#view-ai-overview .date-stamp b").textContent = "Data unavailable";
+      const aiDataStamp = document.querySelector("#view-ai-overview .date-stamp b");
+      if (aiDataStamp) aiDataStamp.textContent = "Data unavailable";
     } finally {
       window.clearTimeout(requestTimeout);
       finishAIOverviewLoading();
@@ -1825,18 +2206,9 @@
   async function loadUsers() {
     return loadAdminView("/api/admin/users", (data) => {
       renderTable("#view-users tbody", data.users, createUserRow, "No user accounts found.");
-      renderManagementCards("#user-management-grid", "#view-users tbody", "#view-users", "user");
+      renderManagementCards("#user-management-grid", "#view-users tbody", "#view-users");
     }, "#view-users tbody", (error) => {
-      renderManagementCards("#user-management-grid", "#view-users tbody", "#view-users", "user", error);
-    });
-  }
-
-  async function loadModerators() {
-    return loadAdminView("/api/admin/moderators", (data) => {
-      renderTable("#view-moderators tbody", data.moderators, createModeratorRow, "No moderators found.");
-      renderManagementCards("#moderator-management-grid", "#view-moderators tbody", "#view-moderators", "moderator");
-    }, "#view-moderators tbody", (error) => {
-      renderManagementCards("#moderator-management-grid", "#view-moderators tbody", "#view-moderators", "moderator", error);
+      renderManagementCards("#user-management-grid", "#view-users tbody", "#view-users", error);
     });
   }
 
@@ -2095,12 +2467,22 @@
   async function loadScanRecords() {
     return loadAdminView("/api/admin/scan-records", (data) => {
       savedScanRecords = data.scans;
-      renderTable("#view-scan-records tbody", [...aiDemoRecords.scans, ...savedScanRecords], createScanRow, "No scan records found.");
+      scanHistoryRecords = mergeScanRecords(savedScanRecords);
+      scanPage = 1;
+      renderScanHistory();
       if (savedIssueRecords !== null) {
         renderAIReviewQueue([...aiDemoRecords.issues, ...savedIssueRecords]);
       }
       if (overviewResponseData) renderOverview(overviewResponseData);
-    }, "#view-scan-records tbody", null, ["#view-ai-overview"]);
+    }, "#view-scan-records tbody", (message) => {
+      const count = document.querySelector("#scan-history-count");
+      const filterError = document.querySelector("#scan-filter-error");
+      if (count) count.textContent = "Unavailable";
+      if (filterError) {
+        filterError.textContent = message;
+        filterError.hidden = false;
+      }
+    }, ["#view-ai-overview"]);
   }
 
   async function loadAdminData() {
@@ -2109,25 +2491,22 @@
     document.querySelectorAll(".view tbody").forEach((body) => body.replaceChildren());
     document.querySelectorAll(".stat-num").forEach((number) => { number.textContent = "—"; });
     document.querySelectorAll(".chart-bars").forEach((chart) => chart.replaceChildren());
-    document.querySelector("#view-ai-overview .date-stamp").firstChild.textContent = "ADMIN DATA SOURCE ";
-    document.querySelector("#view-ai-overview .date-stamp b").textContent = "Loading";
+    if (aiAnalysisEnabled) {
+      document.querySelector("#view-ai-overview .date-stamp").firstChild.textContent = "ADMIN DATA SOURCE ";
+      document.querySelector("#view-ai-overview .date-stamp b").textContent = "Loading";
+      document.querySelector("#view-ai-overview .lede").textContent =
+        "Review recorded scan activity, check which models are loaded, and follow up on technical or image-quality issues.";
+    }
     document.querySelector("#view-products .lede").textContent =
       "Manage product records stored in the database. Archiving keeps historical reviews intact.";
-    document.querySelector("#view-moderators .table-card .muted").textContent =
-      "Role changes are saved in the database and recorded in the system log.";
-    document.querySelector("#view-moderators th:nth-child(2)").textContent = "Joined";
-    document.querySelector("#view-ai-overview .lede").textContent =
-      "Review saved scans, follow up on issues, and check system trends. DEMO rows are browser-only examples and are excluded from database metrics.";
     document.querySelector("#view-user-reports .lede").textContent =
       "Review account, privacy, product, or other support reports submitted by users.";
     setUsageReportsDescription("Scan submissions from the database · last 7 days.");
     await Promise.all([
       loadOverview(),
       loadUsers(),
-      loadModerators(),
       loadProducts(),
-      loadScanRecords(),
-      loadIssues(),
+      ...(aiAnalysisEnabled ? [loadScanRecords(), loadModelStatuses(), loadRecentAIActivities(), loadIssues()] : []),
       loadReports(),
       loadReviewReports(),
       loadLogs(),
@@ -2135,7 +2514,7 @@
     ]);
   }
 
-  document.querySelector("#refresh-scan-records").addEventListener("click", async (event) => {
+  document.querySelector("#refresh-scan-records")?.addEventListener("click", async (event) => {
     const button = event.currentTarget;
     button.disabled = true;
     try {
@@ -2223,9 +2602,9 @@
     document.querySelector("#ai-resolution-save-error").hidden = true;
     updateAIAnalysisStepNavigation("analysis-results", document.querySelector("#view-analysis-results"));
   }
-  aiResolutionForm.addEventListener("input", invalidateAIResolutionDraft);
-  aiResolutionForm.addEventListener("change", invalidateAIResolutionDraft);
-  aiResolutionForm.addEventListener("submit", (event) => {
+  aiResolutionForm?.addEventListener("input", invalidateAIResolutionDraft);
+  aiResolutionForm?.addEventListener("change", invalidateAIResolutionDraft);
+  aiResolutionForm?.addEventListener("submit", (event) => {
     event.preventDefault();
     const error = document.querySelector("#ai-resolution-error");
     const note = document.querySelector("#ai-resolution-note").value.trim();
@@ -2254,7 +2633,7 @@
     openView("ai-performance");
   });
 
-  document.querySelector("#ai-resolution-save").addEventListener("click", async (event) => {
+  document.querySelector("#ai-resolution-save")?.addEventListener("click", async (event) => {
     const button = event.currentTarget;
     const error = document.querySelector("#ai-resolution-save-error");
     error.hidden = true;
@@ -2366,13 +2745,6 @@
       copy.textContent = review.review_text || "No written comment.";
       const actions = document.createElement("div");
       actions.className = "action-row";
-      const details = document.createElement("button");
-      details.type = "button";
-      details.className = "table-action";
-      details.dataset.action = "details";
-      details.dataset.user = `Review by ${review.reviewer_name}`;
-      details.dataset.demo = String(review.demo === true);
-      details.textContent = "View details";
       const visibilityAction = document.createElement("button");
       visibilityAction.type = "button";
       visibilityAction.className = "table-action";
@@ -2380,7 +2752,7 @@
       visibilityAction.dataset.reviewId = String(review.review_id);
       visibilityAction.dataset.demo = String(review.demo === true);
       visibilityAction.textContent = review.status === "hidden" ? "Restore" : "Hide";
-      actions.append(details, visibilityAction);
+      actions.append(visibilityAction);
       entry.append(head, copy, actions);
       list.append(entry);
     });
@@ -2927,16 +3299,17 @@
     if (view.id === "view-users") {
       cardPages.users = 1;
       applyManagementFilters("#view-users");
-    } else if (view.id === "view-moderators") {
-      cardPages.moderators = 1;
-      applyManagementFilters("#view-moderators");
     } else if (view.id === "view-products") {
       selectedProductArea = null;
       selectedProductCategory = null;
       cardPages.products = 1;
       renderProductCards(productCatalogItems);
+    } else if (view.id === "view-scan-records") {
+      scanPage = 1;
+      renderScanHistory();
     }
     history.replaceState(null, "", `#${name}`);
+    document.dispatchEvent(new CustomEvent("skinwise:admin-view", { detail: { name } }));
     sidebar.classList.remove("open");
     animateCounters(view);
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) window.scrollTo(0, 0);
@@ -2989,13 +3362,16 @@
     if (activeView.id === "view-users") {
       cardPages.users = 1;
       applyManagementFilters("#view-users");
-    } else if (activeView.id === "view-moderators") {
-      cardPages.moderators = 1;
-      applyManagementFilters("#view-moderators");
     } else if (activeView.id === "view-logs") {
       logSearchQuery = query;
       logPage = 1;
       renderLogs();
+    } else if (activeView.id === "view-scan-records") {
+      scanSearchQuery = event.target.value.trim();
+      const scanSearch = document.querySelector("#scan-history-search");
+      if (scanSearch) scanSearch.value = scanSearchQuery;
+      scanPage = 1;
+      renderScanHistory();
     } else {
       activeView.querySelectorAll("tbody tr").forEach((row) => row.hidden = !row.textContent.toLowerCase().includes(query));
       if (activeView.id === "view-products") {
@@ -3003,6 +3379,45 @@
         applyProductCardFilters(query);
       }
     }
+  });
+
+  document.querySelector("#scan-history-search")?.addEventListener("input", (event) => {
+    scanSearchQuery = event.target.value;
+    scanPage = 1;
+    renderScanHistory();
+  });
+  ["#scan-type-filter", "#scan-status-filter", "#scan-date-from", "#scan-date-to"].forEach((selector) => {
+    document.querySelector(selector)?.addEventListener("change", () => {
+      scanPage = 1;
+      renderScanHistory();
+    });
+  });
+  document.querySelector("#scan-filter-clear")?.addEventListener("click", () => {
+    scanSearchQuery = "";
+    const search = document.querySelector("#scan-history-search");
+    const typeFilter = document.querySelector("#scan-type-filter");
+    const statusFilter = document.querySelector("#scan-status-filter");
+    const dateFrom = document.querySelector("#scan-date-from");
+    const dateTo = document.querySelector("#scan-date-to");
+    if (search) search.value = "";
+    if (typeFilter) typeFilter.value = "all";
+    if (statusFilter) statusFilter.value = "all";
+    if (dateFrom) dateFrom.value = "";
+    if (dateTo) dateTo.value = "";
+    scanPage = 1;
+    renderScanHistory();
+  });
+  document.querySelector("#scan-pagination")?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-scan-page]");
+    if (!button || button.disabled) return;
+    const requestedPage = button.dataset.scanPage === "prev"
+      ? scanPage - 1
+      : button.dataset.scanPage === "next"
+        ? scanPage + 1
+        : Number(button.dataset.scanPage);
+    if (!Number.isInteger(requestedPage)) return;
+    scanPage = requestedPage;
+    renderScanHistory();
   });
 
   document.addEventListener("change", (event) => {
@@ -3014,15 +3429,9 @@
         applyManagementFilters("#view-users");
         return;
       }
-      if (view?.id === "view-moderators") {
-        cardPages.moderators = 1;
-        applyManagementFilters("#view-moderators");
-        return;
-      }
       event.target.closest(".table-card").querySelectorAll("tbody tr").forEach((row) => {
         row.hidden = filter !== "all"
           && row.dataset.status !== filter
-          && row.dataset.role !== filter
           && !row.textContent.toLowerCase().includes(filter.replaceAll("_", " "));
       });
       if (view?.id === "view-products") {
@@ -3188,14 +3597,16 @@
 
   document.querySelector("#view-products .table-toolbar p.muted").textContent =
     "Products available in the catalog.";
-  document.querySelector("#view-scan-records .table-toolbar p.muted").textContent =
-    "Database scan records plus one clearly labeled browser-only DEMO row.";
-  document.querySelector("#view-detection-errors .table-toolbar p.muted").textContent =
-    "Saved issues plus one synthetic DEMO follow-up. Changes to DEMO status stay in this browser.";
+  if (aiAnalysisEnabled) {
+    document.querySelector("#view-scan-records .table-toolbar p.muted").textContent =
+      "Saved user scans with the selected model result, plus one clearly labeled browser-only DEMO row.";
+    document.querySelector("#view-detection-errors .table-toolbar p.muted").textContent =
+      "Saved issues plus one synthetic DEMO follow-up. Changes to DEMO status stay in this browser.";
+  }
   document.querySelector("#view-logs .table-toolbar p.muted").textContent =
     "Administrative actions recorded in the database.";
   setUsageReportsDescription("Scan submissions from the database · last 7 days.");
-  document.querySelector("#view-ai-overview .date-stamp").firstChild.textContent = "ADMIN DATA SOURCE ";
+  if (aiAnalysisEnabled) document.querySelector("#view-ai-overview .date-stamp").firstChild.textContent = "ADMIN DATA SOURCE ";
   const userSuspendedOption = document.querySelector('#view-users .table-filter option[value="banned"]');
   if (userSuspendedOption) {
     userSuspendedOption.value = "suspended";
@@ -3209,15 +3620,6 @@
     option.textContent = label;
     productFilter.append(option);
   });
-  const scanFilter = document.querySelector("#view-scan-records .table-filter");
-  scanFilter.replaceChildren();
-  [["all", "All scans"], ["completed", "Completed"], ["pending", "In progress"], ["failed", "Failed"]]
-    .forEach(([value, label]) => {
-      const option = document.createElement("option");
-      option.value = value;
-      option.textContent = label;
-      scanFilter.append(option);
-    });
   const reportFilter = document.querySelector("#view-user-reports .table-filter");
   reportFilter.replaceChildren();
   [["all", "All reports"], ["pending", "Pending"], ["in_progress", "In progress"], ["resolved", "Resolved"], ["dismissed", "Dismissed"]]
@@ -3396,10 +3798,13 @@
   document.querySelectorAll("[data-close-product]").forEach((button) => button.addEventListener("click", () => closeAnimatedDialog(productDialog)));
   document.querySelectorAll("[data-close-product-category]").forEach((button) => button.addEventListener("click", () => closeAnimatedDialog(productCategoryDialog)));
   document.querySelectorAll("[data-close-product-details]").forEach((button) => button.addEventListener("click", () => closeAnimatedDialog(productDetailsDialog)));
-  [dialog, productDialog, productDetailsDialog, productCategoryDialog].forEach((target) => target.addEventListener("cancel", (event) => {
-    event.preventDefault();
-    closeAnimatedDialog(target);
-  }));
+  document.querySelectorAll("[data-close-scan-dialog]").forEach((button) => button.addEventListener("click", () => closeAnimatedDialog(scanDetailDialog)));
+  [dialog, scanDetailDialog, productDialog, productDetailsDialog, productCategoryDialog]
+    .filter(Boolean)
+    .forEach((target) => target.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      closeAnimatedDialog(target);
+    }));
   productDialog.addEventListener("close", () => {
     productForm.reset();
     releaseProductImagePreview();
@@ -3416,7 +3821,7 @@
     if (!button) return;
     const action = button.dataset.action;
     const row = button.closest("tr, .review-entry")
-      || (button.dataset.userId ? findUserRow(button.dataset.userId) || findModeratorRow(button.dataset.userId) : null)
+      || (button.dataset.userId ? findUserRow(button.dataset.userId) : null)
       || findProductRow(button.dataset.productId);
     const name = button.dataset.user || button.dataset.productName
       || row?.querySelector("td strong, .review-head strong")?.textContent || "this record";
@@ -3425,11 +3830,14 @@
       if (row) openProductDetails(row);
       return;
     }
-    if (action === "open-product-area") {
-      selectedProductArea = button.dataset.area;
-      selectedProductCategory = null;
-      cardPages.products = 1;
-      renderProductCards(productCatalogItems);
+    if (action === "scan-details") {
+      const analysisId = button.dataset.analysisId || row?.dataset.analysisId;
+      const scan = scanHistoryRecords.find((record) =>
+        String(record.analysis_id) === String(analysisId));
+      await showScanDetails(scan || {
+        analysis_id: analysisId,
+        demo: button.dataset.demo === "true" || row?.dataset.demo === "true",
+      });
       return;
     }
     if (action === "open-product-category") {
@@ -3439,8 +3847,8 @@
       return;
     }
     if (action === "back-product-categories") {
-      if (selectedProductCategory !== null) selectedProductCategory = null;
-      else selectedProductArea = null;
+      selectedProductCategory = null;
+      selectedProductArea = null;
       cardPages.products = 1;
       renderProductCards(productCatalogItems);
       return;
@@ -3457,31 +3865,21 @@
       startAIResolution(button);
       return;
     }
-    if (action === "ban" || action === "demote" || action === "delete" || action === "hide" || action === "hide-review") {
-      const prompt = action === "ban" ? "Suspend this user?" : action === "demote" ? "Remove this moderator role?" : action === "delete" ? "Remove this product from active listings? You can restore it later." : action === "hide-review" ? "Hide this review from public listings?" : "Hide this review?";
+    if (["suspend", "ban", "delete", "hide", "hide-review"].includes(action)) {
+      const prompt = action === "suspend" ? `Suspend ${name}? They can't sign in until you reactivate the account.`
+        : action === "ban" ? `Ban ${name}? They can't sign in, and the account stays blocked until an admin unbans it.` : action === "delete" ? "Remove this product from active listings? You can restore it later." : action === "hide-review" ? "Hide this review from public listings?" : "Hide this review?";
       if (!window.confirm(prompt)) return;
     }
-    if (action === "ban" || action === "unban") {
+    if (["suspend", "ban", "reactivate"].includes(action)) {
+      const nextStatus = { suspend: "suspended", ban: "banned", reactivate: "active" }[action];
       try {
         await adminJson(`/api/admin/users/${encodeURIComponent(row.dataset.userId)}`, "PATCH", {
-          account_status: action === "ban" ? "suspended" : "active",
+          account_status: nextStatus,
         });
-        await Promise.all([loadUsers(), loadModerators(), loadOverview()]);
-        notify(`${name} ${action === "ban" ? "suspended" : "reactivated"} in the database.`);
+        await Promise.all([loadUsers(), loadOverview()]);
+        notify(`${name} ${{ suspended: "suspended", banned: "banned", active: "reactivated" }[nextStatus]}.`);
       } catch (error) {
         notify(error.message || "The account status could not be changed.");
-      }
-      return;
-    }
-    if (action === "promote" || action === "demote") {
-      try {
-        await adminJson(`/api/admin/users/${encodeURIComponent(row.dataset.userId)}`, "PATCH", {
-          role: action === "promote" ? "moderator" : "user",
-        });
-        await Promise.all([loadUsers(), loadModerators(), loadOverview()]);
-        notify(`${name} ${action === "promote" ? "promoted to moderator" : "demoted to user"} in the database.`);
-      } catch (error) {
-        notify(error.message || "The user role could not be changed.");
       }
       return;
     }
@@ -3700,8 +4098,35 @@
       }
       const rows = activeView.id === "view-logs"
         ? [table.tHead.rows[0], ...filteredLogRecords().map((record) => createLogRow(record))]
-        : [...table.rows];
-      const csv = rows.map((tr) => [...tr.cells].map((cell) => `"${cell.innerText.replace(/"/g, '""').replace(/\s+/g, " ").trim()}"`).join(",")).join("\r\n");
+        : activeView.id === "view-scan-records"
+          ? [
+            ["Scan ID", "User", "Type", "Submitted", "Processing time", "Status"],
+            ...getFilteredScanHistoryRecords().map((scan) => {
+              const processingMs = scan.completed_at && scan.created_at
+                ? Date.parse(scan.completed_at) - Date.parse(scan.created_at)
+                : NaN;
+              return [
+                `SC-${scan.analysis_id}`,
+                scan.user_name || "",
+                analysisTypeLabels[scan.analysis_type] || scan.analysis_type || "",
+                formatDate(scan.created_at, true),
+                Number.isFinite(processingMs) && processingMs >= 0
+                  ? `${(processingMs / 1000).toFixed(1)}s`
+                  : scan.status === "processing" || scan.status === "pending" ? "In progress" : "—",
+                isQualityRejected(scan)
+                  ? "Image quality rejected"
+                  : scan.status === "completed" ? "Completed" : statusLabel(scan.status),
+              ];
+            }),
+          ]
+          : [...table.rows];
+      const csv = rows.map((row) => {
+        const values = Array.isArray(row)
+          ? row
+          : [...row.cells].map((cell) => cell.innerText);
+        return values.map((value) =>
+          `"${String(value).replace(/"/g, '""').replace(/\s+/g, " ").trim()}"`).join(",");
+      }).join("\r\n");
       const link = document.createElement("a");
       link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
       link.download = `${document.querySelector(".view.is-active").dataset.title.toLowerCase().replace(/\s+/g, "-")}.csv`;
@@ -3716,6 +4141,10 @@
   });
 
   document.querySelectorAll("[data-close-dialog]").forEach((button) => button.addEventListener("click", () => closeAnimatedDialog(dialog)));
+  // Shared with admin-scan-results.js (the Scan results view).
+  window.skinwiseAdmin = { adminApi, showScanDetails, formatDate, numberFormat, beginPageLoading };
+  document.querySelector("#app")?.removeAttribute("data-shell-loading");
+  document.dispatchEvent(new CustomEvent("skinwise:admin-ready"));
   const initialView = location.hash.slice(1);
   const hasInitialView = document.getElementById(`view-${initialView}`)
     || [...document.querySelectorAll("[data-dashboard-view]")].some((item) => item.dataset.dashboardView === initialView);
