@@ -78,6 +78,8 @@ class UserScanApiTests(unittest.TestCase):
         CREATE TABLE analysis_results(result_id INTEGER PRIMARY KEY, analysis_id, concern_id,
             confidence, uncertainty_score, is_uncertain, created_at timestamp);
         CREATE TABLE skin_images(image_id INTEGER PRIMARY KEY, analysis_id, image_path, image_type, quality_passed);
+        CREATE TABLE support_reports(report_id INTEGER PRIMARY KEY, reporter_id, category, subject, description,
+            status, created_at timestamp, updated_at timestamp);
         INSERT INTO skin_concerns VALUES
             (3, 'blackheads', 'Blackheads', 'skincare', NULL),
             (7, 'redness', 'Redness', 'skincare', NULL),
@@ -301,6 +303,48 @@ class UserScanApiTests(unittest.TestCase):
         self.assertEqual(tuple(self.db.execute(
             "SELECT image_path, image_type FROM skin_images WHERE analysis_id = ?", (analysis_id,)).fetchone()),
             (url, "original"))
+
+    def test_support_reports_are_saved_and_listed_per_user(self):
+        report = user_api.SupportReport(category="product", subject="  Missing   price ",
+                                        description="The sunscreen card shows no price.")
+        saved = user_api.create_report(report, bearer("first"))["report"]
+        self.assertEqual((saved["subject"], saved["status"]), ("Missing price", "pending"))
+        self.assertEqual([r["id"] for r in user_api.list_reports(bearer("first"))["reports"]], [saved["id"]])
+        self.assertEqual(user_api.list_reports(bearer("second"))["reports"], [])
+        with self.assertRaises(HTTPException) as denied:
+            user_api.create_report(report, bearer("staff"))
+        self.assertEqual(denied.exception.status_code, 401)
+
+    def test_support_reports_are_rate_limited(self):
+        report = user_api.SupportReport(category="other", subject="Scan froze",
+                                        description="The camera preview stopped responding.")
+        for _ in range(user_api.REPORTS_PER_HOUR):
+            user_api.create_report(report, bearer("first"))
+        with self.assertRaises(HTTPException) as limited:
+            user_api.create_report(report, bearer("first"))
+        self.assertEqual(limited.exception.status_code, 429)
+
+    def test_scan_photo_is_served_only_to_its_owner(self):
+        import io
+        from PIL import Image
+        big = io.BytesIO()
+        Image.new("RGB", (2000, 1500), (200, 120, 90)).save(big, "PNG")
+        analysis_id = self.run_scan()
+        self.db.execute("UPDATE skin_analyses SET image_url = ? WHERE analysis_id = ?",
+                        ("https://res.cloudinary.com/demo/image/authenticated/v1/skinwise/scans/a.png", analysis_id))
+        self.db.commit()
+        with patch.object(user_api, "fetch_scan_image", return_value=(big.getvalue(), "image/png")):
+            response = user_api.get_scan_photo(analysis_id, bearer("first"))
+            with self.assertRaises(HTTPException) as other:
+                user_api.get_scan_photo(analysis_id, bearer("second"))
+        self.assertEqual(response.media_type, "image/jpeg")
+        self.assertEqual(max(Image.open(io.BytesIO(response.body)).size), user_api.SCAN_PHOTO_MAX_SIDE)
+        self.assertEqual(other.exception.status_code, 404)
+
+        no_photo = self.run_scan()
+        with self.assertRaises(HTTPException) as missing:
+            user_api.get_scan_photo(no_photo, bearer("first"))
+        self.assertEqual(missing.exception.status_code, 404)
 
 
 if __name__ == "__main__":

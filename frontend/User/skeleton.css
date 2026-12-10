@@ -1,0 +1,79 @@
+/* Shared shimmer skeletons for the user dashboard.
+   .sk            a shimmering placeholder shape (line, circle, chip, thumb)
+   .is-sk         turns an existing element into a placeholder while its data loads
+   .sk-card       a placeholder card container that fades in with a stagger (--i) */
+
+:root {
+  --sk-base: rgba(36, 57, 50, .075);
+  --sk-hi: rgba(255, 255, 255, .7);
+  --sk-tint: rgba(204, 121, 95, .08);
+}
+html[data-theme="dark"] {
+  --sk-base: rgba(230, 236, 227, .07);
+  --sk-hi: rgba(255, 255, 255, .1);
+  --sk-tint: rgba(232, 160, 131, .06);
+}
+
+/* background-attachment: fixed keeps every placeholder on one shared sweep,
+   so the shine travels across the page as a single band instead of per item. */
+.sk,
+.is-sk::after {
+  background-color: var(--sk-base);
+  background-image: linear-gradient(100deg, transparent 0%, transparent 38%, var(--sk-tint) 45%, var(--sk-hi) 50%, var(--sk-tint) 55%, transparent 62%, transparent 100%);
+  background-size: 200vw 100%;
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+  animation: sk-sweep 1.6s cubic-bezier(.45, 0, .55, 1) infinite;
+}
+@keyframes sk-sweep {
+  from { background-position: 100vw 0; }
+  to { background-position: -200vw 0; }
+}
+
+.sk { display: block; border-radius: 8px; }
+.sk-line { height: 11px; border-radius: 6px; }
+.sk-line--lg { height: 16px; }
+.sk-line--xs { height: 8px; }
+.sk-circle { flex: 0 0 auto; border-radius: 50%; }
+.sk-pill { border-radius: 999px; }
+.sk-w-30 { width: 30%; } .sk-w-40 { width: 40%; } .sk-w-55 { width: 55%; }
+.sk-w-70 { width: 70%; } .sk-w-85 { width: 85%; } .sk-w-100 { width: 100%; }
+
+.sk-stack { display: grid; gap: 9px; min-width: 0; flex: 1; }
+
+.sk-card { pointer-events: none; animation: sk-in .55s cubic-bezier(.22, 1, .36, 1) both; animation-delay: calc(var(--i, 0) * 70ms); }
+@keyframes sk-in { from { opacity: 0; transform: translateY(12px); } }
+
+/* an existing element waiting for data: hide its content, shimmer in its place */
+.is-sk { position: relative; color: transparent !important; pointer-events: none; user-select: none; }
+.is-sk > * { visibility: hidden; }
+.is-sk::after { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: 10px; }
+span.is-sk, strong.is-sk { display: inline-block; min-width: 56px; }
+
+/* ---------- shapes per list ---------- */
+/* history timeline */
+.tl-item.sk-card .tl-dot { border-color: var(--sk-base); box-shadow: none; }
+.tl-card .sk-thumb { width: 96px; height: 96px; flex: 0 0 96px; border-radius: 14px; }
+
+/* dermatologist directory */
+.doctor-card.sk-card { gap: 14px; min-height: 250px; }
+.doctor-card.sk-card .doctor-profile { gap: 12px; }
+.doctor-card.sk-card .sk-actions { display: flex; gap: 8px; margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line); }
+
+/* product category chips */
+.sk-chip { display: inline-block; height: 42px; border-radius: 999px; }
+
+/* product reviews */
+.review-card.sk-card { opacity: 1; transform: none; align-items: flex-start; }
+
+/* overview findings */
+.find-list .sk-card { display: grid; grid-template-columns: minmax(96px, 132px) 1fr 38px; align-items: center; gap: 13px; }
+
+@media (max-width: 620px) {
+  .tl-card .sk-thumb { width: 64px; height: 64px; flex-basis: 64px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sk, .is-sk::after { animation: none; background-image: none; }
+  .sk-card { animation: none; }
+}

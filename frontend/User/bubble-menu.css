@@ -313,6 +313,216 @@
   .bubble-menu-items .pill-link:active { transform: translateY(var(--item-y)) scale(0.97); }
 }
 
+/* phones and tablets: wrap the pills into rows so every destination (incl. Settings and Logout)
+   is visible instead of hiding the last ones in a sideways scroll with no scrollbar */
+@media (max-width: 899px) {
+  .bubble-menu-items .pill-list {
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    row-gap: 30px; /* > the 26px spread of per-pill offsetY values, so floating rows never collide */
+    column-gap: 8px;
+    overflow: visible;
+    padding-inline: 4px;
+  }
+}
+@media (max-width: 620px) {
+  .bubble-menu-items .pill-link {
+    min-height: 50px;
+    padding: 0.7rem 1rem;
+    font-size: 0.9rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bubble-menu-items .pill-link { transition: background 0.2s ease, color 0.2s ease; }
+}
+
+/* =====================================================================
+   Phones (<= 620px): bubble-menu.js renders a bottom tab bar and a "More"
+   sheet instead of the bubble button. Hidden on larger screens.
+   ===================================================================== */
+.mtabbar, .msheet, .msheet-backdrop { display: none; }
+
+@media (max-width: 620px) {
+  .mtabbar {
+    --slot-pad: 6px;
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    z-index: 100;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: end;
+    height: 66px;
+    padding: 0 var(--slot-pad) 7px;
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    background: color-mix(in srgb, var(--surface, #fff) 84%, transparent);
+    box-shadow: 0 18px 40px -14px rgba(20, 36, 30, .38), inset 0 1px 0 rgba(255, 255, 255, .5);
+    -webkit-backdrop-filter: blur(18px) saturate(1.3);
+    backdrop-filter: blur(18px) saturate(1.3);
+    animation: mtab-rise .6s cubic-bezier(.22, 1, .36, 1) both;
+  }
+  @keyframes mtab-rise { from { transform: translateY(120%); opacity: 0; } }
+
+  /* the soft pill that glides to the active tab */
+  .mtab-indicator {
+    position: absolute;
+    top: 7px;
+    bottom: 7px;
+    left: var(--slot-pad);
+    width: calc((100% - var(--slot-pad) * 2) / 5);
+    border-radius: 17px;
+    background: rgba(var(--sage-rgb, 216, 224, 209), .55);
+    transform: translateX(calc(var(--tab-i, 0) * 100%));
+    transition: transform .5s cubic-bezier(.34, 1.4, .64, 1), opacity .25s ease;
+    pointer-events: none;
+  }
+  .mtab-indicator.is-hidden { opacity: 0; }
+
+  .mtab {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    min-width: 0;
+    height: 52px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink-soft);
+    font: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: color .25s ease;
+  }
+  .mtab-icon { display: grid; place-items: center; width: 24px; height: 24px; transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); }
+  .mtab-icon svg { width: 22px; height: 22px; }
+  .mtab-label { max-width: 100%; overflow: hidden; font-size: 10px; font-weight: 700; letter-spacing: .1px; white-space: nowrap; text-overflow: ellipsis; }
+  .mtab.is-active { color: var(--green); }
+  .mtab.is-active .mtab-icon { transform: translateY(-1px); }
+  .mtab.is-pressed .mtab-icon { animation: mtab-pop .45s cubic-bezier(.34, 1.56, .64, 1); }
+  .mtab:focus-visible { outline: none; }
+  .mtab:focus-visible .mtab-icon { border-radius: 8px; box-shadow: 0 0 0 3px rgba(204, 121, 95, .5); }
+  @keyframes mtab-pop { 0% { transform: scale(1); } 35% { transform: scale(.78); } 70% { transform: scale(1.18); } 100% { transform: scale(1); } }
+
+  /* raised Analyze button in the middle */
+  .mtab--center .mtab-icon {
+    width: 54px;
+    height: 54px;
+    margin-top: -28px;
+    border-radius: 19px;
+    background: linear-gradient(150deg, #42695a 0%, #213a32 100%);
+    color: #fff;
+    box-shadow: 0 12px 24px -8px rgba(33, 58, 50, .6), 0 0 0 5px color-mix(in srgb, var(--surface, #fff) 90%, transparent);
+    transform: rotate(0deg);
+  }
+  .mtab--center .mtab-icon svg { width: 25px; height: 25px; }
+  .mtab--center.is-active .mtab-icon { transform: rotate(-8deg) translateY(-2px); }
+  .mtab--center.is-active .mtab-icon::after {
+    content: "";
+    position: absolute;
+    inset: -5px;
+    border-radius: 23px;
+    border: 2px solid var(--orange);
+    opacity: 0;
+    animation: mtab-ring 2.2s ease-out infinite;
+  }
+  .mtab--center .mtab-icon { position: relative; }
+  .mtab--center.is-active { color: var(--green); }
+  @keyframes mtab-ring { 0% { opacity: .7; transform: scale(.92); } 100% { opacity: 0; transform: scale(1.25); } }
+
+  /* ---------- "More" sheet ---------- */
+  .msheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 118;
+    display: block;
+    background: rgba(18, 30, 25, .34);
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .3s ease;
+  }
+  .msheet-backdrop.is-open { opacity: 1; pointer-events: auto; }
+
+  .msheet {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    z-index: 120;
+    display: block;
+    max-height: 80vh;
+    overflow-y: auto;
+    padding: 10px 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 28px;
+    background: var(--surface, #fff);
+    box-shadow: 0 -10px 50px -12px rgba(18, 30, 25, .45);
+    transform: translateY(calc(100% + 24px));
+    visibility: hidden;
+    transition: transform .5s cubic-bezier(.32, .72, 0, 1), visibility 0s linear .5s;
+    touch-action: none;
+  }
+  .msheet.is-open { transform: translateY(0); visibility: visible; transition: transform .5s cubic-bezier(.32, .72, 0, 1), visibility 0s; }
+  .msheet.is-dragging { transition: none; }
+  .msheet-handle { display: block; width: 40px; height: 5px; margin: 2px auto 10px; border-radius: 99px; background: var(--line); background-color: rgba(var(--ink-rgb, 36, 57, 50), .18); }
+  .msheet-title { margin: 0 6px 8px; color: var(--ink-soft); font-size: 10.5px; font-weight: 800; letter-spacing: 1.4px; text-transform: uppercase; }
+  .msheet-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+  .msheet-list li {
+    opacity: 0;
+    transform: translateY(14px);
+    transition: opacity .3s ease, transform .45s cubic-bezier(.22, 1, .36, 1);
+  }
+  .msheet.is-open .msheet-list li {
+    opacity: 1;
+    transform: none;
+    transition-delay: calc(var(--i, 0) * 50ms + 90ms);
+  }
+  .msheet-item {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr) 16px;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 10px;
+    border: 0;
+    border-radius: 18px;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background .2s ease, transform .18s ease;
+  }
+  .msheet-item:active { transform: scale(.97); background: rgba(var(--sage-rgb, 216, 224, 209), .4); }
+  .msheet-item:focus-visible { outline: 3px solid rgba(204, 121, 95, .5); outline-offset: -3px; }
+  .msheet-item.is-current { background: rgba(var(--sage-rgb, 216, 224, 209), .45); }
+  .msheet-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; background: rgba(var(--sage-rgb, 216, 224, 209), .6); color: var(--green); }
+  .msheet-icon svg { width: 21px; height: 21px; }
+  .msheet-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .msheet-copy strong { font: 700 14.5px var(--display); letter-spacing: -.2px; }
+  .msheet-copy small { overflow: hidden; color: var(--ink-soft); font-size: 11.5px; white-space: nowrap; text-overflow: ellipsis; }
+  .msheet-chev { color: var(--ink-soft); font-size: 20px; line-height: 1; transition: transform .2s ease; }
+  .msheet-item:active .msheet-chev { transform: translateX(3px); }
+  .msheet-item.is-danger { color: #b8402f; }
+  .msheet-item.is-danger .msheet-icon { background: rgba(192, 57, 43, .12); color: #c0392b; }
+  html[data-theme="dark"] .msheet-item.is-danger { color: #f19a90; }
+  html[data-theme="dark"] .msheet-item.is-danger .msheet-icon { background: rgba(241, 154, 144, .14); color: #f19a90; }
+
+  /* keep the toast clear of the tab bar */
+  .has-mobile-tabbar .toast { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+}
+
+@media (max-width: 620px) and (prefers-reduced-motion: reduce) {
+  .mtabbar, .mtab.is-pressed .mtab-icon, .mtab--center.is-active .mtab-icon::after { animation: none; }
+  .mtab-indicator, .msheet, .msheet.is-open, .msheet-list li, .msheet.is-open .msheet-list li { transition: none; }
 }

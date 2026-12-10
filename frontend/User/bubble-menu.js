@@ -243,13 +243,179 @@ NAV_ITEMS.forEach((item) => {
   item.onSelect = () => window.skinwiseNav.switchView(item.view);
 });
 
+/* ---------------- phones: bottom tab bar + "More" sheet ----------------
+   Four destinations plus a raised Analyze button live in a floating bar; the rest
+   (Dermatologists, Settings, Report a problem, Logout) open in a bottom sheet that
+   can be dismissed by tapping outside, pressing Escape or swiping it down. */
+const MOBILE_QUERY = "(max-width: 620px)";
+const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const TAB_SLOTS = [
+  { key: "overview", label: "Home", icon: ICONS.overview },
+  { key: "history", label: "History", icon: ICONS.history },
+  { key: "scan", label: "Analyze", icon: ICONS.scan, center: true },
+  { key: "products", label: "Products", icon: ICONS.products },
+  { key: "more", label: "More", icon: '<svg viewBox="0 0 24 24" fill="none"><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></svg>' },
+];
+const MORE_VIEWS = ["dermatologists", "settings"];
+const REPORT_ICON = '<svg viewBox="0 0 24 24" fill="none"><path d="M5 21V4.5M5 4.5h11l-2 4 2 4H5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const MORE_ITEMS = [
+  { key: "dermatologists", label: "Dermatologists", hint: "Find a clinic near you", icon: ICONS.dermatologists },
+  { key: "settings", label: "Settings", hint: "Profile and privacy", icon: ICONS.settings },
+  { key: "report", label: "Report a problem", hint: "Send it to the Skinwise team", icon: REPORT_ICON },
+  { key: "logout", label: "Log out", hint: "End this session", icon: ICONS.logout, danger: true },
+];
+
+function MobileNav({ activeView }) {
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [pressed, setPressed] = useState("");
+  const sheetRef = useRef(null);
+  const drag = useRef(null);
+
+  const activeSlot = MORE_VIEWS.includes(activeView) ? "more" : activeView;
+  const slotIndex = Math.max(0, TAB_SLOTS.findIndex((slot) => slot.key === activeSlot));
+
+  const bump = (key) => {
+    setPressed("");
+    requestAnimationFrame(() => setPressed(key));
+    if (navigator.vibrate && !reduceMotion()) navigator.vibrate(8);
+  };
+
+  const go = (view) => {
+    setSheetOpen(false);
+    if (view !== activeView) window.skinwiseNav.switchView(view);
+    else window.scrollTo({ top: 0, behavior: reduceMotion() ? "auto" : "smooth" });
+  };
+
+  const onTab = (slot) => {
+    bump(slot.key);
+    if (slot.key === "more") setSheetOpen((open) => !open);
+    else go(slot.key);
+  };
+
+  const onMore = (item) => {
+    if (item.key === "logout") { setSheetOpen(false); window.skinwiseNav.logout(); return; }
+    if (item.key === "report") { setSheetOpen(false); window.skinwiseReport?.open(); return; }
+    go(item.key);
+  };
+
+  // lock page scroll + Escape to close while the sheet is open
+  useEffect(() => {
+    if (!sheetOpen) return undefined;
+    const root = document.documentElement;
+    const previous = root.style.overflow;
+    root.style.overflow = "hidden";
+    const onKey = (event) => { if (event.key === "Escape") setSheetOpen(false); };
+    document.addEventListener("keydown", onKey);
+    requestAnimationFrame(() => sheetRef.current?.querySelector(".msheet-item")?.focus({ preventScroll: true }));
+    return () => { root.style.overflow = previous; document.removeEventListener("keydown", onKey); };
+  }, [sheetOpen]);
+
+  // swipe the sheet down to dismiss it
+  const onPointerDown = (event) => {
+    if (!sheetOpen || event.target.closest(".msheet-item")) return;
+    drag.current = { y: event.clientY, dy: 0 };
+    sheetRef.current.setPointerCapture?.(event.pointerId);
+    sheetRef.current.classList.add("is-dragging");
+  };
+  const onPointerMove = (event) => {
+    if (!drag.current) return;
+    drag.current.dy = Math.max(0, event.clientY - drag.current.y);
+    sheetRef.current.style.transform = `translateY(${drag.current.dy}px)`;
+  };
+  const onPointerUp = () => {
+    if (!drag.current) return;
+    const { dy } = drag.current;
+    drag.current = null;
+    const sheet = sheetRef.current;
+    sheet.classList.remove("is-dragging");
+    sheet.style.transform = "";
+    if (dy > 70) setSheetOpen(false);
+  };
+
+  return html`
+    <${React.Fragment}>
+      <div className=${`msheet-backdrop ${sheetOpen ? "is-open" : ""}`} onClick=${() => setSheetOpen(false)} aria-hidden="true"></div>
+      <section
+        ref=${sheetRef}
+        className=${`msheet ${sheetOpen ? "is-open" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label="More options"
+        aria-hidden=${!sheetOpen}
+        inert=${sheetOpen ? undefined : ""}
+        onPointerDown=${onPointerDown}
+        onPointerMove=${onPointerMove}
+        onPointerUp=${onPointerUp}
+        onPointerCancel=${onPointerUp}
+      >
+        <span className="msheet-handle" aria-hidden="true"></span>
+        <p className="msheet-title">More</p>
+        <ul className="msheet-list">
+          ${MORE_ITEMS.map((item, i) => html`
+            <li key=${item.key} style=${{ "--i": i }}>
+              <button
+                type="button"
+                className=${`msheet-item ${item.danger ? "is-danger" : ""} ${item.key === activeView ? "is-current" : ""}`}
+                aria-current=${item.key === activeView ? "page" : undefined}
+                onClick=${() => onMore(item)}
+              >
+                <span className="msheet-icon" dangerouslySetInnerHTML=${{ __html: item.icon }}></span>
+                <span className="msheet-copy"><strong>${item.label}</strong><small>${item.hint}</small></span>
+                <span className="msheet-chev" aria-hidden="true">›</span>
+              </button>
+            </li>`)}
+        </ul>
+      </section>
+
+      <nav className="mtabbar" aria-label="Main navigation" style=${{ "--tab-i": slotIndex }}>
+        <span className=${`mtab-indicator ${activeSlot === "scan" ? "is-hidden" : ""}`} aria-hidden="true"></span>
+        ${TAB_SLOTS.map((slot) => {
+          const isActive = slot.key === activeSlot || (slot.key === "more" && sheetOpen);
+          return html`
+            <button
+              key=${slot.key}
+              type="button"
+              className=${`mtab ${slot.center ? "mtab--center" : ""} ${isActive ? "is-active" : ""} ${pressed === slot.key ? "is-pressed" : ""}`}
+              aria-label=${slot.key === "scan" ? "AI Analysis" : slot.label}
+              aria-current=${slot.key === activeSlot && slot.key !== "more" ? "page" : undefined}
+              aria-expanded=${slot.key === "more" ? sheetOpen : undefined}
+              onClick=${() => onTab(slot)}
+              onAnimationEnd=${() => setPressed("")}
+            >
+              <span className="mtab-icon" dangerouslySetInnerHTML=${{ __html: slot.icon }}></span>
+              <span className="mtab-label">${slot.label}</span>
+            </button>`;
+        })}
+      </nav>
+    </${React.Fragment}>
+  `;
+}
+
+function useMediaQuery(query) {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const list = window.matchMedia(query);
+    const onChange = () => setMatches(list.matches);
+    list.addEventListener("change", onChange);
+    return () => list.removeEventListener("change", onChange);
+  }, [query]);
+  return matches;
+}
+
 function BubbleNav() {
   const [active, setActive] = useState(() => (window.skinwiseNav ? window.skinwiseNav.currentView() : "overview"));
+  const isPhone = useMediaQuery(MOBILE_QUERY);
   useEffect(() => {
     const onView = (e) => setActive(e.detail);
     document.addEventListener("skinwise:view", onView);
     return () => document.removeEventListener("skinwise:view", onView);
   }, []);
+  useEffect(() => {
+    document.documentElement.classList.toggle("has-mobile-tabbar", isPhone);
+  }, [isPhone]);
+
+  if (isPhone) return html`<${MobileNav} activeView=${active} />`;
 
   return html`<${BubbleMenu}
     menuBg="rgba(255,255,255,0.92)"

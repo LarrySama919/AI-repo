@@ -1,5 +1,6 @@
 """Signed-in user endpoints: scan history stored in skin_analyses."""
 import base64
+import io
 import hashlib
 import json
 import logging
@@ -8,9 +9,9 @@ import re
 import time
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from auth_api import session_hash
@@ -373,6 +374,55 @@ def list_scans(authorization: str = Header(default="")):
     return {"scans": [_scan_entry(row) for row in rows]}
 
 
+SCAN_PHOTO_MAX_SIDE = 720
+
+
+def _shrink_photo(data: bytes, media_type: str) -> tuple[bytes, str]:
+    """Downscale a stored photo for the history list; fall back to the original."""
+    try:
+        from PIL import Image, ImageOps
+        with Image.open(io.BytesIO(data)) as image:
+            image = ImageOps.exif_transpose(image)
+            if max(image.size) <= SCAN_PHOTO_MAX_SIDE and media_type == "image/jpeg":
+                return data, media_type
+            image.thumbnail((SCAN_PHOTO_MAX_SIDE, SCAN_PHOTO_MAX_SIDE))
+            out = io.BytesIO()
+            image.convert("RGB").save(out, "JPEG", quality=80, optimize=True)
+            return out.getvalue(), "image/jpeg"
+    except Exception:
+        logger.warning("Scan photo could not be resized; sending the original.")
+        return data, media_type
+
+
+@router.get("/scans/{analysis_id}/photo")
+def get_scan_photo(analysis_id: int, authorization: str = Header(default="")):
+    """The owner's own scan photo, fetched from private storage."""
+    user = require_user(authorization)
+    try:
+        with database_connection() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT image_url FROM skin_analyses WHERE analysis_id = %s AND user_id = %s",
+                (analysis_id, user["user_id"]),
+            )
+            row = cursor.fetchone()
+    except Exception:
+        logger.exception("Scan photo lookup failed for analysis %s.", analysis_id)
+        raise HTTPException(status_code=503, detail="The scan photo is temporarily unavailable.") from None
+    if not row or not row["image_url"]:
+        raise HTTPException(status_code=404, detail="No photo is stored for this scan.")
+    try:
+        data, media_type = fetch_scan_image(row["image_url"])
+    except Exception:
+        logger.exception("Scan photo %s could not be downloaded.", analysis_id)
+        raise HTTPException(status_code=503, detail="The scan photo is temporarily unavailable.") from None
+    data, media_type = _shrink_photo(data, media_type)
+    return Response(
+        content=data,
+        media_type=media_type,
+        headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"},
+    )
+
+
 @router.put("/scans/{analysis_id}")
 def save_scan(analysis_id: int, details: ScanDetails, authorization: str = Header(default="")):
     """Save the result details for an analysis this user ran, adding it to History."""
@@ -427,3 +477,78 @@ def set_scan_tracked(analysis_id: int, update: ScanTrackUpdate, authorization: s
         logger.exception("Scan %s tracking could not be updated.", analysis_id)
         raise HTTPException(status_code=503, detail="The progress tracker could not be updated.") from None
     return {"id": str(analysis_id), "tracked": update.tracked}
+
+
+REPORTS_PER_HOUR = 5
+
+
+class SupportReport(BaseModel):
+    category: str = Field(pattern="^(account|privacy|product|other)$")
+    subject: str = Field(min_length=3, max_length=200)
+    description: str = Field(min_length=10, max_length=4000)
+
+
+def _report_entry(row: dict) -> dict:
+    return {
+        "id": str(row["report_id"]),
+        "category": row["category"],
+        "subject": row["subject"],
+        "status": row["status"],
+        "createdAt": _iso(row["created_at"]),
+    }
+
+
+@router.get("/reports")
+def list_reports(authorization: str = Header(default="")):
+    """The signed-in user's own support reports, newest first."""
+    user = require_user(authorization)
+    try:
+        with database_connection() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT report_id, category, subject, status, created_at FROM support_reports "
+                "WHERE reporter_id = %s ORDER BY created_at DESC, report_id DESC LIMIT 20",
+                (user["user_id"],),
+            )
+            rows = cursor.fetchall()
+    except Exception:
+        logger.exception("Support reports could not be loaded.")
+        raise HTTPException(status_code=503, detail="Your reports are temporarily unavailable.") from None
+    return {"reports": [_report_entry(row) for row in rows]}
+
+
+@router.post("/reports", status_code=201)
+def create_report(report: SupportReport, authorization: str = Header(default="")):
+    """Send a problem report to the admin support queue."""
+    user = require_user(authorization)
+    subject = " ".join(report.subject.split())
+    description = report.description.strip()
+    if len(subject) < 3 or len(description) < 10:
+        raise HTTPException(status_code=422, detail="Add a short subject and a few words about the problem.")
+    now = _utcnow()
+    try:
+        with database_connection() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT COUNT(*) AS recent FROM support_reports WHERE reporter_id = %s AND created_at > %s",
+                (user["user_id"], now - timedelta(hours=1)),
+            )
+            if (cursor.fetchone() or {}).get("recent", 0) >= REPORTS_PER_HOUR:
+                raise HTTPException(
+                    status_code=429,
+                    detail="You've sent several reports in the last hour. Please wait a bit before sending another.",
+                )
+            cursor.execute(
+                "INSERT INTO support_reports (reporter_id, category, subject, description, status, created_at, updated_at) "
+                "VALUES (%s, %s, %s, %s, 'pending', %s, %s)",
+                (user["user_id"], report.category, subject, description, now, now),
+            )
+            report_id = cursor.lastrowid
+            connection.commit()
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Support report could not be saved.")
+        raise HTTPException(status_code=503, detail="Your report could not be sent. Please try again.") from None
+    return {"report": _report_entry({
+        "report_id": report_id, "category": report.category, "subject": subject,
+        "status": "pending", "created_at": now,
+    })}
