@@ -2,13 +2,15 @@
   <a class="topbar-brand skinwise-brand" href="../landing/landing_page.html" aria-label="SkinWise home">
     <span class="skinwise-mark" aria-hidden="true"><img class="skinwise-wordmark" src="../assets/skinwise-logo.gif?v=4" alt="" /></span>
   </a>
-  <div class="skinwise-pet-lane" aria-hidden="true">
-    <div class="skinwise-pet-walker">
+  <div class="skinwise-pet-lane">
+    <button class="skinwise-pet-walker" type="button" aria-label="Show a skincare tip">
       <canvas class="skinwise-pet-sprite skinwise-pet-sprite--right" data-pet-sheet="assets/skinwise-nav-pet-right-sheet.png?v=1" width="160" height="198" aria-hidden="true"></canvas>
       <canvas class="skinwise-pet-sprite skinwise-pet-sprite--left" data-pet-sheet="assets/skinwise-nav-pet-left-sheet.png?v=1" width="160" height="198" aria-hidden="true"></canvas>
       <img class="skinwise-pet-sprite skinwise-pet-sprite--idle" src="assets/skinwise-nav-pet-idle.gif?v=1" alt="" width="160" height="198" />
       <img class="skinwise-pet-sprite skinwise-pet-sprite--still" src="assets/skinwise-nav-pet-static.png?v=3" alt="" width="160" height="198" />
-    </div>
+      <img class="skinwise-pet-sprite skinwise-pet-sprite--explaining" data-src="assets/pet_explaining_tips_tone_matched.gif?v=1" alt="" width="160" height="198" />
+      <span class="skinwise-pet-tip" role="status" aria-live="polite"></span>
+    </button>
   </div>
   <div class="topbar-actions">
     <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark mode" data-theme-toggle>
