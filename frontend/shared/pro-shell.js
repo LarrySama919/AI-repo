@@ -1,7 +1,12 @@
 (() => {
   const themeKey = "skinwise-theme";
   const root = document.documentElement;
-  const savedTheme = localStorage.getItem(themeKey);
+  let savedTheme = null;
+  try {
+    savedTheme = localStorage.getItem(themeKey);
+  } catch (error) {
+    console.error("Skinwise theme preference could not be read.", error);
+  }
   const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
   const applyTheme = (theme) => {
     root.dataset.theme = theme;
@@ -14,6 +19,8 @@
       toggle.setAttribute("aria-label", `Switch to ${dark ? "light" : "dark"} mode`);
       toggle.title = `Switch to ${dark ? "light" : "dark"} mode`;
     }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = theme === "dark" ? "#1F2B24" : "#F7F6F0";
   };
   applyTheme(savedTheme === "dark" || savedTheme === "light" ? savedTheme : (systemTheme.matches ? "dark" : "light"));
 
@@ -31,13 +38,39 @@
   const themeTrigger = app.querySelector(".glass-theme-toggle");
 
   if (themeTrigger) {
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     themeTrigger.addEventListener("click", () => {
       const next = root.dataset.theme === "dark" ? "light" : "dark";
-      localStorage.setItem(themeKey, next);
+      try {
+        localStorage.setItem(themeKey, next);
+        savedTheme = next;
+      } catch (error) {
+        console.error("Skinwise theme preference could not be saved.", error);
+      }
+      // Circular reveal from the toggle, matching the user dashboard.
+      if (!reduceMotion.matches && document.startViewTransition) {
+        const box = themeTrigger.getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        const y = box.top + box.height / 2;
+        const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+        root.classList.add("theme-switching");
+        const transition = document.startViewTransition(() => applyTheme(next));
+        transition.ready.then(() => {
+          root.animate(
+            { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
+            { duration: 750, easing: "cubic-bezier(.65, 0, .35, 1)", pseudoElement: "::view-transition-new(root)" },
+          );
+        }).catch(() => {});
+        transition.finished.finally(() => root.classList.remove("theme-switching"));
+        return;
+      }
+      // Fallback: a short colour fade.
+      root.classList.add("theme-fading");
       applyTheme(next);
+      setTimeout(() => root.classList.remove("theme-fading"), 650);
     });
     systemTheme.addEventListener?.("change", (event) => {
-      if (!localStorage.getItem(themeKey)) applyTheme(event.matches ? "dark" : "light");
+      if (savedTheme !== "dark" && savedTheme !== "light") applyTheme(event.matches ? "dark" : "light");
     });
   }
 

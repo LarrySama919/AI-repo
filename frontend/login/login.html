@@ -11,11 +11,11 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="login.css?v=auth-v11" />
+    <link rel="stylesheet" href="login.css?v=auth-v12" />
     <link rel="stylesheet" href="../brand.css?v=3" />
     <script src="../brand.js?v=1" defer></script>
     <script src="auth-bg.js?v=auth-v16" defer></script>
-    <script src="login.js?v=auth-v10" defer></script>
+    <script src="login.js?v=auth-v12-tab-handoff" defer></script>
   </head>
   <body class="auth-page" data-view="login">
     <div class="auth-background" aria-hidden="true">
@@ -131,7 +131,10 @@
                 <p id="otp-timer" role="timer"></p>
                 <span class="otp-clock-track" aria-hidden="true"><span class="otp-clock-fill" id="otp-clock-fill"></span></span>
               </div>
-              <button class="otp-link" id="resend-code" type="button">Resend code</button>
+              <div class="otp-actions">
+                <button class="otp-link otp-paste" id="paste-code" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>Paste code</button>
+                <button class="otp-link" id="resend-code" type="button">Resend code</button>
+              </div>
             </div>
             <button class="submit-button otp-submit" id="verify-code" type="submit"><span class="btn-label">Verify and sign in</span><span class="submit-arrow" aria-hidden="true">→</span></button>
             <div class="otp-navigation">

@@ -19,6 +19,14 @@
   color: var(--ink); font-size: 11px; text-align: center;
 }
 .sr-tab[aria-selected="true"] .sr-tab-count { background: rgba(255, 255, 255, .22); color: inherit; }
+.app[data-profile-role="admin"][data-theme="dark"] #view-scan-results .sr-tab[aria-selected="true"],
+.app[data-profile-role="admin"][data-theme="dark"] #view-scan-results .sr-tab[aria-selected="true"] .sr-tab-count {
+  color: #23392e !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+.app[data-profile-role="admin"][data-theme="dark"] #view-scan-results .sr-tab[aria-selected="true"] .sr-tab-count {
+  background: rgba(35, 57, 46, .12);
+}
 
 .sr-error { margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); }
 .sr-stats { margin-bottom: 16px; }

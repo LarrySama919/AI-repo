@@ -117,7 +117,6 @@
         ok: "Remove product"
       };
     },
-    "delete-sample-product": (name) => ({ title: `Remove ${name}?`, copy: "This removes the item from the current product view only. It will not change product records stored in the database.", ok: "Remove product" }),
     "delete-product-category": (name) => ({ title: `Delete ${name}?`, copy: "Products in this category will be archived and removed from the User Product Guide. Their review history will be retained.", ok: "Delete category" }),
     "hide-review": (name) => ({ title: `Hide ${name}?`, copy: "Hide a review only for a clear platform rule violation. Choose the rule that applies.", ok: "Hide review" }),
     hide: () => ({ title: "Hide this review?", copy: "Only hide a review when it breaks a rule. A low rating or honest criticism is not a reason to hide it. Administrators can restore a hidden review later.", ok: "Hide review" })
@@ -226,6 +225,12 @@
   /* ---------- Notifications (admin flowchart: Admin Dashboard > View Notifications) ---------- */
   if (app.dataset.profileRole === "admin") {
     let notices = [];
+    let supportNotifications = [];
+    let overviewCounts = {};
+    let notificationError = "";
+    let notificationPoll = null;
+    let notificationRequestActive = false;
+    let notificationsLoaded = false;
     const preferenceStorageKey = "skinwise-admin-notification-preferences";
     const defaultPreferences = { reviewReports: true, supportReports: true, issues: true };
     let notificationPreferences = { ...defaultPreferences };
@@ -255,10 +260,12 @@
       </div>`);
     const renderNotices = () => {
       const visibleNotices = notices.filter((notice) => notificationPreferences[notice.preference]);
-      $("#sw-notices").innerHTML = visibleNotices.length ? visibleNotices.map((n) => `
-        <button type="button" class="notice${n.unread ? " is-unread" : ""}" data-go="${n.go}" data-notice="${n.id}">
+      const noticeMarkup = visibleNotices.length ? visibleNotices.map((n) => `
+        <button type="button" class="notice${n.unread ? " is-unread" : ""}" data-go="${esc(n.go)}" data-notice="${esc(n.id)}">
           <span class="notice-icon">${icon(n.icon)}</span><span><strong>${esc(n.title)}</strong><small>${esc(n.meta)}</small></span>
         </button>`).join("") : `<div class="notification-empty"><strong>No notifications to show</strong><small>There is nothing needing your attention right now.</small></div>`;
+      $("#sw-notices").innerHTML = `${noticeMarkup}${notificationError
+        ? `<small class="notification-error">${esc(notificationError)}</small>` : ""}`;
       const unread = visibleNotices.filter((n) => n.unread).length;
       const badge = $("#sw-badge");
       badge.textContent = unread ? String(unread) : "";
@@ -285,37 +292,111 @@
       });
     });
     const setNotices = (counts) => {
-      notices = [];
-      if (counts.reviewReports) notices.push({
+      overviewCounts = counts || {};
+      const overviewNotices = [];
+      if (overviewCounts.reviewReports) overviewNotices.push({
         id: "review-reports", preference: "reviewReports", icon: "star",
-        title: `${counts.reviewReports} product review reports pending`,
+        title: `${overviewCounts.reviewReports} product review reports pending`,
         meta: "Product reviews · from database", go: "reviews", unread: true
       });
       // Only while the AI analysis pages are shown (they are commented out in dashboard.html).
-      if (counts.issues && document.querySelector("#view-detection-errors")) notices.push({
+      if (overviewCounts.issues && document.querySelector("#view-detection-errors")) overviewNotices.push({
         id: "analysis-issues", preference: "issues", icon: "alert",
-        title: `${counts.issues} analysis issues need review`,
+        title: `${overviewCounts.issues} analysis issues need review`,
         meta: "AI analysis · from database", go: "detection-errors", unread: true
       });
-      if (counts.supportReports) notices.push({
+      if (overviewCounts.supportReports && !supportNotifications.length) overviewNotices.push({
         id: "support-reports", preference: "supportReports", icon: "flag",
-        title: `${counts.supportReports} support reports need attention`,
+        title: `${overviewCounts.supportReports} support reports need attention`,
         meta: "User reports · from database", go: "user-reports", unread: true
       });
+      notices = [...supportNotifications, ...overviewNotices];
       renderNotices();
     };
     window.addEventListener("skinwise-admin-notifications", (event) => setNotices(event.detail || {}));
     setNotices(window.skinwiseAdminNotificationCounts || {});
+
+    const refreshDatabaseNotifications = async () => {
+      const adminApi = window.skinwiseAdmin?.adminApi;
+      if (!adminApi || notificationRequestActive) return;
+      notificationRequestActive = true;
+      try {
+        const response = await adminApi("/api/admin/notifications");
+        const data = await response.json();
+        if (!Array.isArray(data.notifications)) throw new Error("The notification response was invalid.");
+        const previousUnread = new Set(supportNotifications.filter((item) => item.unread).map((item) => item.id));
+        supportNotifications = data.notifications.map((item) => ({
+          id: `support-${item.notification_id}`,
+          notificationId: item.notification_id,
+          preference: "supportReports",
+          icon: "flag",
+          title: item.title,
+          meta: item.message,
+          go: "user-reports",
+          unread: !Boolean(item.is_read),
+        }));
+        notificationError = "";
+        setNotices(overviewCounts);
+        const newUnread = supportNotifications.filter((item) => item.unread && !previousUnread.has(item.id));
+        if (notificationsLoaded && newUnread.length && notificationPreferences.supportReports) {
+          notify(`${newUnread.length} new user report${newUnread.length === 1 ? "" : "s"} received.`);
+        }
+        notificationsLoaded = true;
+      } catch (error) {
+        notificationError = error.message || "Notifications could not be refreshed.";
+        renderNotices();
+      } finally {
+        notificationRequestActive = false;
+      }
+    };
+    const startNotificationPolling = () => {
+      if (!window.skinwiseAdmin?.adminApi || notificationPoll) return;
+      refreshDatabaseNotifications();
+      notificationPoll = window.setInterval(() => {
+        if (!document.hidden) refreshDatabaseNotifications();
+      }, 30000);
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) refreshDatabaseNotifications();
+      });
+    };
+    startNotificationPolling();
+    document.addEventListener("skinwise:admin-ready", startNotificationPolling, { once: true });
+
     const bellWrap = $(".notif");
     registerMenu(bellWrap, $("#sw-bell"));
-    $("#sw-notices").addEventListener("click", (event) => {
+    $("#sw-notices").addEventListener("click", async (event) => {
       const item = event.target.closest("[data-notice]");
       if (!item) return;
-      notices.find((n) => n.id === item.dataset.notice).unread = false;
+      const notice = notices.find((n) => n.id === item.dataset.notice);
+      if (!notice) return;
+      if (notice.notificationId && notice.unread) {
+        try {
+          await window.skinwiseAdmin.adminApi(
+            `/api/admin/notifications/${notice.notificationId}/read`,
+            { method: "PATCH" },
+          );
+        } catch (error) {
+          notify(error.message || "The notification could not be marked read.");
+          return;
+        }
+      }
+      notice.unread = false;
       renderNotices();
       closeMenus();
     });
-    $("#sw-read-all").addEventListener("click", () => { notices.forEach((n) => { n.unread = false; }); renderNotices(); });
+    $("#sw-read-all").addEventListener("click", async () => {
+      if (supportNotifications.some((notice) => notice.unread)) {
+        try {
+          await window.skinwiseAdmin.adminApi("/api/admin/notifications/read-all", { method: "PATCH" });
+        } catch (error) {
+          notify(error.message || "Notifications could not be marked read.");
+          return;
+        }
+      }
+      notices.forEach((notice) => { notice.unread = false; });
+      supportNotifications.forEach((notice) => { notice.unread = false; });
+      renderNotices();
+    });
   }
 
   document.addEventListener("click", (event) => { if (!event.target.closest(".account")) closeMenus(); });
@@ -443,45 +524,6 @@
 (() => {
   const app = document.querySelector('.app[data-profile-role="admin"]');
   if (!app) return;
-
-  const themeToggle = app.querySelector(".glass-theme-toggle");
-  const themeKey = "skinwise-dashboard-theme";
-  const colorScheme = window.matchMedia("(prefers-color-scheme: dark)");
-  let savedTheme = null;
-  try {
-    savedTheme = window.localStorage.getItem(themeKey);
-  } catch (error) {
-    console.error("Skinwise theme preference could not be read.", error);
-  }
-
-  function applyTheme(theme) {
-    const dark = theme === "dark";
-    app.dataset.theme = dark ? "dark" : "light";
-    themeToggle.setAttribute("aria-pressed", String(dark));
-    themeToggle.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
-    themeToggle.title = dark ? "Switch to light mode" : "Switch to dark mode";
-    const themeColor = document.querySelector('meta[name="theme-color"]');
-    if (themeColor) themeColor.content = dark ? "#1F2B24" : "#F7F6F0";
-  }
-
-  applyTheme(savedTheme === "light" || savedTheme === "dark"
-    ? savedTheme
-    : colorScheme.matches ? "dark" : "light");
-  themeToggle.addEventListener("click", () => {
-    const nextTheme = app.dataset.theme === "dark" ? "light" : "dark";
-    try {
-      window.localStorage.setItem(themeKey, nextTheme);
-      savedTheme = nextTheme;
-    } catch (error) {
-      console.error("Skinwise theme preference could not be saved.", error);
-    }
-    applyTheme(nextTheme);
-  });
-  const onSystemThemeChange = (event) => {
-    if (savedTheme !== "light" && savedTheme !== "dark") applyTheme(event.matches ? "dark" : "light");
-  };
-  if (colorScheme.addEventListener) colorScheme.addEventListener("change", onSystemThemeChange);
-  else colorScheme.addListener(onSystemThemeChange);
 
   const overview = app.querySelector("#view-overview");
   if (!overview) return;

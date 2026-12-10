@@ -11,7 +11,9 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from functools import lru_cache
+from html import escape
 from pathlib import Path
+from urllib.parse import urlencode
 
 import pymysql
 from fastapi import APIRouter, Header, HTTPException
@@ -112,17 +114,36 @@ def email_logo_gif():
     return (Path(__file__).parent / "frontend/assets/skinwise-otp-logo.gif").read_bytes()
 
 
-def send_code(email, purpose, code):
+BUTTON_LABELS = {"registration": "Verify email", "login": "Verify and sign in",
+                 "reset_password": "Reset password"}
+
+
+def verify_link(purpose, code, challenge, expires):
+    """One-tap link: the login page reads the fragment, fills the code and verifies.
+    The fragment (after #) is never sent to any server, so the code stays out of logs."""
+    base = os.getenv("APP_BASE_URL", "http://localhost:8000").rstrip("/")
+    fragment = urlencode({"c": challenge, "code": code, "p": purpose, "e": iso(expires)})
+    return f"{base}/frontend/login/login.html#{fragment}"
+
+
+def send_code(email, purpose, code, challenge=None, expires=None):
     sender = os.getenv("GMAIL_ADDRESS")
     password = os.getenv("GMAIL_APP_PASSWORD")
     if not sender or not password:
         raise ValueError("Configure Gmail")
     title = TITLES[purpose]
+    link = verify_link(purpose, code, challenge, expires) if challenge and expires else None
+    button = (f"""<a href="{escape(link)}" style="display:inline-block;margin:6px 0 22px;padding:14px 30px;border-radius:999px;
+    background:#324f43;color:#ffffff;font-size:16px;font-weight:bold;text-decoration:none">{BUTTON_LABELS[purpose]}</a>
+    <p style="margin:0 0 4px;font-size:13px;color:#5f6e64">Or enter this code:</p>""" if link else "")
     msg = EmailMessage()
-    msg["Subject"] = "Your Skinwise sign-in code" if purpose == "login" else f"Skinwise: {title}"
+    # Leading with the code lets Gmail, iOS Mail and Safari detect it and offer
+    # "Copy code" / keyboard autofill without opening the message.
+    msg["Subject"] = f"{code} is your Skinwise {'sign-in' if purpose == 'login' else 'verification'} code"
     msg["From"] = f"Skinwise <{sender}>"
     msg["To"] = email
-    msg.set_content(f"{title}: {code}\nThis code expires in 1 minute.")
+    msg.set_content(f"Your Skinwise code is {code}\n\n{title}. This code expires in 1 minute."
+                    + (f"\n\n{BUTTON_LABELS[purpose]}: {link}" if link else ""))
     msg.add_alternative(f"""<html><body style="margin:0;color:#203829;font-family:Arial,sans-serif">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#e4ece4"
     style="background-image:repeating-radial-gradient(circle at top left,transparent 0 22px,#cbdccf 23px 24px,transparent 25px 40px),linear-gradient(135deg,#e1eee4,#ece5f4)">
@@ -130,7 +151,8 @@ def send_code(email, purpose, code):
     <table role="presentation" width="100%" bgcolor="#ffffff" style="max-width:440px;border-radius:18px">
     <tr><td align="center" style="padding:36px 18px"><img src="cid:skinwise-logo" width="160" alt="SkinWise" style="display:block;margin:0 auto 12px;max-width:100%;height:auto;color:#42634c">
     <h1 style="font-size:24px">{title}</h1>
-    <p style="font-size:38px;letter-spacing:6px;font-weight:bold;margin:18px 0">{code}</p>
+    {button}
+    <p style="font-size:32px;letter-spacing:6px;font-weight:bold;margin:4px 0 18px">{code}</p>
     <p>This code expires in 1 minute.</p></td></tr></table></td></tr></table></body></html>""", subtype="html")
     msg.get_payload()[-1].add_related(email_logo_gif(), maintype="image", subtype="gif", cid="<skinwise-logo>", disposition="inline")
     with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=10, context=ssl.create_default_context()) as smtp:
@@ -201,7 +223,7 @@ def issue(cur, user, purpose):
     cur.execute("""INSERT INTO otps (user_id,email,otp_hash,action_type,created_at,expires_at,resend_count)
         VALUES (%s,%s,%s,%s,%s,%s,%s)""", (uid, user["email"], stored, purpose, start, expires, len(rows)))
     challenge = f"{uid}.{cur.lastrowid}.{nonce}"
-    send_code(user["email"], purpose, code)
+    send_code(user["email"], purpose, code, challenge, expires)
     return response(challenge, expires)
 
 

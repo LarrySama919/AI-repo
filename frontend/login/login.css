@@ -394,6 +394,10 @@ button { font: inherit; }
 }
 .otp-link:hover:not(:disabled) { color: var(--orange); }
 .otp-link:disabled { color: #9aa49c; cursor: default; }
+.otp-actions { display: flex; align-items: center; gap: 14px; }
+.otp-paste { display: inline-flex; align-items: center; gap: 4px; }
+.otp-paste[hidden] { display: none; }
+.otp-paste svg { width: 12px; height: 12px; flex: 0 0 12px; }
 
 /* The intro text holds a masked email in the OTP view */
 .form-intro { overflow-wrap: anywhere; }

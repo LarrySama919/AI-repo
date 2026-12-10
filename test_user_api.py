@@ -71,6 +71,15 @@ class UserScanApiTests(unittest.TestCase):
         CREATE TABLE users(user_id INTEGER PRIMARY KEY, full_name, email, role DEFAULT 'user', scan_photos_private DEFAULT 0,
             account_status DEFAULT 'active');
         CREATE TABLE user_sessions(user_id, token_hash BLOB, expires_at timestamp, revoked_at timestamp);
+        CREATE TABLE support_reports(
+            report_id INTEGER PRIMARY KEY AUTOINCREMENT, reporter_id, category, subject, description,
+            status DEFAULT 'pending', created_at timestamp DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE notifications(
+            notification_id INTEGER PRIMARY KEY AUTOINCREMENT, user_id, type, title, message,
+            target_type, target_id, is_read DEFAULT 0, read_at timestamp,
+            created_at timestamp DEFAULT CURRENT_TIMESTAMP
+        );
         CREATE TABLE skin_concerns(concern_id INTEGER PRIMARY KEY, code, concern_name, concern_type, model_label);
         CREATE TABLE skin_analyses(analysis_id INTEGER PRIMARY KEY, user_id, analysis_type, status,
             model_name, guidance_text, created_at timestamp, completed_at timestamp, image_url,
@@ -242,6 +251,44 @@ class UserScanApiTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as error:
             user_api.update_settings(user_api.SettingsUpdate(scan_photos_private=True), "")
         self.assertEqual(error.exception.status_code, 401)
+
+    def test_support_report_creates_admin_notification(self):
+        response = user_api.create_support_report(
+            user_api.SupportReportCreate(
+                category="privacy",
+                subject="  Scan photo visibility  ",
+                description="  Please explain who can see my saved photos.  ",
+            ),
+            bearer("first"),
+        )
+        self.assertEqual(response, {"report_id": 1, "status": "pending"})
+        report = self.db.execute(
+            "SELECT reporter_id, category, subject, description FROM support_reports"
+        ).fetchone()
+        self.assertEqual(
+            tuple(report),
+            (1, "privacy", "Scan photo visibility", "Please explain who can see my saved photos."),
+        )
+        notification = self.db.execute(
+            "SELECT user_id, type, title, target_type, target_id, is_read FROM notifications"
+        ).fetchone()
+        self.assertEqual(tuple(notification), (3, "support_report", "New user report", "support_report", 1, 0))
+
+    def test_support_report_requires_user_and_active_admin(self):
+        report = user_api.SupportReportCreate(
+            category="other", subject="A problem", description="Some details"
+        )
+        with self.assertRaises(HTTPException) as error:
+            user_api.create_support_report(report, "")
+        self.assertEqual(error.exception.status_code, 401)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM support_reports").fetchone()[0], 0)
+
+        self.db.execute("UPDATE users SET account_status = 'suspended' WHERE user_id = 3")
+        with self.assertRaises(HTTPException) as error:
+            user_api.create_support_report(report, bearer("first"))
+        self.assertEqual(error.exception.status_code, 503)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM support_reports").fetchone()[0], 0)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM notifications").fetchone()[0], 0)
 
     def test_private_photo_download_uses_signed_cloudinary_request(self):
         class Response:
