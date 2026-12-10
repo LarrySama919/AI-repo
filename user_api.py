@@ -10,6 +10,8 @@ import time
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Header, HTTPException, Response
 from pydantic import BaseModel, Field
@@ -260,6 +262,12 @@ class SettingsUpdate(BaseModel):
     scan_photos_private: bool
 
 
+class SupportReportCreate(BaseModel):
+    category: Literal["account", "privacy", "product", "other"]
+    subject: str = Field(..., min_length=1, max_length=200)
+    description: str = Field(..., min_length=1, max_length=5000)
+
+
 @router.get("/settings")
 def get_settings(authorization: str = Header(default="")):
     user = require_user(authorization)
@@ -288,6 +296,62 @@ def update_settings(update: SettingsUpdate, authorization: str = Header(default=
         logger.exception("User settings could not be saved.")
         raise HTTPException(status_code=503, detail="Your settings could not be saved. Please try again.") from None
     return {"scan_photos_private": update.scan_photos_private}
+
+
+@router.post("/support-reports", status_code=201)
+def create_support_report(report: SupportReportCreate, authorization: str = Header(default="")):
+    subject = report.subject.strip()
+    description = report.description.strip()
+    if not subject or not description:
+        raise HTTPException(status_code=422, detail="Enter a subject and describe the issue.")
+
+    try:
+        with database_connection() as connection, connection.cursor() as cursor:
+            user = user_from_token(cursor, authorization)
+            if not user:
+                raise HTTPException(status_code=401, detail="Please sign in again.")
+
+            cursor.execute(
+                "SELECT user_id FROM users WHERE role = 'admin' AND account_status = 'active'"
+            )
+            admins = cursor.fetchall()
+            if not admins:
+                raise HTTPException(
+                    status_code=503,
+                    detail="A report could not be submitted because no active admins are available.",
+                )
+
+            cursor.execute(
+                "INSERT INTO support_reports (reporter_id, category, subject, description) "
+                "VALUES (%s, %s, %s, %s)",
+                (user["user_id"], report.category, subject, description),
+            )
+            report_id = cursor.lastrowid
+            message = f"{user['full_name']} · {report.category.title()} · {subject}"
+            for admin in admins:
+                cursor.execute(
+                    "INSERT INTO notifications "
+                    "(user_id, type, title, message, target_type, target_id) "
+                    "VALUES (%s, %s, %s, %s, %s, %s)",
+                    (
+                        admin["user_id"],
+                        "support_report",
+                        "New user report",
+                        message,
+                        "support_report",
+                        report_id,
+                    ),
+                )
+            connection.commit()
+        return {"report_id": report_id, "status": "pending"}
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("User support report could not be submitted.")
+        raise HTTPException(
+            status_code=503,
+            detail="Your report could not be submitted. Please try again.",
+        ) from None
 
 
 def _clean_details(details: ScanDetails) -> dict:

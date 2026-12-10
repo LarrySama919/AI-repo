@@ -85,6 +85,12 @@
 .notification-empty { display: flex; flex-direction: column; gap: 4px; padding: 18px 14px; text-align: center; }
 .notification-empty strong { font: 600 11.5px var(--display); }
 .notification-empty small { color: var(--ink-soft); font-size: 10px; line-height: 1.5; }
+.app[data-profile-role="admin"][data-theme="dark"] .notif-menu .notification-empty {
+  border: 1px solid var(--border);
+  background: var(--card-inner);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .035);
+}
 .menu-head-row .link-btn:disabled { opacity: .4; pointer-events: none; }
 
 /* ---------- Confirm dialog ---------- */

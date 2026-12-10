@@ -2,19 +2,25 @@
 
 import asyncio
 import io
-import tempfile
+import json
 import unittest
 from datetime import date, datetime
-from pathlib import Path
 from unittest.mock import MagicMock, call, patch
 
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
+from PIL import Image
 from pydantic import ValidationError
 from starlette.datastructures import Headers, UploadFile
 
 import admin_api
 import database
+
+
+def image_bytes(image_format):
+    buffer = io.BytesIO()
+    Image.new("RGB", (2, 2), color="white").save(buffer, format=image_format)
+    return buffer.getvalue()
 
 
 class AdminApiTests(unittest.TestCase):
@@ -60,6 +66,37 @@ class AdminApiTests(unittest.TestCase):
             with self.assertRaises(HTTPException) as raised:
                 admin_api.require_admin(credentials)
         self.assertEqual(raised.exception.status_code, 403)
+
+    def test_admin_notifications_are_scoped_to_signed_in_admin(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchall.return_value = [{
+            "notification_id": 8, "title": "New user report",
+            "message": "First · Privacy · Photo access", "target_type": "support_report",
+            "target_id": 12, "is_read": 0, "created_at": datetime(2026, 12, 10),
+        }]
+        context = MagicMock()
+        context.__enter__.return_value = connection
+        with patch.object(admin_api, "database_connection", return_value=context):
+            result = admin_api.admin_notifications({"user_id": 42})
+        self.assertEqual(result["notifications"][0]["notification_id"], 8)
+        query, parameters = cursor.execute.call_args.args
+        self.assertIn("WHERE user_id = %s AND type = 'support_report'", query)
+        self.assertEqual(parameters, (42,))
+
+    def test_admin_marks_only_own_support_notifications_read(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.rowcount = 1
+        context = MagicMock()
+        context.__enter__.return_value = connection
+        with patch.object(admin_api, "database_connection", return_value=context):
+            result = admin_api.admin_mark_notification_read(8, {"user_id": 42})
+        self.assertEqual(result, {"notification_id": 8, "is_read": True})
+        query, parameters = cursor.execute.call_args.args
+        self.assertIn("WHERE notification_id = %s AND user_id = %s", query)
+        self.assertEqual(parameters, (8, 42))
+        connection.commit.assert_called_once()
 
     def test_admin_analysis_queries_do_not_return_prediction_text(self):
         connection = MagicMock()
@@ -520,7 +557,10 @@ class AdminApiTests(unittest.TestCase):
         context.__enter__.return_value = connection
         product = admin_api.ProductCreate(
             product_name="Hydra Barrier Cream",
+            brand="  Skinwise Labs  ",
             category=" Moisturizer ",
+            ingredients="Water, glycerin",
+            key_ingredients="Niacinamide, Ceramides\nZinc PCA",
         )
 
         with patch.object(admin_api, "database_connection", return_value=context), \
@@ -533,44 +573,119 @@ class AdminApiTests(unittest.TestCase):
             cursor.execute.call_args_list[0].args[0],
         )
         insert_call = cursor.execute.call_args_list[1]
-        self.assertIn("category_id, description, full_ingredients, image_path", insert_call.args[0])
+        self.assertIn("category_id, description, full_ingredients", insert_call.args[0])
+        self.assertIn("key_ingredients, image_path", insert_call.args[0])
         self.assertEqual(insert_call.args[1], (
-            "Hydra Barrier Cream", None, 25, None, None, None
+            "Hydra Barrier Cream",
+            "Skinwise Labs",
+            25,
+            None,
+            "Water, glycerin",
+            '["Niacinamide", "Ceramides", "Zinc PCA"]',
+            None,
         ))
         connection.commit.assert_called_once()
 
-    def test_product_upload_accepts_supported_image_signatures(self):
+    def test_product_brand_can_be_changed_with_a_partial_update(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.rowcount = 1
+        context = MagicMock()
+        context.__enter__.return_value = connection
+        with patch.object(admin_api, "database_connection", return_value=context), \
+             patch.object(admin_api, "write_audit_log"):
+            result = admin_api.admin_update_product(
+                admin_api.ProductUpdate(brand="  Skinwise Labs  "),
+                product_id=15,
+                admin={"user_id": 42},
+            )
+
+        self.assertEqual(result, {"product_id": 15})
+        cursor.execute.assert_called_once_with(
+            "UPDATE products SET brand = %s WHERE product_id = %s",
+            ["Skinwise Labs", 15],
+        )
+        connection.commit.assert_called_once()
+
+    def test_key_ingredients_can_be_changed_with_a_partial_update(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.rowcount = 1
+        context = MagicMock()
+        context.__enter__.return_value = connection
+        with patch.object(admin_api, "database_connection", return_value=context), \
+             patch.object(admin_api, "write_audit_log"):
+            result = admin_api.admin_update_product(
+                admin_api.ProductUpdate(key_ingredients=["  Niacinamide  ", "Ceramides"]),
+                product_id=15,
+                admin={"user_id": 42},
+            )
+
+        self.assertEqual(result, {"product_id": 15})
+        cursor.execute.assert_called_once_with(
+            "UPDATE products SET key_ingredients = %s WHERE product_id = %s",
+            ['["Niacinamide", "Ceramides"]', 15],
+        )
+        connection.commit.assert_called_once()
+
+    def test_product_upload_detects_supported_formats_from_file_content(self):
         self.assertEqual(
-            admin_api.validate_product_image_content("image/jpeg", b"\xff\xd8\xffdata"),
+            admin_api.validate_product_image_content("application/octet-stream", image_bytes("JPEG")),
             "jpg",
         )
         self.assertEqual(
-            admin_api.validate_product_image_content("image/png", b"\x89PNG\r\n\x1a\ndata"),
+            admin_api.validate_product_image_content("image/jpeg", image_bytes("PNG")),
             "png",
         )
         self.assertEqual(
-            admin_api.validate_product_image_content("image/webp", b"RIFFxxxxWEBPdata"),
+            admin_api.validate_product_image_content("image/png", image_bytes("WEBP")),
             "webp",
         )
         with self.assertRaises(HTTPException) as raised:
             admin_api.validate_product_image_content("image/png", b"not an image")
         self.assertEqual(raised.exception.status_code, 422)
 
-    def test_product_image_upload_saves_under_static_frontend_path(self):
-        image_data = b"\x89PNG\r\n\x1a\nvalid-test-content"
+    def test_product_image_upload_returns_cloudinary_url(self):
+        image_data = image_bytes("PNG")
         upload = UploadFile(
             file=io.BytesIO(image_data),
             filename="product.png",
             headers=Headers({"content-type": "image/png"}),
         )
-        with tempfile.TemporaryDirectory() as directory:
-            with patch.object(admin_api, "product_image_directory", Path(directory)):
-                response = asyncio.run(
-                    admin_api.admin_upload_product_image(upload, {"user_id": 42})
-                )
-            filename = response["image_path"].rsplit("/", 1)[-1]
-            self.assertTrue(response["image_path"].startswith("/frontend/Admin/uploads/"))
-            self.assertEqual((Path(directory) / filename).read_bytes(), image_data)
+        cloudinary_response = MagicMock()
+        cloudinary_response.__enter__.return_value.read.return_value = json.dumps({
+            "secure_url": "https://res.cloudinary.com/demo/image/upload/v1/skinwise/products/product-test.png",
+        }).encode()
+        with patch.object(
+            admin_api, "_cloudinary_settings", return_value=("demo", "key", "secret")
+        ), patch.object(
+            admin_api.urllib.request, "urlopen", return_value=cloudinary_response
+        ) as urlopen:
+            response = asyncio.run(
+                admin_api.admin_upload_product_image(upload, {"user_id": 42})
+            )
+
+        self.assertEqual(
+            response["image_path"],
+            "https://res.cloudinary.com/demo/image/upload/v1/skinwise/products/product-test.png",
+        )
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.get_method(), "POST")
+        self.assertIn("folder=skinwise%2Fproducts", request.data.decode("ascii"))
+
+    def test_product_image_upload_requires_cloudinary_configuration(self):
+        image_data = image_bytes("PNG")
+        upload = UploadFile(
+            file=io.BytesIO(image_data),
+            filename="product.png",
+            headers=Headers({"content-type": "image/png"}),
+        )
+        with patch.object(admin_api, "_cloudinary_settings", return_value=None):
+            with self.assertRaises(HTTPException) as raised:
+                asyncio.run(admin_api.admin_upload_product_image(upload, {"user_id": 42}))
+
+        self.assertEqual(raised.exception.status_code, 503)
+        self.assertIn("Cloudinary", raised.exception.detail)
 
     def test_product_active_status_can_be_changed_with_a_partial_update(self):
         connection = MagicMock()
@@ -650,6 +765,7 @@ class AdminApiTests(unittest.TestCase):
         self.assertIn("c.category_name AS category", query)
         self.assertIn("p.category_id", query)
         self.assertIn("p.full_ingredients", query)
+        self.assertIn("CAST(p.key_ingredients AS CHAR) AS key_ingredients", query)
         self.assertNotIn("p.price", query)
         self.assertNotIn("p.currency", query)
 

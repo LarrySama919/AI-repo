@@ -424,8 +424,8 @@
   letter-spacing: .02em;
 }
 
-#app .icon-btn,
-#app .glass-theme-toggle {
+/* The theme switch is a day/night pill styled in admin.css, so it is not listed here. */
+#app .icon-btn {
   position: relative;
   display: grid;
   width: 40px !important;
@@ -438,18 +438,14 @@
   color: var(--aw-ink) !important;
   transition: transform var(--aw-med) var(--aw-ease), background var(--aw-fast), border-color var(--aw-fast), box-shadow var(--aw-med) !important;
 }
-#app .icon-btn:hover,
-#app .glass-theme-toggle:hover {
+#app .icon-btn:hover {
   transform: translateY(-2px);
   border-color: color-mix(in srgb, var(--aw-brand) 45%, transparent) !important;
   background: var(--aw-glass) !important;
   box-shadow: 0 10px 20px -10px color-mix(in srgb, var(--aw-brand) 55%, transparent) !important;
 }
-#app .icon-btn:active,
-#app .glass-theme-toggle:active { transform: scale(.94); }
+#app .icon-btn:active { transform: scale(.94); }
 #app .icon-btn:hover .ico { animation: aw-wiggle 520ms var(--aw-ease); }
-#app .glass-theme-toggle svg { transition: transform var(--aw-slow) var(--aw-ease); }
-#app .glass-theme-toggle:hover svg { transform: rotate(24deg) scale(1.1); }
 #app .icon-btn .badge {
   border: 2px solid var(--aw-canvas);
   background: linear-gradient(135deg, var(--aw-warm), color-mix(in srgb, var(--aw-warm) 70%, #000)) !important;

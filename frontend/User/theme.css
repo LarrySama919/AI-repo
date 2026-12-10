@@ -15,6 +15,8 @@ html[data-theme="dark"] {
   --green: #a6cfb2;
   --green-deep: #d3e7d7;
   --orange: #e8a083;
+  --mix-hair: #e2c47e;
+  --mix-nail: #a9bfd1;
   --line: rgba(230, 238, 228, .12);
   --shadow-sm: 0 1px 2px rgba(6, 16, 12, .2), 0 6px 18px rgba(6, 16, 12, .18);
   --shadow-md: 0 10px 26px rgba(6, 16, 12, .3);

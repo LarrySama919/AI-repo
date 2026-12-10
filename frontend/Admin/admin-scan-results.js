@@ -5,9 +5,13 @@
   if (!view) return;
 
   const TYPE_LABELS = { skincare: "Skin care", condition: "Skin condition", hair: "Hair & scalp", nail: "Nail" };
+  const PAGE_SIZE = 5;
   const tooltip = view.querySelector("#sr-tooltip");
   const errorBox = view.querySelector("#scan-results-error");
   let activeType = "skincare";
+  let tableScans = [];
+  let tableTotal = 0;
+  let tablePage = 1;
   let requestId = 0;
   let loadedOnce = false;
   const photoUrls = new Set();
@@ -233,15 +237,68 @@
   }
 
   function renderTable(scans, total) {
+    tableScans = scans;
+    tableTotal = total;
+    const pageCount = Math.max(1, Math.ceil(tableScans.length / PAGE_SIZE));
+    tablePage = Math.min(Math.max(1, tablePage), pageCount);
+    renderTablePage();
+  }
+
+  function renderPagination() {
+    const pagination = view.querySelector("#scan-results-pagination");
+    const summary = view.querySelector("#scan-results-page-summary");
+    const pageButtons = view.querySelector("#scan-results-page-buttons");
+    const pageCount = Math.max(1, Math.ceil(tableScans.length / PAGE_SIZE));
+    const start = (tablePage - 1) * PAGE_SIZE;
+    const rangeStart = tableScans.length ? start + 1 : 0;
+    const rangeEnd = Math.min(start + PAGE_SIZE, tableScans.length);
+    const countLabel = tableTotal > tableScans.length
+      ? `of ${count(tableScans.length)} loaded scans`
+      : `of ${count(tableScans.length)} scans`;
+
+    pagination.hidden = pageCount <= 1;
+    summary.textContent = `${rangeStart}–${rangeEnd} ${countLabel} · Page ${tablePage} of ${pageCount}`;
+    view.querySelector('[data-sr-page-step="-1"]').disabled = tablePage <= 1;
+    view.querySelector('[data-sr-page-step="1"]').disabled = tablePage >= pageCount;
+    pageButtons.replaceChildren();
+
+    let visiblePages;
+    if (pageCount <= 7) visiblePages = Array.from({ length: pageCount }, (_, index) => index + 1);
+    else if (tablePage <= 4) visiblePages = [1, 2, 3, 4, 5, "ellipsis", pageCount];
+    else if (tablePage >= pageCount - 3) {
+      visiblePages = [1, "ellipsis", ...Array.from({ length: 5 }, (_, index) => pageCount - 4 + index)];
+    } else visiblePages = [1, "ellipsis", tablePage - 1, tablePage, tablePage + 1, "ellipsis", pageCount];
+
+    visiblePages.forEach((page) => {
+      if (page === "ellipsis") {
+        const ellipsis = document.createElement("span");
+        ellipsis.className = "admin-pagination-ellipsis";
+        ellipsis.textContent = "…";
+        ellipsis.setAttribute("aria-hidden", "true");
+        pageButtons.append(ellipsis);
+        return;
+      }
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "admin-pagination-number";
+      button.dataset.srPage = String(page);
+      button.textContent = String(page);
+      button.setAttribute("aria-label", `Page ${page}`);
+      if (page === tablePage) button.setAttribute("aria-current", "page");
+      pageButtons.append(button);
+    });
+  }
+
+  function renderTablePage() {
     const body = view.querySelector("#scan-results-rows");
     photoObserver?.disconnect();
     body.replaceChildren();
     photoUrls.forEach((url) => URL.revokeObjectURL(url));
     photoUrls.clear();
-    view.querySelector("#sr-table-caption").textContent = total > scans.length
-      ? `Newest ${scans.length} of ${count(total)}`
+    view.querySelector("#sr-table-caption").textContent = tableTotal > tableScans.length
+      ? `Newest ${count(tableScans.length)} of ${count(tableTotal)}`
       : "Newest first";
-    if (!scans.length) {
+    if (!tableScans.length) {
       const row = document.createElement("tr");
       const td = document.createElement("td");
       td.colSpan = 8;
@@ -249,9 +306,11 @@
       td.textContent = `No saved ${TYPE_LABELS[activeType].toLowerCase()} scans yet.`;
       row.append(td);
       body.append(row);
+      renderPagination();
       return;
     }
-    scans.forEach((scan) => {
+    const start = (tablePage - 1) * PAGE_SIZE;
+    tableScans.slice(start, start + PAGE_SIZE).forEach((scan) => {
       const row = document.createElement("tr");
       const id = document.createElement("strong");
       id.textContent = `SC-${scan.analysis_id}`;
@@ -280,11 +339,13 @@
       row.append(actions);
       body.append(row);
     });
+    renderPagination();
   }
 
   /* ---------- loading ---------- */
   async function load(type = activeType) {
     if (!api()) return;
+    const typeChanged = type !== activeType;
     activeType = type;
     view.querySelectorAll("[data-sr-type]").forEach((tab) => {
       tab.setAttribute("aria-selected", String(tab.dataset.srType === type));
@@ -298,6 +359,7 @@
       const response = await api().adminApi(`/api/admin/scan-results?type=${encodeURIComponent(type)}`);
       const data = await response.json();
       if (current !== requestId) return;
+      if (typeChanged) tablePage = 1;
       renderTabs(data.types);
       renderStats(data.summary);
       renderDaily(data.daily);
@@ -326,6 +388,17 @@
     load(next.dataset.srType);
   });
   view.querySelector("#scan-results-refresh").addEventListener("click", () => load());
+  view.querySelector("#scan-results-pagination").addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    if (!button || button.disabled) return;
+    const pageCount = Math.max(1, Math.ceil(tableScans.length / PAGE_SIZE));
+    const page = button.dataset.srPage
+      ? Number(button.dataset.srPage)
+      : tablePage + Number(button.dataset.srPageStep);
+    if (page < 1 || page > pageCount || page === tablePage) return;
+    tablePage = page;
+    renderTablePage();
+  });
 
   document.addEventListener("skinwise:admin-view", (event) => {
     if (event.detail?.name === "scan-results") load();

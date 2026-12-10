@@ -4,10 +4,13 @@ import base64
 import binascii
 import hashlib
 import hmac
+import io
 import json
 import logging
 import os
 import time
+import urllib.parse
+import urllib.request
 import uuid
 from datetime import date, datetime, timezone
 from pathlib import Path as FilePath
@@ -16,19 +19,19 @@ from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, File, HTTPException, Path, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from PIL import Image
 from pymysql.err import IntegrityError
 from pydantic import BaseModel, ConfigDict, Field
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from dotenv import load_dotenv
 
 from database import _auth_token_secret, database_connection
-from user_api import fetch_scan_image
+from user_api import _cloudinary_settings, _cloudinary_signature, fetch_scan_image
 
 logger = logging.getLogger(__name__)
 load_dotenv(FilePath(__file__).resolve().parent / ".env", override=False, interpolate=False)
 app = FastAPI(title="Skinwise Admin API", version="1.0")
 bearer_auth = HTTPBearer(auto_error=False)
-product_image_directory = FilePath(__file__).resolve().parent / "frontend" / "Admin" / "uploads"
 max_product_image_bytes = 5 * 1024 * 1024
 
 default_origins = (
@@ -240,6 +243,14 @@ def restore_product_review(review_id: int, moderator_id: int) -> bool:
     return changed
 
 
+def _normalize_key_ingredients(value: str | list[str] | None) -> list[str]:
+    if isinstance(value, str):
+        ingredients = value.replace(",", "\n").splitlines()
+    else:
+        ingredients = value or []
+    return [ingredient.strip() for ingredient in ingredients if ingredient.strip()]
+
+
 class ProductCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -248,6 +259,7 @@ class ProductCreate(BaseModel):
     category: str = Field(..., min_length=1, max_length=100)
     description: str | None = None
     ingredients: str | None = Field(default=None, max_length=4000)
+    key_ingredients: str | list[str] | None = None
     image_path: str | None = Field(default=None, max_length=500)
 
 
@@ -259,6 +271,7 @@ class ProductUpdate(BaseModel):
     category: str | None = Field(default=None, max_length=100)
     description: str | None = None
     ingredients: str | None = Field(default=None, max_length=4000)
+    key_ingredients: str | list[str] | None = None
     image_path: str | None = Field(default=None, max_length=500)
     is_active: bool | None = None
 
@@ -364,19 +377,18 @@ def validate_product_image_path(image_path: str | None) -> str | None:
     return value
 
 
-def validate_product_image_content(content_type: str | None, image_data: bytes) -> str:
-    formats = {
-        "image/jpeg": ("jpg", lambda data: data.startswith(b"\xff\xd8\xff")),
-        "image/png": ("png", lambda data: data.startswith(b"\x89PNG\r\n\x1a\n")),
-        "image/webp": (
-            "webp",
-            lambda data: len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP",
-        ),
-    }
-    image_format = formats.get(content_type or "")
-    if image_format is None or not image_format[1](image_data):
+def validate_product_image_content(_content_type: str | None, image_data: bytes) -> str:
+    try:
+        with Image.open(io.BytesIO(image_data)) as image:
+            image_format = image.format
+            image.verify()
+    except (OSError, SyntaxError, Image.DecompressionBombError):
         raise HTTPException(status_code=422, detail="Choose a valid JPG, PNG, or WebP image.")
-    return image_format[0]
+    extensions = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
+    extension = extensions.get(image_format)
+    if extension is None:
+        raise HTTPException(status_code=422, detail="Choose a valid JPG, PNG, or WebP image.")
+    return extension
 
 
 def normalize_dates(rows: list[dict]) -> list[dict]:
@@ -521,7 +533,8 @@ def fetch_admin_products() -> list[dict]:
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT p.product_id, p.product_name, p.brand, c.category_name AS category, "
-                "p.description, COALESCE(NULLIF(p.full_ingredients, ''), "
+                "p.description, p.full_ingredients, CAST(p.key_ingredients AS CHAR) AS key_ingredients, "
+                "COALESCE(NULLIF(p.full_ingredients, ''), "
                 "CAST(p.key_ingredients AS CHAR)) AS ingredients, p.image_path, p.is_active, "
                 "p.created_at, COALESCE(r.review_count, 0) AS review_count "
                 "FROM products p "
@@ -1225,15 +1238,47 @@ async def admin_upload_product_image(
         if len(image_data) > max_product_image_bytes:
             raise HTTPException(status_code=413, detail="Product images must be 5 MB or smaller.")
         extension = validate_product_image_content(file.content_type, image_data)
-        filename = f"{uuid.uuid4().hex}.{extension}"
-        product_image_directory.mkdir(parents=True, exist_ok=True)
-        (product_image_directory / filename).write_bytes(image_data)
-        return {"image_path": f"/frontend/Admin/uploads/{filename}"}
+        settings = _cloudinary_settings()
+        if not settings:
+            raise HTTPException(
+                status_code=503,
+                detail="Cloudinary product-image storage is not configured.",
+            )
+        cloud_name, api_key, api_secret = settings
+        params = {
+            "folder": "skinwise/products",
+            "public_id": f"product-{uuid.uuid4().hex}",
+            "timestamp": str(int(time.time())),
+        }
+        params["signature"] = _cloudinary_signature(params, api_secret)
+        params["api_key"] = api_key
+        mime_type = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}[extension]
+        params["file"] = f"data:{mime_type};base64," + base64.b64encode(image_data).decode("ascii")
+        upload_url = (
+            f"https://api.cloudinary.com/v1_1/{urllib.parse.quote(cloud_name, safe='')}/image/upload"
+        )
+        request = urllib.request.Request(
+            upload_url,
+            data=urllib.parse.urlencode(params).encode("ascii"),
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=30) as response:
+            result = json.loads(response.read())
+        image_path = result.get("secure_url") if isinstance(result, dict) else None
+        parsed_image_path = urlsplit(image_path) if isinstance(image_path, str) else None
+        if (
+            parsed_image_path is None
+            or parsed_image_path.scheme.lower() != "https"
+            or parsed_image_path.netloc.lower() != "res.cloudinary.com"
+            or len(image_path) > 500
+        ):
+            raise RuntimeError("Cloudinary returned an invalid product image URL.")
+        return {"image_path": image_path}
     except HTTPException:
         raise
-    except OSError:
-        logger.exception("Admin product image could not be saved.")
-        raise HTTPException(status_code=503, detail="The product image could not be saved.") from None
+    except Exception:
+        logger.exception("Admin product image could not be uploaded to Cloudinary.")
+        raise HTTPException(status_code=503, detail="The product image could not be uploaded.") from None
     finally:
         await file.close()
 
@@ -1244,6 +1289,8 @@ def admin_create_product(product: ProductCreate, admin: dict = Depends(require_a
         product_name = product.product_name.strip()
         if not product_name:
             raise HTTPException(status_code=422, detail="Product name cannot be blank.")
+        brand = (product.brand or "").strip() or None
+        key_ingredients = _normalize_key_ingredients(product.key_ingredients)
         category = product.category.strip()
         if not category:
             raise HTTPException(status_code=422, detail="Product category cannot be blank.")
@@ -1253,14 +1300,15 @@ def admin_create_product(product: ProductCreate, admin: dict = Depends(require_a
                 category_id = get_product_category_id(cursor, category)
                 cursor.execute(
                     "INSERT INTO products "
-                    "(product_name, brand, category_id, description, full_ingredients, image_path) "
-                    "VALUES (%s, %s, %s, %s, %s, %s)",
+                    "(product_name, brand, category_id, description, full_ingredients, "
+                    "key_ingredients, image_path) VALUES (%s, %s, %s, %s, %s, %s, %s)",
                     (
                         product_name,
-                        product.brand,
+                        brand,
                         category_id,
                         product.description,
                         product.ingredients,
+                        json.dumps(key_ingredients) if key_ingredients else None,
                         image_path,
                     ),
                 )
@@ -1290,6 +1338,11 @@ def admin_update_product(
         changes["product_name"] = changes["product_name"].strip()
         if not changes["product_name"]:
             raise HTTPException(status_code=422, detail="Product name cannot be blank.")
+    if "brand" in changes and changes["brand"] is not None:
+        changes["brand"] = changes["brand"].strip() or None
+    if "key_ingredients" in changes and changes["key_ingredients"] is not None:
+        key_ingredients = _normalize_key_ingredients(changes["key_ingredients"])
+        changes["key_ingredients"] = json.dumps(key_ingredients) if key_ingredients else None
     if "category" in changes:
         if changes["category"] is None or not changes["category"].strip():
             raise HTTPException(status_code=422, detail="Product category cannot be blank.")
@@ -1302,6 +1355,7 @@ def admin_update_product(
         "category": "category_id",
         "description": "description",
         "ingredients": "full_ingredients",
+        "key_ingredients": "key_ingredients",
         "image_path": "image_path",
         "is_active": "is_active",
     }
@@ -1525,6 +1579,72 @@ def admin_support_reports(_admin: dict = Depends(require_admin)):
     except Exception:
         logger.exception("Admin support reports could not be loaded.")
         raise HTTPException(status_code=503, detail="Support reports are temporarily unavailable.") from None
+
+
+@app.get("/api/admin/notifications")
+def admin_notifications(admin: dict = Depends(require_admin)):
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT notification_id, title, message, target_type, target_id, "
+                    "is_read, created_at FROM notifications "
+                    "WHERE user_id = %s AND type = 'support_report' "
+                    "ORDER BY created_at DESC, notification_id DESC LIMIT 50",
+                    (admin["user_id"],),
+                )
+                notifications = cursor.fetchall()
+        return {"notifications": notifications}
+    except Exception:
+        logger.exception("Admin notifications could not be loaded.")
+        raise HTTPException(status_code=503, detail="Notifications are temporarily unavailable.") from None
+
+
+@app.patch("/api/admin/notifications/{notification_id}/read")
+def admin_mark_notification_read(
+    notification_id: int = Path(..., gt=0),
+    admin: dict = Depends(require_admin),
+):
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "UPDATE notifications SET is_read = 1, read_at = COALESCE(read_at, UTC_TIMESTAMP()) "
+                    "WHERE notification_id = %s AND user_id = %s AND type = 'support_report'",
+                    (notification_id, admin["user_id"]),
+                )
+                if cursor.rowcount == 0:
+                    cursor.execute(
+                        "SELECT notification_id FROM notifications "
+                        "WHERE notification_id = %s AND user_id = %s AND type = 'support_report'",
+                        (notification_id, admin["user_id"]),
+                    )
+                    if not cursor.fetchone():
+                        raise HTTPException(status_code=404, detail="Notification not found.")
+            connection.commit()
+        return {"notification_id": notification_id, "is_read": True}
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Admin notification could not be marked read.")
+        raise HTTPException(status_code=503, detail="The notification could not be updated.") from None
+
+
+@app.patch("/api/admin/notifications/read-all")
+def admin_mark_all_notifications_read(admin: dict = Depends(require_admin)):
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "UPDATE notifications SET is_read = 1, read_at = COALESCE(read_at, UTC_TIMESTAMP()) "
+                    "WHERE user_id = %s AND type = 'support_report' AND is_read = 0",
+                    (admin["user_id"],),
+                )
+            connection.commit()
+        return {"is_read": True}
+    except Exception:
+        logger.exception("Admin notifications could not be marked read.")
+        raise HTTPException(status_code=503, detail="Notifications could not be updated.") from None
 
 
 @app.get("/api/admin/review-reports")

@@ -62,6 +62,8 @@ if (authForm) {
   const EASE = "cubic-bezier(.22, 1, .36, 1)";
 
   let pending;
+  let linkCode;
+  let handingOff = false;
   let timer;
   let busy = false;
   let resetRequest;
@@ -312,7 +314,7 @@ if (authForm) {
 
   async function resumeRememberedLogin() {
     const token = localStorage.getItem("skinwise.access_token");
-    if (!token || isSignUp || initialParamCount || pending) return;
+    if (!token || isSignUp || initialParamCount || pending || handingOff) return;
     try {
       const result = await fetch("/api/auth/session", {
         headers: { Authorization: "Bearer " + token }, cache: "no-store",
@@ -425,21 +427,52 @@ if (authForm) {
     code.addEventListener(eventName, renderOtpSlots);
   }
   code.addEventListener("input", updateOtpCode);
+  function insertOtpText(text, event) {
+    const digits = String(text || "").replace(/\D/g, "");
+    if (!digits) return false;
+    const wholeCode = digits.length >= otpSlots.length;
+    const start = wholeCode ? 0 : code.selectionStart;
+    const end = wholeCode ? code.value.length : code.selectionEnd;
+    const space = otpSlots.length - (code.value.length - (end - start));
+    if (!space) return false;
+    code.setRangeText(digits.slice(0, space), start, end, "end");
+    updateOtpCode(event);
+    return true;
+  }
+
   code.addEventListener("paste", (event) => {
     if (code.readOnly) return;
     const text = event.clipboardData?.getData("text/plain");
     if (!text) return;
     event.preventDefault();
-    const digits = text.replace(/\D/g, "");
-    if (!digits) return;
-    const wholeCode = digits.length >= otpSlots.length;
-    const start = wholeCode ? 0 : code.selectionStart;
-    const end = wholeCode ? code.value.length : code.selectionEnd;
-    const space = otpSlots.length - (code.value.length - (end - start));
-    if (!space) return;
-    code.setRangeText(digits.slice(0, space), start, end, "end");
-    updateOtpCode(event);
+    insertOtpText(text, event);
   });
+
+  // "Paste code" button: reads a code copied from the email (needs Clipboard API).
+  const pasteButton = document.querySelector("#paste-code");
+  if (pasteButton && navigator.clipboard?.readText) {
+    pasteButton.hidden = false;
+    pasteButton.addEventListener("click", async (event) => {
+      if (code.readOnly || busy) return;
+      let text = "";
+      try {
+        text = await navigator.clipboard.readText();
+      } catch {
+        showRecoveryStatus(otpStatus, "Clipboard access was blocked. Long-press the box to paste instead.", true);
+        code.focus();
+        return;
+      }
+      const match = text.match(/\b\d{6}\b/) || [text.replace(/\D/g, "")];
+      if (match[0].length !== otpSlots.length) {
+        showRecoveryStatus(otpStatus, "No 6-digit code found on your clipboard.", true);
+        code.focus();
+        return;
+      }
+      code.value = "";
+      code.focus();
+      insertOtpText(match[0], event);
+    });
+  }
   code.addEventListener("click", (event) => {
     if (event.detail !== 1 || code.selectionStart !== code.selectionEnd) return;
     const index = otpSlots.findIndex((slot) => event.clientX < slot.getBoundingClientRect().right);
@@ -464,6 +497,20 @@ if (authForm) {
     otpRestart.disabled = busy;
   }
 
+  // Reads the one-tap link from the code email (#c=…&code=…&p=…&e=…), then
+  // clears it from the address bar so the code isn't left in history.
+  function readEmailLink() {
+    if (!window.location.hash) return null;
+    const link = new URLSearchParams(window.location.hash.slice(1));
+    const challenge = link.get("c");
+    const linkedCode = link.get("code");
+    const purpose = link.get("p");
+    if (!challenge || !/^[0-9]{6}$/.test(linkedCode || "")
+      || !["login", "registration", "reset_password"].includes(purpose)) return null;
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+    return { challenge, code: linkedCode, purpose, expires_at: link.get("e") || new Date(Date.now() + 60000).toISOString() };
+  }
+
   function maskEmail(address) {
     const at = address.lastIndexOf("@");
     return address.slice(0, 1) + "***" + address.slice(at);
@@ -481,9 +528,11 @@ if (authForm) {
     const update = () => {
       setView("otp");
       setTitle("Check your email");
-      intro.textContent = purpose === "reset_password"
-        ? "If " + maskEmail(address) + " is registered, you’ll get a reset code there."
-        : "We sent a code to " + maskEmail(address) + ".";
+      intro.textContent = !address
+        ? "Confirming the code from your email."
+        : purpose === "reset_password"
+          ? "If " + maskEmail(address) + " is registered, you’ll get a reset code there."
+          : "We sent a code to " + maskEmail(address) + ".";
       verifyLabel.textContent = { login: "Verify and sign in", registration: "Verify email", reset_password: "Verify code" }[purpose];
       otpRestart.hidden = purpose !== "reset_password";
       otpSlotsGroup.classList.remove("is-verified");
@@ -491,6 +540,13 @@ if (authForm) {
       code.value = "";
       code.readOnly = false;
       code.removeAttribute("aria-invalid");
+      if (linkCode) {
+        // Opened from the email button: fill the code and verify without typing.
+        code.value = linkCode;
+        linkCode = undefined;
+        renderOtpSlots();
+        setTimeout(() => submitChallenge(false), 450);
+      }
     };
     if (sameView) update();
     else transition(update, 1);
@@ -714,6 +770,7 @@ if (authForm) {
         otpSlotsGroup.classList.add("is-verified");
         window.authBg?.pulse("ok");
         otpProgress.textContent = "Code verified.";
+        reportHandoff("done");
         await wait(650);
         if (pending.purpose === "reset_password") {
           showNewPassword(result);
@@ -725,6 +782,7 @@ if (authForm) {
         }
       }
     } catch (error) {
+      if (!resend) reportHandoff("failed", error.message);
       otpSlotsGroup.classList.remove("is-verified");
       if (!resend && [400, 401].includes(error.status)) {
         code.readOnly = false;
@@ -746,6 +804,84 @@ if (authForm) {
       if (!keepLocked) otpProgress.textContent = "";
       tick();
     }
+  }
+
+  // ---------- Email button opened in a new tab: hand the code to the waiting tab ----------
+  // Email apps always open links in a new tab. If this browser already has a
+  // Skinwise tab waiting for this code, that tab fills it in and signs in; the
+  // new tab only says so and tries to close itself.
+  const otpChannel = "BroadcastChannel" in window ? new BroadcastChannel("skinwise-otp") : null;
+
+  // Set while this (waiting) tab verifies a code another tab handed over, so the
+  // result can be reported back to that tab.
+  let handoffChallenge;
+
+  function reportHandoff(type, detail) {
+    if (!handoffChallenge) return;
+    otpChannel?.postMessage({ type, challenge: handoffChallenge, detail });
+    handoffChallenge = undefined;
+  }
+
+  otpChannel?.addEventListener("message", (event) => {
+    const msg = event.data || {};
+    if (msg.type !== "code" || !pending || msg.challenge !== pending.challenge) return;
+    if (busy || view !== "otp" || verifyButton.disabled || !/^[0-9]{6}$/.test(msg.code || "")) return;
+    otpChannel.postMessage({ type: "claimed", challenge: msg.challenge });
+    handoffChallenge = msg.challenge;
+    code.value = msg.code;
+    renderOtpSlots();
+    showRecoveryStatus(otpStatus, "Code received from your email.");
+    submitChallenge(false);
+  });
+
+  // Ask a waiting tab to take the code. Resolves true if one claimed it.
+  function handOffCode(link) {
+    if (!otpChannel) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const finish = (claimed) => {
+        clearTimeout(timeout);
+        otpChannel.removeEventListener("message", onReply);
+        resolve(claimed);
+      };
+      const onReply = (event) => {
+        if (event.data?.type === "claimed" && event.data.challenge === link.challenge) finish(true);
+      };
+      const timeout = setTimeout(() => finish(false), 1500);
+      otpChannel.addEventListener("message", onReply);
+      otpChannel.postMessage({ type: "code", challenge: link.challenge, code: link.code });
+    });
+  }
+
+  // This (email) tab: wait for the waiting tab's result, then get out of the way.
+  function showHandedOff(link) {
+    setView("handoff");
+    setTitle("Signing you in");
+    intro.textContent = "Finishing in the Skinwise tab where you started…";
+    enterItems(0);
+    const onResult = (event) => {
+      const msg = event.data || {};
+      if (msg.challenge !== link.challenge || (msg.type !== "done" && msg.type !== "failed")) return;
+      otpChannel.removeEventListener("message", onResult);
+      clearTimeout(giveUp);
+      if (msg.type === "failed") {
+        setTitle("Couldn’t sign in");
+        intro.textContent = (msg.detail || "The code didn’t work.") + " Go back to your other Skinwise tab to try again.";
+        return;
+      }
+      setTitle("You’re signed in");
+      intro.textContent = "Signed in on your other Skinwise tab. This tab will close.";
+      window.close();
+      // Some browsers refuse to close a tab that came through a redirect (Gmail
+      // links do). Then leave a clear note instead of a working sign-in page.
+      setTimeout(() => {
+        intro.textContent = "Signed in on your other Skinwise tab. You can close this tab.";
+      }, 400);
+    };
+    const giveUp = setTimeout(() => {
+      otpChannel.removeEventListener("message", onResult);
+      intro.textContent = "Check your other Skinwise tab to finish signing in. You can close this tab.";
+    }, 15000);
+    otpChannel.addEventListener("message", onResult);
   }
 
   otpForm.addEventListener("submit", (event) => {
@@ -799,7 +935,27 @@ if (authForm) {
   // ---------- Start ----------
   applyMode(isSignUp);
   const saved = sessionStorage.getItem(pendingKey);
-  if (saved) {
+  const fromLink = readEmailLink();
+  if (fromLink) {
+    handingOff = true;
+    setView("handoff");
+    setTitle("Check your email");
+    intro.textContent = "Confirming the code from your email.";
+    handOffCode(fromLink).then((claimed) => {
+      handingOff = false;
+      if (claimed) {
+        showHandedOff(fromLink);
+        return;
+      }
+      // No waiting tab in this browser (e.g. opened on another device): verify here.
+      let previous;
+      try { previous = JSON.parse(saved || "null"); } catch { previous = null; }
+      const same = previous?.challenge === fromLink.challenge ? previous : null;
+      linkCode = fromLink.code;
+      showChallenge({ challenge: fromLink.challenge, expires_at: fromLink.expires_at, total: same?.total },
+        fromLink.purpose, same?.email, same?.remember);
+    });
+  } else if (saved) {
     try {
       const previous = JSON.parse(saved);
       showChallenge(previous, previous.purpose, previous.email, previous.remember);

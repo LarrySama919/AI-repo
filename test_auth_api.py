@@ -3,7 +3,7 @@ import os
 import sqlite3
 import unittest
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from unittest.mock import patch
 
@@ -297,10 +297,15 @@ class AuthTests(unittest.TestCase):
     def test_email_contains_text_html_and_inline_logo(self):
         with patch.dict(os.environ,GMAIL_ADDRESS="sender@example.com",GMAIL_APP_PASSWORD="mock"), patch.object(auth.smtplib,"SMTP_SSL") as smtp:
             # Use the real message builder while retaining an offline SMTP transport.
-            original_send_code("recipient@example.com", "login", "012345")
+            expires = datetime(2026, 1, 1, tzinfo=timezone.utc)
+            original_send_code("recipient@example.com", "login", "012345", "7.9.nonce_-x", expires)
             msg = smtp.return_value.__enter__.return_value.send_message.call_args.args[0]
+        self.assertTrue(msg["Subject"].startswith("012345 "))
         self.assertIn("012345", msg.get_body(preferencelist=("plain",)).get_content())
         html = msg.get_body(preferencelist=("html",)).get_content()
+        # One-tap verify button carries the code in the URL fragment only.
+        self.assertIn("/frontend/login/login.html#c=7.9.nonce_-x&amp;code=012345&amp;p=login&amp;e=", html)
+        self.assertIn(">Verify and sign in</a>", html)
         self.assertIn('src="cid:skinwise-logo"', html)
         self.assertIn('alt="SkinWise"', html)
         logo = next(part for part in msg.walk() if part["Content-ID"] == "<skinwise-logo>")

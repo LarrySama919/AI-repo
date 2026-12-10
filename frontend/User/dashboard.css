@@ -9,6 +9,8 @@
   --green: #324f43;
   --green-deep: #213a32;
   --orange: #cc795f;
+  --mix-hair: #c4a35a;
+  --mix-nail: #7d93a5;
   --line: rgba(36, 57, 50, 0.12);
   --shadow-sm: 0 1px 2px rgba(36, 57, 50, 0.05), 0 4px 14px rgba(36, 57, 50, 0.05);
   --shadow-lg: 0 18px 50px rgba(36, 57, 50, 0.16);
@@ -443,7 +445,7 @@ img { max-width: 100%; }
 .card-mix { grid-column: span 2; }
 .mix-wrap { display: flex; flex-direction: column; align-items: center; gap: 18px; padding-top: 6px; }
 .mix-ring { position: relative; width: 152px; height: 152px; flex: 0 0 152px; }
-.mix-donut { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--green) calc(var(--mix, 0) * 1turn), var(--orange) 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 17px), #000 calc(100% - 16px)); mask: radial-gradient(farthest-side, transparent calc(100% - 17px), #000 calc(100% - 16px)); filter: drop-shadow(0 6px 12px rgba(50,79,67,.16)); }
+.mix-donut { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--green) calc(var(--mix, 0) * var(--p1, 0) * 1turn), var(--orange) 0 calc(var(--mix, 0) * var(--p2, 0) * 1turn), var(--mix-hair) 0 calc(var(--mix, 0) * var(--p3, 0) * 1turn), var(--mix-nail) 0 calc(var(--mix, 0) * 1turn), var(--paper-deep) 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 17px), #000 calc(100% - 16px)); mask: radial-gradient(farthest-side, transparent calc(100% - 17px), #000 calc(100% - 16px)); filter: drop-shadow(0 6px 12px rgba(50,79,67,.16)); }
 .mix-donut.is-empty { background: var(--paper-deep); filter: none; }
 .mix-hole { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
 .mix-hole .count { font: 800 34px var(--display); letter-spacing: -1.6px; }

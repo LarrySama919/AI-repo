@@ -3040,20 +3040,31 @@
 
     /* scan mix donut */
     const total = scans.length;
-    const care = scans.filter((s) => s.mode !== "condition").length;
-    const condition = total - care;
+    const condition = scans.filter((s) => s.mode === "condition").length;
+    const hair = scans.filter((s) => s.mode === "hair").length;
+    const nail = scans.filter((s) => s.mode === "nail").length;
+    const care = total - condition - hair - nail;
     const donut = $("#mix-donut");
     donut.classList.toggle("is-empty", total === 0);
     $("#mix-state").textContent = total ? "All time" : "Preview";
-    const frac = total ? care / total : 0;
-    donut.dataset.mix = frac.toFixed(4);
-    donut.style.setProperty("--mix", frac.toFixed(4));
+    // cumulative segment boundaries (0–1); --mix sweeps the whole ring in
+    const p1 = total ? care / total : 0;
+    const p2 = total ? (care + condition) / total : 0;
+    const p3 = total ? (care + condition + hair) / total : 0;
+    donut.style.setProperty("--p1", p1.toFixed(4));
+    donut.style.setProperty("--p2", p2.toFixed(4));
+    donut.style.setProperty("--p3", p3.toFixed(4));
+    const sweepTo = total ? 1 : 0;
+    donut.dataset.mix = String(sweepTo);
+    donut.style.setProperty("--mix", String(sweepTo));
     const totalEl = $("#mix-total");
     totalEl.dataset.count = total;
     totalEl.textContent = total;
     $("#mix-legend").innerHTML = [
       { c: "var(--green)", name: "Skin care & cosmetic", n: care },
       { c: "var(--orange)", name: "Skin condition & risk", n: condition },
+      { c: "var(--mix-hair)", name: "Hair & scalp", n: hair },
+      { c: "var(--mix-nail)", name: "Nail", n: nail },
     ]
       .map((row) => `<li style="--c:${row.c}"><i></i>${esc(row.name)}<strong>${row.n}</strong></li>`)
       .join("");

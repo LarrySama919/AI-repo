@@ -427,6 +427,19 @@ body::-webkit-scrollbar-thumb:hover {
   backdrop-filter: blur(4px);
 }
 
+.app[data-profile-role="admin"]:not([data-theme="dark"]) .pro-command-dialog {
+  border-color: rgba(36, 57, 50, 0.14) !important;
+  background: #fff !important;
+  box-shadow: 0 24px 64px rgba(20, 42, 31, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.app[data-profile-role="admin"]:not([data-theme="dark"]) .pro-command-dialog::backdrop {
+  background: rgba(23, 39, 31, 0.3);
+  backdrop-filter: blur(3px);
+}
+
 .app[data-profile-role="admin"] .pro-command-search-frame {
   display: flex;
   align-items: center;
@@ -492,7 +505,7 @@ body::-webkit-scrollbar-thumb:hover {
 .app[data-profile-role="admin"] .pro-command-footer {
   margin: 0;
   padding: 12px 12px 7px;
-  color: #718078;
+  color: #607168;
   font-size: 9px;
   font-weight: 800;
   letter-spacing: 1px;
@@ -524,11 +537,20 @@ body::-webkit-scrollbar-thumb:hover {
 
 .app[data-profile-role="admin"] .pro-command-item:hover,
 .app[data-profile-role="admin"] .pro-command-item:focus-visible {
-  background: #f0f4ef;
+  background: #e8f0e9;
+}
+
+.app[data-profile-role="admin"][data-theme="dark"] .pro-command-item:is(:hover, :focus-visible) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.app[data-profile-role="admin"][data-theme="dark"] .pro-command-item:is(:hover, :focus-visible) small {
+  color: var(--text-soft);
 }
 
 .app[data-profile-role="admin"] .pro-command-item small {
-  color: #718078;
+  color: #607168;
   font-size: 10px;
 }
 
@@ -722,8 +744,8 @@ body::-webkit-scrollbar-thumb:hover {
 .app[data-profile-role="admin"] :is(input, select, textarea, .search, .table-filter, .form-control, .form-select) { background-color: var(--surface); border-color: var(--border); color: var(--text); }
 .app[data-profile-role="admin"] :is(input, textarea)::placeholder { color: var(--text-soft); }
 .app[data-profile-role="admin"] :is(.pro-command-dialog, .pro-popover, .detail-dialog, .modal-content, .account .menu) { background: var(--surface); border-color: var(--border); color: var(--text); box-shadow: var(--shadow-lg); }
-.app[data-profile-role="admin"] .glass-theme-toggle { display: inline-grid; width: 40px; height: 40px; place-items: center; border: 1px solid var(--border); border-radius: 13px; background: var(--surface-glass); color: var(--text); cursor: pointer; }
-.app[data-profile-role="admin"] .glass-theme-toggle svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.app[data-profile-role="admin"] .glass-theme-toggle:not(.theme-toggle) { display: inline-grid; width: 40px; height: 40px; place-items: center; border: 1px solid var(--border); border-radius: 13px; background: var(--surface-glass); color: var(--text); cursor: pointer; }
+.app[data-profile-role="admin"] .glass-theme-toggle:not(.theme-toggle) svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .app[data-profile-role="admin"] .theme-moon { display: none; }
 .app[data-profile-role="admin"][data-theme="dark"] .theme-sun { display: none; }
 .app[data-profile-role="admin"][data-theme="dark"] .theme-moon { display: block; }
@@ -2046,6 +2068,42 @@ html:has(.app[data-profile-role="admin"]) .product-dialog > #product-form::-webk
   width: min(430px, calc(100% - 32px));
 }
 
+html:has(.app[data-profile-role="admin"][data-theme="dark"]) .detail-dialog:not(.product-details-dialog) {
+  --ink: #F3F1E8;
+  --ink-soft: #C0CFC5;
+  --line: #5C7366;
+  --paper: #405548;
+  --green: #A3D9B9;
+  --orange: #EBAA8C;
+  border: 1px solid var(--line);
+  background: #405548;
+  color: var(--ink);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+html:has(.app[data-profile-role="admin"][data-theme="dark"]) .detail-dialog:not(.product-details-dialog) .form-field input,
+html:has(.app[data-profile-role="admin"][data-theme="dark"]) .detail-dialog:not(.product-details-dialog) .form-field textarea,
+html:has(.app[data-profile-role="admin"][data-theme="dark"]) .detail-dialog:not(.product-details-dialog) .form-field select {
+  border-color: #5C7366;
+  background: #4A6052;
+  color: #F3F1E8;
+}
+
+html:has(.app[data-profile-role="admin"][data-theme="dark"]) .detail-dialog:not(.product-details-dialog) .form-field :is(input, textarea, select)::placeholder {
+  color: #C0CFC5;
+  opacity: 1;
+}
+
+html:has(.app[data-profile-role="admin"][data-theme="dark"]) .detail-dialog:not(.product-details-dialog) .btn-ghost {
+  border-color: #5C7366;
+  background: #4A6052;
+  color: #F3F1E8;
+}
+
+html:has(.app[data-profile-role="admin"][data-theme="dark"]) .detail-dialog:not(.product-details-dialog) .form-error {
+  color: #F08D8D;
+}
+
 .app[data-profile-role="admin"] .product-category-dialog .form-field {
   margin-top: 20px;
 }
@@ -2155,7 +2213,14 @@ html:has(.app[data-profile-role="admin"]) .product-dialog > #product-form::-webk
 }
 
 .app[data-profile-role="admin"] .product-category-card-link {
+  display: inline-flex;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
   margin-top: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  box-sizing: border-box;
   color: var(--primary);
   font-size: 12px;
   font-weight: 750;
@@ -2175,11 +2240,13 @@ html:has(.app[data-profile-role="admin"]) .product-dialog > #product-form::-webk
 
 .app[data-profile-role="admin"] .product-category-delete {
   display: inline-grid;
-  width: 36px;
-  min-width: 36px;
-  height: 36px;
-  min-height: 36px;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
   place-items: center;
+  box-sizing: border-box;
+  margin: 0;
   padding: 0;
   border: 1px solid color-mix(in srgb, var(--danger, #b5413f) 36%, transparent);
   border-radius: 11px;
@@ -2365,7 +2432,12 @@ html:has(.app[data-profile-role="admin"]) .product-dialog > #product-form::-webk
   color: #243932 !important;
 }
 
-.app[data-profile-role="admin"] .product-details-dialog > .dialog-close {
+.app[data-profile-role="admin"] .product-details-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.app[data-profile-role="admin"] .product-details-dialog > .product-details-scroll > .dialog-close {
   position: absolute;
   top: 16px;
   right: 20px;
@@ -2374,9 +2446,12 @@ html:has(.app[data-profile-role="admin"]) .product-dialog > #product-form::-webk
 
 .app[data-profile-role="admin"] .product-details-scroll {
   box-sizing: border-box;
-  max-height: inherit;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
   overflow-y: auto;
   padding: 30px;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
 }
 
@@ -2474,9 +2549,12 @@ html:has(.app[data-profile-role="admin"]) .product-dialog > #product-form::-webk
 
 .app[data-profile-role="admin"] .product-details-actions {
   display: flex;
+  flex: 0 0 auto;
   justify-content: flex-end;
   gap: 10px;
-  margin-top: 22px;
+  margin-top: 0;
+  padding: 14px 30px 24px;
+  border-top: 1px solid var(--border);
 }
 
 .app[data-profile-role="admin"] .product-details-actions .btn-primary,
@@ -4292,4 +4370,97 @@ body:has(.app[data-profile-role="admin"][data-theme="dark"])::after {
 
 .app[data-profile-role="admin"][data-theme="dark"] #dermatologist-management-section .doctor-page-ellipsis {
   color: var(--text-soft);
+}
+
+#app[data-profile-role="admin"][data-theme="light"] .pro-command-dialog {
+  border-color: #d7dfd7 !important;
+  background: #fff !important;
+  background-image: none !important;
+  color: #243932 !important;
+  box-shadow: 0 20px 56px rgba(27, 48, 39, .2) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+#app[data-profile-role="admin"][data-theme="light"] .pro-command-dialog::backdrop {
+  background: rgba(22, 39, 30, .48) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+#app[data-profile-role="admin"][data-theme="light"] .pro-command-dialog .pro-command-close {
+  border-color: #d7dfd7 !important;
+  background: #f3f6f1 !important;
+  color: #42584a !important;
+}
+
+.app[data-profile-role="admin"] #view-reviews .review-visibility-action {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+  border: 1px solid;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1.2;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .1) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+}
+
+.app[data-profile-role="admin"]:not([data-theme="dark"]) #view-reviews .review-visibility-action[data-action="hide-review"] {
+  border-color: #c36a5b !important;
+  background: #fff1ed !important;
+  color: #7d3026 !important;
+}
+
+.app[data-profile-role="admin"]:not([data-theme="dark"]) #view-reviews .review-visibility-action[data-action="restore-review"] {
+  border-color: #6c9878 !important;
+  background: #edf6ef !important;
+  color: #1e5b37 !important;
+}
+
+.app[data-profile-role="admin"][data-theme="dark"] #view-reviews .review-visibility-action[data-action="hide-review"] {
+  border-color: #ebaa8c !important;
+  background: #ebaa8c !important;
+  color: #30251f !important;
+}
+
+.app[data-profile-role="admin"][data-theme="dark"] #view-reviews .review-visibility-action[data-action="restore-review"] {
+  border-color: #a3d9b9 !important;
+  background: #a3d9b9 !important;
+  color: #20392e !important;
+}
+
+.app[data-profile-role="admin"] #view-reviews .review-visibility-action:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, .16) !important;
+  filter: brightness(.96);
+}
+
+.app[data-profile-role="admin"] #view-reviews .review-visibility-action:focus-visible {
+  outline: 2px solid currentColor !important;
+  outline-offset: 2px !important;
+}
+
+.app[data-profile-role="admin"][data-theme="dark"] #view-reviews .review-empty-state {
+  border-color: var(--border);
+  background: var(--card-inner) !important;
+  color: var(--text-soft) !important;
+}
+
+.app[data-profile-role="admin"][data-theme="dark"] #view-reviews .review-empty-state strong {
+  color: var(--text) !important;
+}
+
+.app[data-profile-role="admin"][data-theme="dark"] #view-reviews .review-empty-state > span {
+  color: var(--text-soft) !important;
+}
+
+.app[data-profile-role="admin"][data-theme="dark"] #view-reviews .review-empty-state .ico {
+  background: var(--card) !important;
+  color: var(--primary) !important;
 }
