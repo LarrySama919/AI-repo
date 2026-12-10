@@ -72,7 +72,9 @@ html[data-theme="dark"] .quality-check.fail { color: #f19a90; }
 html[data-theme="dark"] .stat-icon-drop { color: #9cc6e0; }
 html[data-theme="dark"] .pulse-tile--clay .pulse-icon,
 html[data-theme="dark"] .user-notification.is-unread .user-notification-icon { color: #f0b39b; }
-html[data-theme="dark"] .star-input button { color: #d8bd84; }
+html[data-theme="dark"] .star-input button { color: rgba(255, 255, 255, .22); }
+html[data-theme="dark"] .star-input button.lit,
+html[data-theme="dark"] .star-input button:hover { color: #f5c04a; text-shadow: 0 0 10px rgba(245, 192, 74, .35); }
 
 /* filled accent controls: light fill, dark text */
 html[data-theme="dark"] .btn-primary,

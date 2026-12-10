@@ -313,6 +313,27 @@
   .bubble-menu-items .pill-link:active { transform: translateY(var(--item-y)) scale(0.97); }
 }
 
+/* phones and tablets: wrap the pills into rows so every destination (incl. Settings and Logout)
+   is visible instead of hiding the last ones in a sideways scroll with no scrollbar */
+@media (max-width: 899px) {
+  .bubble-menu-items .pill-list {
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    row-gap: 30px; /* > the 26px spread of per-pill offsetY values, so floating rows never collide */
+    column-gap: 8px;
+    overflow: visible;
+    padding-inline: 4px;
+  }
+}
+@media (max-width: 620px) {
+  .bubble-menu-items .pill-link {
+    min-height: 50px;
+    padding: 0.7rem 1rem;
+    font-size: 0.9rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bubble-menu-items .pill-link { transition: background 0.2s ease, color 0.2s ease; }
 }

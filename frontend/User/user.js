@@ -89,6 +89,17 @@
     return;
   }
 
+  /* ---------------- loading skeletons (styles in skeleton.css) ---------------- */
+  const sk = (cls = "", style = "") => `<span class="sk ${cls}"${style ? ` style="${style}"` : ""}></span>`;
+  const SKELETONS = {
+    history: (i) => `<article class="tl-item sk-card" style="--i:${i}" aria-hidden="true"><span class="tl-dot"></span><div class="tl-card">${sk("sk-thumb")}<div class="sk-stack">${sk("sk-line sk-line--xs sk-w-30")}${sk("sk-line sk-line--lg sk-w-55")}${sk("sk-line sk-w-85")}${sk("sk-line sk-w-40")}</div></div></article>`,
+    doctor: (i) => `<article class="card doctor-card sk-card" style="--i:${i}" aria-hidden="true"><div class="doctor-profile">${sk("sk-circle", "width:52px;height:52px")}<div class="sk-stack">${sk("sk-line sk-line--lg sk-w-70")}${sk("sk-line sk-line--xs sk-w-85")}</div></div>${sk("sk-pill", "width:42%;height:24px")}<div class="sk-stack">${sk("sk-line sk-w-55")}${sk("sk-line sk-w-100")}${sk("sk-line sk-w-70")}</div><div class="sk-actions">${sk("sk-pill", "width:96px;height:34px")}${sk("sk-pill", "width:118px;height:34px")}</div></article>`,
+    chip: (i) => `<span class="sk-card" style="--i:${i}" aria-hidden="true">${sk("sk-chip", `width:${[64, 118, 104, 132, 96, 124][i % 6]}px`)}</span>`,
+    review: (i) => `<article class="review-card sk-card" style="--i:${i}" aria-hidden="true">${sk("sk-circle", "width:34px;height:34px")}<div class="sk-stack">${sk("sk-line sk-w-40")}${sk("sk-line sk-w-100")}${sk("sk-line sk-w-70")}${sk("sk-line sk-line--xs sk-w-30")}</div></article>`,
+  };
+  const skeletonHTML = (kind, count) => Array.from({ length: count }, (_, i) => SKELETONS[kind](i)).join("");
+  const setSkeleton = (targets, on) => targets.forEach((el) => el?.classList.toggle("is-sk", on));
+
   function syncDashboardPetWalkFrames() {
     if (
       window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
@@ -1313,10 +1324,15 @@
   async function loadDoctors() {
     const grid = $("#doctor-grid");
     const status = $("#doctor-status");
+    grid.innerHTML = skeletonHTML("doctor", 6);
+    grid.setAttribute("aria-busy", "true");
+    status.textContent = "";
     try {
       const response = await fetch("/api/doctors");
       if (!response.ok) throw new Error("Directory unavailable");
       const doctors = await response.json();
+      grid.replaceChildren();
+      grid.removeAttribute("aria-busy");
       const towns = new Map();
       for (const doctor of doctors) {
         const card = $("#doctor-card-template").content.firstElementChild.cloneNode(true);
@@ -1355,6 +1371,8 @@
       grid.dataset.loaded = "true";
       filterDoctors(true);
     } catch {
+      grid.replaceChildren();
+      grid.removeAttribute("aria-busy");
       status.textContent = "Could not load the directory. Refresh to try again.";
     }
   }
@@ -1435,6 +1453,9 @@
   async function loadProductReviews(productId) {
     const requestId = ++productReviewRequestId;
     $("#pm-count").textContent = "Loading reviews…";
+    if (!(productCatalogReviews.get(String(productId)) || []).length) {
+      $("#pm-review-list").innerHTML = skeletonHTML("review", 3);
+    }
     try {
       const token = auth.storage.getItem("skinwise.access_token");
       const response = await fetch(productApiUrl(`/api/products/${encodeURIComponent(productId)}/reviews`), {
@@ -1619,6 +1640,7 @@
       <span class="catalog-loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>`;
     productCatalogStatus.querySelector(".catalog-loading-text").textContent = label;
 
+    if (productGrid.classList.contains("is-loading")) return; // skeleton cards already showing
     productGrid.classList.add("is-loading");
     productGrid.setAttribute("aria-busy", "true");
     const skeletons = Array.from({ length: 8 }, (_, index) => {
@@ -1761,7 +1783,10 @@
 
   async function loadProductCategories({ quiet = false } = {}) {
     const requestId = ++productCategoryRequestId;
-    if (!quiet) productCatalogStatus.textContent = "Loading product categories…";
+    if (!quiet) {
+      productCategoryGrid.innerHTML = skeletonHTML("chip", 6);
+      showProductLoading("Loading product categories");
+    }
     try {
       const response = await fetch(productApiUrl("/api/product-categories"), { cache: "no-store" });
       const result = await response.json();
@@ -2809,7 +2834,19 @@
     renderOverviewCharts();
   }
 
+  const scanSkeletonTargets = () => ["#pulse-total", "#pulse-latest", "#pulse-last", "#trend-body", "#mix-wrap", "#find-list", "#dashboard-scan-count"].map((sel) => $(sel));
+
   async function loadScans() {
+    if (!scansCache.length) {
+      const list = $("#history-list");
+      if (list) {
+        list.innerHTML = skeletonHTML("history", 4);
+        list.setAttribute("aria-busy", "true");
+      }
+      const historyNav = $("#history-pagination");
+      if (historyNav) historyNav.hidden = true;
+      setSkeleton(scanSkeletonTargets(), true);
+    }
     try {
       const response = await fetch("/api/me/scans", { headers: authHeaders(), cache: "no-store" });
       if (response.status === 401) return window.skinwiseSession.logout();
@@ -2820,6 +2857,8 @@
     } catch {
       toast("Your saved analyses could not be loaded. Reload to try again.");
     }
+    setSkeleton(scanSkeletonTargets(), false);
+    $("#history-list")?.removeAttribute("aria-busy");
     renderScanViews();
   }
 
@@ -3067,6 +3106,75 @@
     renderOverviewCharts();
   }
 
+  /* Scan photos: a fresh scan carries an in-memory thumbnail; saved scans load
+     their stored photo from /api/me/scans/{id}/photo when it scrolls into view. */
+  const scanPhotoUrls = new Map(); // scan id -> object URL, or null when unavailable
+  const scanPhotoRequests = new Map();
+
+  function localScanThumbnail(entry) {
+    return typeof entry.photoThumbnail === "string" && entry.photoThumbnail.startsWith("data:image/jpeg;base64,")
+      ? entry.photoThumbnail
+      : "";
+  }
+
+  function scanPhotoState(entry) {
+    if (!userSettings.privateScanPhotos) return { src: "" };
+    const local = localScanThumbnail(entry);
+    if (local) return { src: local };
+    if (!entry.hasImage || !isStoredScanId(entry.id)) return { src: "" };
+    if (scanPhotoUrls.has(entry.id)) return { src: scanPhotoUrls.get(entry.id) || "" };
+    return { src: "", pending: true };
+  }
+
+  function applyScanPhoto(id, url) {
+    $$(`[data-scan-photo="${id}"]`).forEach((img) => {
+      img.removeAttribute("data-scan-photo");
+      img.classList.remove("sk");
+      if (url) {
+        img.src = url;
+        if (img.dataset.alt) img.alt = img.dataset.alt;
+        return;
+      }
+      if (img.id === "history-detail-photo-image") $("#history-detail-photo").hidden = true;
+      else img.remove();
+    });
+  }
+
+  function loadScanPhoto(id) {
+    if (scanPhotoUrls.has(id)) {
+      applyScanPhoto(id, scanPhotoUrls.get(id));
+      return;
+    }
+    if (scanPhotoRequests.has(id)) return;
+    const request = fetch(`/api/me/scans/${encodeURIComponent(id)}/photo`, { headers: authHeaders() })
+      .then((response) => (response.ok ? response.blob() : null))
+      .then((blob) => (blob && blob.type.startsWith("image/") ? URL.createObjectURL(blob) : null))
+      .catch(() => null)
+      .then((url) => {
+        scanPhotoUrls.set(id, url);
+        scanPhotoRequests.delete(id);
+        applyScanPhoto(id, url);
+      });
+    scanPhotoRequests.set(id, request);
+  }
+
+  const scanPhotoObserver = "IntersectionObserver" in window
+    ? new IntersectionObserver((records) => {
+      records.forEach((record) => {
+        if (!record.isIntersecting) return;
+        scanPhotoObserver.unobserve(record.target);
+        if (record.target.dataset.scanPhoto) loadScanPhoto(record.target.dataset.scanPhoto);
+      });
+    }, { rootMargin: "200px" })
+    : null;
+
+  function watchScanPhotos(root) {
+    $$("[data-scan-photo]", root).forEach((img) => {
+      if (scanPhotoObserver) scanPhotoObserver.observe(img);
+      else loadScanPhoto(img.dataset.scanPhoto);
+    });
+  }
+
   function renderHistory() {
     const entries = getScans();
     const list = $("#history-list");
@@ -3091,12 +3199,16 @@
       const status = entry.concern
         ? "Model signal needs professional assessment. No product suggestions were provided."
         : "Model output is informational only and is not a diagnosis.";
-      const photoThumbnail = typeof entry.photoThumbnail === "string" && entry.photoThumbnail.startsWith("data:image/jpeg;base64,")
-        ? `<img class="tl-thumb" src="${esc(entry.photoThumbnail)}" alt="Photo submitted for this analysis" loading="lazy">`
-        : "";
+      const photo = scanPhotoState(entry);
+      const photoThumbnail = photo.src
+        ? `<img class="tl-thumb" src="${esc(photo.src)}" alt="Photo submitted for this analysis" loading="lazy">`
+        : photo.pending
+          ? `<img class="tl-thumb sk" data-scan-photo="${esc(entry.id)}" data-alt="Photo submitted for this analysis" alt="">`
+          : "";
       return `<article class="tl-item"><span class="tl-dot"></span><div class="tl-card" role="button" tabindex="0" data-history-index="${index}" aria-label="View saved analysis result">${photoThumbnail}<div class="tl-card-content"><span class="tl-date">${esc(date)}</span><h3>${esc(title)}</h3><p>${esc(entry.label)} · model confidence ${Number(entry.confidence)}%</p>${followUpSummary}<p>${esc(status)}</p></div></div></article>`;
     }).join("") : '<article class="card"><h3>No saved analyses yet</h3><p>Start an analysis to add your first report here.</p></article>';
     setupPagination(list, $("#history-pagination"), { threshold: 6, pageSize: 6 });
+    watchScanPhotos(list);
   }
 
   function updateHistoryFollowUpSlide(index) {
@@ -3247,13 +3359,24 @@
     renderHistoryFollowUps(entry);
     const detailPhoto = $("#history-detail-photo");
     const detailPhotoImage = $("#history-detail-photo-image");
-    const photoThumbnail = typeof entry.photoThumbnail === "string" && entry.photoThumbnail.startsWith("data:image/jpeg;base64,")
-      ? entry.photoThumbnail
-      : "";
-    detailPhoto.hidden = !photoThumbnail;
-    if (photoThumbnail) {
-      detailPhotoImage.src = photoThumbnail;
-      detailPhotoImage.alt = `Photo submitted for ${modeTitle(entry.mode)} analysis`;
+    const photo = scanPhotoState(entry);
+    detailPhoto.hidden = !photo.src && !photo.pending;
+    detailPhotoImage.removeAttribute("data-scan-photo");
+    detailPhotoImage.classList.toggle("sk", Boolean(photo.pending));
+    if (photo.src || photo.pending) {
+      const photoAlt = `Photo submitted for ${modeTitle(entry.mode)} analysis`;
+      detailPhotoImage.dataset.alt = photoAlt;
+      if (photo.src) {
+        detailPhotoImage.src = photo.src;
+        detailPhotoImage.alt = photoAlt;
+      } else {
+        detailPhotoImage.removeAttribute("src");
+        detailPhotoImage.alt = "";
+      }
+      if (photo.pending) {
+        detailPhotoImage.dataset.scanPhoto = entry.id;
+        loadScanPhoto(entry.id);
+      }
     } else {
       detailPhotoImage.removeAttribute("src");
       detailPhotoImage.alt = "";
@@ -3417,6 +3540,8 @@
   async function setupPhotoPrivacySetting() {
     const toggle = $("#setting-photos-private");
     if (!toggle) return;
+    const row = toggle.closest(".switch-row");
+    setSkeleton([row], true);
     try {
       const response = await fetch("/api/me/settings", { headers: authHeaders(), cache: "no-store" });
       if (!response.ok) throw new Error();
@@ -3425,6 +3550,8 @@
     } catch {
       toggle.title = "This setting could not be loaded. Reload to try again.";
       return;
+    } finally {
+      setSkeleton([row], false);
     }
     toggle.addEventListener("change", async () => {
       const wanted = toggle.checked;

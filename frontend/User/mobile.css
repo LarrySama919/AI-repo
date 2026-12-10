@@ -1,0 +1,236 @@
+/* Skinwise user dashboard: small-screen layout layer.
+   Loaded after every other stylesheet. Desktop (>= 1201px) is left untouched apart from
+   the subtitle fix and the motion helpers at the top. */
+
+:root {
+  --m-ease: cubic-bezier(.22, 1, .36, 1);
+  --m-spring: cubic-bezier(.34, 1.56, .64, 1);
+}
+
+/* ---------- page subtitle ----------
+   dashboard-motion.css hides .lede until dashboard-motion.js adds .is-in, but that script is
+   no longer loaded, so subtitles stayed invisible. Show them and give them their own entrance. */
+.view-head:not(.is-in) .lede { opacity: 1; translate: none; }
+.view.is-active .view-head .lede { animation: m-fade-up .7s var(--m-ease) .18s both; }
+.view.is-active .view-head .eyebrow-dot { animation: m-dot-pulse 2.4s ease-in-out .6s 2; }
+
+@keyframes m-fade-up { from { opacity: 0; translate: 0 10px; } }
+@keyframes m-pop { from { opacity: 0; scale: .9; } }
+@keyframes m-slide-in { from { opacity: 0; translate: -14px 0; } }
+@keyframes m-dot-pulse { 50% { box-shadow: 0 0 0 9px rgba(204, 121, 95, 0); } }
+@keyframes m-nudge { 0%, 100% { translate: 0 0; } 50% { translate: 3px 0; } }
+
+/* list items that GSAP does not animate get a staggered entrance when their view opens */
+.view.is-active .tl-item,
+.view.is-active .doctor-card,
+.view.is-active .scan-mode-card {
+  animation: m-fade-up .6s var(--m-ease) both;
+  animation-delay: calc(var(--m-i, 0) * 55ms + 80ms);
+}
+.view.is-active .tl-item:nth-child(2), .view.is-active .doctor-card:nth-child(2), .view.is-active .scan-mode-card:nth-child(2) { --m-i: 1; }
+.view.is-active .tl-item:nth-child(3), .view.is-active .doctor-card:nth-child(3), .view.is-active .scan-mode-card:nth-child(3) { --m-i: 2; }
+.view.is-active .tl-item:nth-child(4), .view.is-active .doctor-card:nth-child(4), .view.is-active .scan-mode-card:nth-child(4) { --m-i: 3; }
+.view.is-active .tl-item:nth-child(n+5), .view.is-active .doctor-card:nth-child(n+5) { --m-i: 4; }
+
+/* touch screens: there is no hover, so give taps a visible press instead */
+@media (hover: none) {
+  .views .pulse-tile, .views .module-card, .views .product-card, .views .tl-card,
+  .views .doctor-card, .views .scan-mode-card, .views .product-category-card,
+  .views .btn-primary, .views .btn-ghost, .views .btn-danger {
+    transition: transform .18s var(--m-ease), box-shadow .18s ease, background-color .18s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .views .pulse-tile:active, .views .module-card:active, .views .product-card:active,
+  .views .tl-card:active, .views .doctor-card:active, .views .scan-mode-card:active {
+    transform: scale(.97);
+  }
+  .views .btn-primary:active, .views .btn-ghost:active, .views .btn-danger:active,
+  .views .product-category-card:active { transform: scale(.95); }
+}
+
+/* cards further down the page rise in as they scroll into view (browsers that support it) */
+@supports (animation-timeline: view()) {
+  @media (max-width: 900px) {
+    .view.is-active .card-trend, .view.is-active .card-mix, .view.is-active .card-findings,
+    .view.is-active .overview-summary-grid > .card, .view.is-active .product-card {
+      animation: m-fade-up linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 40%;
+    }
+  }
+}
+
+/* ======================= tablets and small laptops (<= 1200px) ======================= */
+@media (min-width: 621px) and (max-width: 1200px) {
+  /* all three stat tiles on one row instead of two plus an orphan */
+  .pulse-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .views .pulse-tile { padding: 14px 15px; column-gap: 11px; }
+  .views .pulse-icon { width: 38px; height: 38px; }
+  .views .pulse-tile strong { font-size: 20px; }
+  /* three module cards side by side instead of one tall stack */
+  .module-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .module-card { display: flex; flex-direction: column; gap: 10px; padding: 18px; }
+  .module-card h3 { font-size: 15px; }
+  .module-link { margin-top: auto; }
+  .mix-ring { width: 132px; height: 132px; flex-basis: 132px; }
+}
+
+@media (min-width: 621px) and (max-width: 1100px) {
+  .views .product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .views .product-visual { height: 140px; }
+  .views .product-card { padding: 14px; }
+}
+
+/* ======================= tablets (<= 900px) ======================= */
+@media (max-width: 900px) {
+  .views { padding-inline: clamp(16px, 4vw, 28px); }
+  .view-head { margin-bottom: 22px; }
+  .card { border-radius: 20px; }
+}
+
+/* ======================= phones (<= 620px) ======================= */
+@media (max-width: 620px) {
+  .views { padding: 18px 16px 150px; }
+  .card { padding: 18px; }
+  h1 { font-size: clamp(27px, 8vw, 32px); letter-spacing: -1.4px; }
+
+  /* --- page header: Back sits in the corner instead of on its own row --- */
+  .view-head { position: relative; display: block; margin-bottom: 20px; }
+  .view-head .eyebrow { padding-right: 92px; min-height: 32px; margin-bottom: 8px; }
+  .view-head .lede { font-size: 13.5px; line-height: 1.6; }
+  .views .dashboard-back {
+    position: absolute; top: 0; right: 0; z-index: 2;
+    min-height: 32px; margin: 0; padding: 6px 13px;
+    border-radius: 999px; font-size: 12px;
+    background: rgba(var(--glass-rgb, 255, 255, 255), calc(.7 * var(--glass-k, 1)));
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+  #quick-scan { width: 100%; justify-content: center; margin-top: 16px; padding: 14px 20px; border-radius: 16px; }
+
+  /* --- overview: stat tiles as one compact row of three --- */
+  .pulse-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+  .views .pulse-tile {
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto;
+    row-gap: 6px; padding: 12px 11px; border-radius: 16px; align-items: start;
+  }
+  .views .pulse-icon { grid-row: auto; width: 30px; height: 30px; border-radius: 10px; }
+  .views .pulse-icon svg { width: 16px; height: 16px; }
+  .views .pulse-tile small { align-self: start; font-size: 9.5px; line-height: 1.25; white-space: normal; text-overflow: clip; min-height: 2.5em; }
+  .views .pulse-tile strong { font-size: 19px; letter-spacing: -.6px; }
+  .view.is-active .pulse-icon { animation: m-pop .5s var(--m-spring) both; }
+  .view.is-active .pulse-tile:nth-child(2) .pulse-icon { animation-delay: .08s; }
+  .view.is-active .pulse-tile:nth-child(3) .pulse-icon { animation-delay: .16s; }
+
+  /* --- overview: module cards become slim tappable rows with an arrow button --- */
+  .module-grid { gap: 10px; margin-bottom: 16px; }
+  .views .module-card {
+    grid-template-columns: 36px minmax(0, 1fr) 34px; align-items: center;
+    gap: 12px; padding: 14px 14px 14px 16px; border-radius: 18px;
+  }
+  .views .module-number { width: 36px; height: 36px; font-size: 11px; }
+  .module-card h3 { margin: 0 0 3px; font-size: 15px; }
+  .module-card p { font-size: 12px; line-height: 1.5; }
+  .views .module-link {
+    grid-column: 3; grid-row: 1; justify-self: end; justify-content: center;
+    width: 34px; height: 34px; border-radius: 50%; font-size: 0;
+    background: rgba(var(--sage-rgb, 216, 224, 209), .75); color: var(--green);
+  }
+  .views .module-link span { font-size: 15px; }
+  .view.is-active .module-link span { animation: m-nudge 1.6s ease-in-out 1s 2; }
+
+  /* --- overview: charts --- */
+  .card-head { flex-wrap: wrap; row-gap: 6px; }
+  .card-head h3 { flex: 1 1 auto; min-width: 0; font-size: 15px; }
+  .card-head .link-btn { white-space: nowrap; }
+  .card-trend .card-head .link-btn { order: 3; flex-basis: 100%; text-align: left; }
+  .views .mix-wrap { flex-direction: row; align-items: center; justify-content: flex-start; gap: 18px; }
+  .views .mix-ring { width: 108px; height: 108px; flex: 0 0 108px; }
+  .mix-hole .count { font-size: 26px; }
+  .mix-hole small { font-size: 8px; letter-spacing: .5px; }
+  .views .mix-legend { flex: 1; min-width: 0; }
+  .overview-summary-grid { gap: 12px; }
+  .overview-summary-grid p { font-size: 13.5px; line-height: 1.6; }
+
+  /* --- analysis: tighter shell, mode cards as compact rows --- */
+  .views .ai-analysis-shell { border-radius: 20px; }
+  .views .ai-analysis-content { padding: 18px 16px 20px; }
+  .scan-step > h2 { font-size: 23px; }
+  .scan-mode-grid { gap: 10px; }
+  .views .scan-mode-card {
+    display: grid; grid-template-columns: 44px minmax(0, 1fr) 30px; align-items: center;
+    gap: 12px; min-height: 0; padding: 14px; border-radius: 18px;
+  }
+  .scan-mode-card .scan-mode-top { display: contents; }
+  .scan-mode-card .scan-mode-icon { grid-column: 1; grid-row: 1; width: 44px; height: 44px; border-radius: 13px; }
+  .scan-mode-card .scan-mode-icon svg { width: 23px; height: 23px; }
+  .scan-mode-card .scan-mode-copy { grid-column: 2; grid-row: 1; min-width: 0; }
+  .scan-mode-card .scan-mode-meta { grid-column: 3; grid-row: 1; justify-self: end; }
+  .scan-mode-card .scan-mode-kicker { display: none; }
+  .scan-mode-card .scan-mode-name { font-size: 15.5px; }
+  .scan-mode-card .scan-mode-copy small { font-size: 11.5px; line-height: 1.45; }
+  .scan-section-heading { flex-wrap: wrap; align-items: flex-end; }
+  .scan-section-heading > div { flex: 1 1 160px; min-width: 0; }
+  .scan-section-heading h3 { font-size: 17px; }
+  .views .camera-button { min-height: 36px; }
+  .views .dropzone { min-height: 0; padding: 18px 14px; }
+  .views .sample-link { margin-top: 14px; color: var(--ink-soft); font-size: 12px; line-height: 1.55; }
+  #step-upload .dropzone-frame { height: 130px; width: min(100%, 200px); }
+
+  /* --- history: slimmer timeline cards --- */
+  .views .timeline { gap: 12px; padding-left: 20px; }
+  .views .timeline::before { left: 5px; }
+  .views .tl-card { gap: 12px; padding: 14px 15px; border-radius: 16px; }
+  .views .tl-card h3 { margin: 4px 0 5px; font-size: 15.5px; }
+  .views .tl-card p { font-size: 12.5px; line-height: 1.55; }
+  .views .tl-thumb { width: 60px; height: 60px; flex-basis: 60px; border-radius: 12px; }
+  .view.is-active .tl-item { animation-name: m-slide-in; }
+
+  /* --- products: two-column grid of compact cards --- */
+  .views .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .views .product-card { gap: 6px; padding: 10px 10px 12px; border-radius: 16px; }
+  .views .product-visual { height: 112px; margin-bottom: 2px; border-radius: 12px; }
+  .views .product-emoji { font-size: 30px; }
+  .views .product-photo { padding: 6px; }
+  .views .product-card .pill { align-self: flex-start; max-width: 100%; overflow: hidden; padding: 3px 8px; font-size: 9.5px; white-space: nowrap; text-overflow: ellipsis; }
+  .views .product-card h3 {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+    font-size: 13.5px; line-height: 1.3; letter-spacing: -.2px;
+  }
+  .views .product-card > p { display: none; }
+  .views .product-foot { flex-direction: column; align-items: flex-start; gap: 2px; padding-top: 8px; }
+  .views .product-foot > span { max-width: 100%; overflow: hidden; font-size: 10.5px; white-space: nowrap; text-overflow: ellipsis; }
+  .views .product-foot strong { font-size: 12px; }
+  .product-catalog-status { font-size: 12px; }
+
+  /* --- dermatologists --- */
+  .views .doctor-card { padding: 16px; }
+  .views .doctor-avatar { width: 44px; height: 44px; flex-basis: 44px; font-size: 12px; }
+  .views .doctor-actions { gap: 8px; margin-top: 12px; padding-top: 12px; }
+  .views .doctor-actions a { flex: 1 1 0; justify-content: center; min-height: 40px; padding: 9px 10px; text-align: center; font-size: 12px; }
+  .views .doctor-actions a[hidden] { display: none; }
+  .view.is-active .doctor-card { animation-name: m-fade-up; }
+
+  /* --- settings: full-width controls --- */
+  .settings-grid { gap: 12px; }
+  .settings-row { gap: 14px; }
+  .settings-row .field { flex: 1 1 100%; min-width: 0; }
+  .settings-card .btn-primary, .settings-card .btn-danger { width: 100%; justify-content: center; }
+  .settings-card .lede { font-size: 13px; }
+}
+
+/* very narrow phones */
+@media (max-width: 360px) {
+  .views { padding-inline: 12px; }
+  .views .pulse-tile { padding: 10px 9px; }
+  .views .pulse-tile strong { font-size: 17px; }
+  .views .product-grid { gap: 8px; }
+  .views .product-visual { height: 96px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .view.is-active .view-head .lede, .view.is-active .view-head .eyebrow-dot,
+  .view.is-active .tl-item, .view.is-active .doctor-card, .view.is-active .scan-mode-card,
+  .view.is-active .pulse-icon, .view.is-active .module-link span,
+  .view.is-active .card-trend, .view.is-active .card-mix, .view.is-active .card-findings,
+  .view.is-active .overview-summary-grid > .card, .view.is-active .product-card { animation: none !important; }
+}
