@@ -18,6 +18,7 @@
     <script src="script.js" defer></script>
     <link rel="stylesheet" href="pageswitch.css?v=2" />
     <script src="pageswitch.js?v=2" data-arrive="always"></script>
+    <link rel="stylesheet" href="footer.css?v=2" />
   </head>
   <body class="info-page x-contact">
     <a class="skip-link" href="#main">Skip to content</a>
@@ -56,9 +57,9 @@
         <div class="x-contact-copy">
           <div class="x-kicker" data-x>Get in touch</div>
           <h2 class="x-h2" data-split>A thoughtful note is <em>always welcome.</em></h2>
-          <p data-x>This page is a frontend preview. The project does not yet have a connected public contact address or message-delivery service.</p>
+          <p data-x>This form is a preview and does not send messages yet. If you have an account, use Report a problem in your dashboard: reports go straight to the Skinwise team and you can follow each one’s status.</p>
           <div class="x-info" data-tilt data-x><span class="ic" aria-hidden="true"><svg class="x-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg></span><div><strong>For skin or health concerns</strong><p>Skinwise is not a medical service. Please speak with a qualified healthcare professional about a changing, painful, or concerning area.</p></div></div>
-          <div class="x-info" data-tilt data-x><span class="ic" aria-hidden="true">↗</span><div><strong>For product questions</strong><p>Examples on this site are illustrative. Review product information and suitability independently.</p></div></div>
+          <div class="x-info" data-tilt data-x><span class="ic" aria-hidden="true">↗</span><div><strong>For product questions</strong><p>Product details in the guide are for information. Review ingredients and suitability for your own skin.</p></div></div>
         </div>
 
         <form class="x-form" id="contact-form" data-x novalidate>
@@ -79,11 +80,47 @@
       </section>
     </main>
 
-    <footer class="site-footer">
-      <a class="brand brand-footer skinwise-brand" aria-label="SkinWise home" href="landing_page.html#top"><span class="skinwise-mark" aria-hidden="true"><img class="skinwise-wordmark" src="../assets/skinwise-logo.gif?v=4" alt="" /></span></a>
-      <p>Thoughtful skin check-ins, made simple.</p>
-      <nav class="footer-links" aria-label="Helpful links"><a href="about.html">About us</a><a href="privacy.html">Privacy</a><a href="contact.html" aria-current="page">Contact</a><a href="terms.html">Terms</a><a href="landing_page.html#top">Back to top ↑</a></nav>
-      <small>Skinwise is an informational concept and does not provide medical diagnosis or treatment.</small>
+    <footer class="site-footer sw-footer">
+      <div class="sw-footer-glow" aria-hidden="true"></div>
+      <div class="sw-footer-inner">
+        <div class="sw-footer-top">
+          <div class="sw-footer-brand">
+            <a class="sw-footer-logo" aria-label="SkinWise home" href="landing_page.html#top"><img src="../assets/skinwise-logo.gif?v=4" alt="" /></a>
+            <p>Thoughtful skin check-ins, made simple.</p>
+            <a class="sw-footer-cta" href="../User/dashboard.html#scan-start">
+              Start a free scan
+              <svg class="sw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </a>
+          </div>
+          <nav class="sw-footer-cols" aria-label="Footer">
+            <div>
+              <h4>Explore</h4>
+              <a href="landing_page.html#features">Features</a>
+              <a href="landing_page.html#how-it-works">How it works</a>
+              <a href="landing_page.html#insights">Your insights</a>
+              <a href="landing_page.html#shop">Product guide</a>
+            </div>
+            <div>
+              <h4>Company</h4>
+              <a href="about.html">About Us</a>
+              <a href="contact.html" aria-current="page">Contact</a>
+              <a href="landing_page.html#faq">FAQ</a>
+            </div>
+            <div>
+              <h4>Legal</h4>
+              <a href="privacy.html">Privacy</a>
+              <a href="terms.html">Terms</a>
+            </div>
+          </nav>
+        </div>
+        <div class="sw-footer-bottom">
+          <small>SkinWise is an informational concept and does not provide medical diagnosis or treatment.</small>
+          <span class="sw-footer-copy">© 2026 <i>|</i> Metro IT &amp; Japanese Language Center <i>|</i> Batch 15-G</span>
+          <a class="sw-footer-top-btn" href="#" aria-label="Back to top">
+            <svg class="sw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 7-7 7 7M12 19V5"/></svg>
+          </a>
+        </div>
+      </div>
     </footer>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>

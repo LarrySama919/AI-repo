@@ -1,0 +1,144 @@
+/* Skinwise landing — responsive pass. Loaded last so it settles the
+   conflicting older breakpoints (styles.css shrank text to 8–12px on phones
+   while next.css enlarged headings) into one consistent scale. */
+
+html, body { overflow-x: clip; }
+main { overflow-x: clip; }
+
+/* ── Keep content clear of the mascot scroll rail (shown above 980px) ── */
+@media (min-width: 981px) and (max-width: 1440px) {
+  .section-wrap, .sw-footer-inner { width: min(1160px, calc(100% - 192px)); }
+}
+
+/* ── Laptop / small desktop ──────────────────────────────────────────── */
+@media (max-width: 1200px) {
+  .hero h1 { font-size: clamp(48px, 6vw, 76px); letter-spacing: -2.8px; }
+  .steps-grid { gap: 12px; }
+  .step-card, .step-card + .step-card { padding: 20px; }
+}
+
+/* ── Tablet ──────────────────────────────────────────────────────────── */
+@media (max-width: 980px) {
+  /* The mascot scroll rail sits on top of content on narrow screens; touch
+     users scroll natively, so hide it here. */
+  .skinwise-scrollbar { display: none !important; }
+
+  .hero { grid-template-columns: 1fr; gap: 36px; min-height: 0; padding-block: 32px 56px; }
+  .hero-copy { padding: 0; max-width: 620px; }
+  .hero h1 { max-width: 620px; font-size: clamp(44px, 8vw, 66px); letter-spacing: -2.4px; }
+  .hero-lede { max-width: 520px; font-size: 16px; }
+  .hero-note { font-size: 12px; }
+  .hero-art { width: min(100%, 480px); margin-inline: auto; }
+
+  .section-heading, .shop-heading { display: block; margin-bottom: 32px; }
+  .section-heading h2, .shop-heading h2, .features-section h2, .tips-copy h2, .scope-heading h2, .faq-side h2 { font-size: clamp(36px, 6.4vw, 52px); letter-spacing: -2px; }
+  .section-heading > p, .shop-heading > p { max-width: 560px; margin-top: 16px; font-size: 15px; line-height: 1.65; }
+
+  .steps-grid { grid-template-columns: 1fr 1fr; gap: 14px; }
+  .steps-grid::before { display: none; }
+  .step-card, .step-card + .step-card, .step-card:nth-child(3), .step-card:nth-child(4) {
+    min-height: 0; padding: 22px; border: 1px solid var(--line); border-radius: 24px;
+  }
+  .step-card h3 { font-size: 18px; }
+  .step-card p { font-size: 14px; line-height: 1.6; }
+
+  .insights-inner { grid-template-columns: 1fr; gap: 44px; min-height: 0; padding-block: 80px; }
+  .insights-copy h2 { font-size: clamp(42px, 7vw, 60px); }
+  .result-card { margin-inline: auto; }
+
+  .product-row { grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .product-visual { height: 230px; }
+
+  /* Photo tips: phone sits in the flow above the list instead of sticking */
+  .tips-sticky { position: relative; top: 0; z-index: auto; }
+
+  .closing-cta { flex-direction: column; align-items: flex-start; gap: 22px; padding: 40px 32px; }
+  .closing-cta > div:nth-child(2) { margin-right: 0; }
+  .closing-cta h2 { font-size: clamp(34px, 6vw, 48px); }
+  .closing-cta .button-scan { width: 100%; justify-content: space-between; }
+}
+
+/* ── Large phone ─────────────────────────────────────────────────────── */
+@media (max-width: 720px) {
+  .product-row { grid-template-columns: 1fr 1fr; }
+  .bento { grid-template-columns: 1fr; }
+  .bento-card, .bento-scan { grid-column: auto; min-height: 0; }
+  .scope-grid { grid-template-columns: 1fr; }
+}
+
+/* ── Phone ───────────────────────────────────────────────────────────── */
+@media (max-width: 650px) {
+  .section-wrap { width: calc(100% - 36px); }
+
+  .hero { padding-block: 24px 48px; gap: 28px; }
+  .hero .eyebrow { font-size: 10px; letter-spacing: .8px; }
+  .hero h1 { margin-top: 16px; font-size: clamp(38px, 11vw, 50px); letter-spacing: -1.8px; line-height: 1.04; }
+  .hero-lede { font-size: 15px; line-height: 1.6; }
+  .hero-actions { flex-direction: column; align-items: stretch; }
+  .hero-actions .button-scan { width: 100%; }
+  .hero-actions .text-button { align-self: flex-start; font-size: 14px; }
+  .hero-note { font-size: 12px; line-height: 1.6; flex-wrap: wrap; }
+
+  .proof-item { width: auto; font-size: 13px; }
+
+  .section-heading h2, .shop-heading h2, .features-section h2, .tips-copy h2, .scope-heading h2, .faq-side h2 { font-size: clamp(32px, 9vw, 40px); letter-spacing: -1.4px; line-height: 1.08; }
+  .section-heading > p, .shop-heading > p { font-size: 14.5px; }
+  .eyebrow { font-size: 10px; letter-spacing: .9px; }
+
+  .features-section, .how-section, .shop-section, .tips-section, .faq-section { padding-block: 64px 24px; }
+  .bento-card { padding: 22px; border-radius: 24px; }
+  .bento-scan h3 { font-size: 22px; }
+  .scan-visual { grid-template-columns: 1fr; }
+  .scan-frame { aspect-ratio: 4 / 3; }
+
+  .steps-grid { grid-template-columns: 1fr; }
+  .step-card, .step-card + .step-card, .step-card:nth-child(3), .step-card:nth-child(4) {
+    display: grid; grid-template-columns: 84px minmax(0, 1fr); column-gap: 18px; align-items: start;
+  }
+  .step-card .step-top { grid-column: 1 / -1; margin-bottom: 4px; }
+  .step-image { grid-row: 2 / span 2; width: 84px; height: 84px; margin-top: 8px; }
+  .step-image-icon { font-size: 36px; }
+  .step-card h3 { margin-top: 10px; font-size: 17px; }
+  .step-card p { margin-top: 6px; font-size: 14px; }
+
+  .tips-phone { width: 170px; }
+  .tip { min-height: 0; }
+  .tip h3 { font-size: 18px; }
+  .tip p { font-size: 14px; }
+
+  .insights-inner { padding-block: 64px; }
+  .insights-copy h2 { font-size: clamp(36px, 10vw, 46px); letter-spacing: -1.6px; }
+  .insights-copy p { font-size: 14.5px; }
+  .result-card { width: 100%; padding: 24px 20px 20px; }
+  .result-lines > div { font-size: 12.5px; }
+  .floating-note, .floating-swatch { display: none; }
+
+  .product-row { grid-template-columns: 1fr; gap: 18px; }
+  .product-visual { height: 220px; }
+  .product-tube, .product-jar, .product-bottle { transform: none; }
+  .product-info h3 { font-size: 16px; }
+  .product-info p { font-size: 13px; }
+  .product-link { flex: 0 0 34px; width: 34px; height: 34px; }
+  .shop-footnote { font-size: 12.5px; line-height: 1.6; }
+
+  .scope-inner { padding-block: 64px; }
+  .scope-card { padding: 22px; }
+  .scope-card h3 { font-size: 19px; }
+  .scope-card li { font-size: 14px; }
+  .scope-privacy { flex-direction: column; align-items: flex-start; padding: 18px; }
+
+  .faq-item summary { padding: 16px 16px; font-size: 15px; }
+  .faq-body p { padding: 0 16px 18px; font-size: 14px; }
+
+  .closing-cta { width: calc(100% - 36px); padding: 30px 22px; border-radius: 24px; margin-bottom: 56px; }
+  .closing-cta h2 { font-size: clamp(30px, 9vw, 38px); letter-spacing: -1.4px; }
+  .closing-cta .eyebrow { font-size: 10px; }
+  .closing-flower { width: 52px; height: 52px; font-size: 26px; }
+}
+
+/* ── Small phone ─────────────────────────────────────────────────────── */
+@media (max-width: 380px) {
+  .hero h1 { font-size: 36px; }
+  .chip-cloud span { padding: 8px 12px; font-size: 11.5px; }
+  .derm-stack span { margin-left: 16px; }
+}

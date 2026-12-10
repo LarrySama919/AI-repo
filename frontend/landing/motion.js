@@ -299,7 +299,7 @@
 
   const headings = [
     ...document.querySelectorAll(
-      ".hero h1, .section-heading h2, .shop-heading h2, .insights-copy h2, .closing-cta h2"
+      ".hero h1, .section-heading h2, .shop-heading h2, .insights-copy h2, .closing-cta h2, .tips-copy h2, .scope-heading h2, .faq-side h2"
     )
   ];
   headings.forEach((heading) => {
@@ -319,7 +319,7 @@
 
   const revealEls = [
     ...document.querySelectorAll(
-      ".proof-item, .scan-choice, .section-heading > *, .steps-grid .step-card, .insights-copy > *, .result-card, .shop-heading > *, .product-row .product-card, .shop-footnote, .closing-cta > *, .site-footer > *"
+      ".proof-item, .scan-choice, .section-heading > *, .steps-grid .step-card, .insights-copy > *, .result-card, .shop-heading > *, .product-row .product-card, .shop-footnote, .closing-cta > *, .bento-card, .tips-copy > .eyebrow, .tips-lede, .tip, .scope-heading > *, .scope-card, .scope-privacy, .faq-side > *, .faq-item"
     )
   ].filter((el) => el.dataset.reveal !== "words");
 
