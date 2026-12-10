@@ -18,6 +18,7 @@
     <script src="script.js" defer></script>
     <link rel="stylesheet" href="pageswitch.css?v=2" />
     <script src="pageswitch.js?v=2" data-arrive="always"></script>
+    <link rel="stylesheet" href="footer.css?v=2" />
   </head>
   <body class="info-page x-privacy">
     <a class="skip-link" href="#main">Skip to content</a>
@@ -74,7 +75,7 @@
               <div>
                 <h2>How information is used</h2>
                 <p class="x-short">Account details power sign-in; an image is used only to prepare the analysis you asked for.</p>
-                <div class="x-detail"><div><p>The current experience uses account details to provide sign-in and account pages, and uses an uploaded image to prepare the requested analysis response. Saved reports support the history and progress views in the browser.</p><p>Do not upload a photo of another person unless you have their permission. Avoid including faces, documents, or other details that identify someone when they are not needed for your check-in.</p></div></div>
+                <div class="x-detail"><div><p>The current experience uses account details to provide sign-in and account pages, and uses an uploaded image to prepare the requested analysis response. Saved reports support the history view in the browser.</p><p>Do not upload a photo of another person unless you have their permission. Avoid including faces, documents, or other details that identify someone when they are not needed for your check-in.</p></div></div>
               </div>
             </section>
             <section class="x-clause" id="storage" data-clause>
@@ -90,7 +91,7 @@
               <div>
                 <h2>Your choices</h2>
                 <p class="x-short">You can skip the account and the upload, and clear local data any time.</p>
-                <div class="x-detail"><div><p>You can choose not to create an account or upload a photo. You can clear local site data through your browser settings, though that does not delete information held by connected services.</p><p>If you have questions about account or image handling, use the Contact page for the current prototype status. No public support email or connected message-delivery service is configured at this time.</p></div></div>
+                <div class="x-detail"><div><p>You can choose not to create an account or upload a photo. You can clear saved scans from Settings in your dashboard, or clear local site data through your browser settings. Neither deletes information held by connected services.</p><p>If you have questions about account or image handling, signed-in users can send a Privacy &amp; data report from Report a problem in the dashboard and follow its status. No public support email is configured at this time.</p></div></div>
               </div>
             </section>
             <section class="x-clause" id="changes" data-clause>
@@ -107,11 +108,47 @@
       </div>
     </main>
 
-    <footer class="site-footer">
-      <a class="brand brand-footer skinwise-brand" aria-label="SkinWise home" href="landing_page.html#top"><span class="skinwise-mark" aria-hidden="true"><img class="skinwise-wordmark" src="../assets/skinwise-logo.gif?v=4" alt="" /></span></a>
-      <p>Thoughtful skin check-ins, made simple.</p>
-      <nav class="footer-links" aria-label="Helpful links"><a href="about.html">About us</a><a href="privacy.html" aria-current="page">Privacy</a><a href="contact.html">Contact</a><a href="terms.html">Terms</a><a href="landing_page.html#top">Back to top ↑</a></nav>
-      <small>Skinwise is an informational concept and does not provide medical diagnosis or treatment.</small>
+    <footer class="site-footer sw-footer">
+      <div class="sw-footer-glow" aria-hidden="true"></div>
+      <div class="sw-footer-inner">
+        <div class="sw-footer-top">
+          <div class="sw-footer-brand">
+            <a class="sw-footer-logo" aria-label="SkinWise home" href="landing_page.html#top"><img src="../assets/skinwise-logo.gif?v=4" alt="" /></a>
+            <p>Thoughtful skin check-ins, made simple.</p>
+            <a class="sw-footer-cta" href="../User/dashboard.html#scan-start">
+              Start a free scan
+              <svg class="sw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </a>
+          </div>
+          <nav class="sw-footer-cols" aria-label="Footer">
+            <div>
+              <h4>Explore</h4>
+              <a href="landing_page.html#features">Features</a>
+              <a href="landing_page.html#how-it-works">How it works</a>
+              <a href="landing_page.html#insights">Your insights</a>
+              <a href="landing_page.html#shop">Product guide</a>
+            </div>
+            <div>
+              <h4>Company</h4>
+              <a href="about.html">About Us</a>
+              <a href="contact.html">Contact</a>
+              <a href="landing_page.html#faq">FAQ</a>
+            </div>
+            <div>
+              <h4>Legal</h4>
+              <a href="privacy.html" aria-current="page">Privacy</a>
+              <a href="terms.html">Terms</a>
+            </div>
+          </nav>
+        </div>
+        <div class="sw-footer-bottom">
+          <small>SkinWise is an informational concept and does not provide medical diagnosis or treatment.</small>
+          <span class="sw-footer-copy">© 2026 <i>|</i> Metro IT &amp; Japanese Language Center <i>|</i> Batch 15-G</span>
+          <a class="sw-footer-top-btn" href="#" aria-label="Back to top">
+            <svg class="sw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 7-7 7 7M12 19V5"/></svg>
+          </a>
+        </div>
+      </div>
     </footer>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>

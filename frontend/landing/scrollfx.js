@@ -42,9 +42,12 @@
 
   const SECTIONS = [
     ["main", "Start"],
+    ["#features", "Features"],
     ["#how-it-works", "How it works"],
+    ["#photo-tips", "Photo tips"],
     ["#insights", "Insights"],
     ["#shop", "Shop"],
+    ["#faq", "FAQ"],
     ["#about", "Join"],
   ].map(([sel, label]) => ({ target: document.querySelector(sel), label })).filter((s) => s.target);
 
