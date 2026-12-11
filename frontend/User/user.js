@@ -163,6 +163,74 @@
 
   syncDashboardPetWalkFrames();
 
+  function enableDashboardPetTips() {
+    const walker = $(".skinwise-pet-walker");
+    const explanation = $(".skinwise-pet-sprite--explaining", walker || document);
+    const tipBubble = $(".skinwise-pet-tip", walker || document);
+    if (!walker || !explanation || !tipBubble) return;
+
+    const tips = [
+      "Apply broad-spectrum SPF 30 or higher before going outdoors.",
+      "Patch test a new skincare product before using it widely.",
+      "A gentle cleanser is usually enough; avoid scrubbing irritated skin.",
+      "Moisturizer helps hold water in the skin, especially after washing.",
+      "Try one new skincare product at a time so you can notice how your skin responds.",
+      "Reapply sunscreen about every two hours while outdoors, and after swimming or sweating.",
+      "Avoid picking spots; it can irritate skin and leave marks."
+    ];
+    const explanationDurationMs = 5040;
+    const petCrossfadeMs = 260;
+    let lastTipIndex = -1;
+    let playNumber = 0;
+    let hideTipTimeout = 0;
+    let cleanupGifTimeout = 0;
+    let startAnimationFrame = 0;
+
+    walker.addEventListener("click", () => {
+      if (walker.disabled) return;
+      walker.disabled = true;
+
+      let tipIndex = Math.floor(Math.random() * tips.length);
+      if (tips.length > 1 && tipIndex === lastTipIndex) {
+        tipIndex = (tipIndex + 1 + Math.floor(Math.random() * (tips.length - 1))) % tips.length;
+      }
+      lastTipIndex = tipIndex;
+
+      const lane = walker.closest(".skinwise-pet-lane");
+      const tipSide = lane && walker.offsetLeft + walker.offsetWidth + 244 > lane.clientWidth ? "left" : "right";
+      const currentPlay = ++playNumber;
+      walker.classList.remove("is-explaining");
+      const beginExplanation = () => {
+        if (currentPlay !== playNumber) return;
+        explanation.removeAttribute("src");
+        startAnimationFrame = window.requestAnimationFrame(() => {
+          if (currentPlay !== playNumber) return;
+          tipBubble.textContent = tips[tipIndex];
+          walker.dataset.tipSide = tipSide;
+          explanation.src = new URL(explanation.dataset.src, document.baseURI).href;
+          walker.classList.add("is-explaining");
+          hideTipTimeout = window.setTimeout(() => {
+            if (currentPlay !== playNumber) return;
+            walker.classList.remove("is-explaining");
+            walker.removeAttribute("data-tip-side");
+            tipBubble.textContent = "";
+            cleanupGifTimeout = window.setTimeout(() => {
+              if (currentPlay === playNumber) {
+                explanation.removeAttribute("src");
+                walker.disabled = false;
+              }
+              cleanupGifTimeout = 0;
+            }, petCrossfadeMs);
+          }, explanationDurationMs);
+        });
+      };
+
+      beginExplanation();
+    });
+  }
+
+  enableDashboardPetTips();
+
   const dropdownRecords = [];
   const dropdownBySelect = new WeakMap();
   const reduceDropdownMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
