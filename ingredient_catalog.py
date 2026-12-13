@@ -37,6 +37,15 @@ INGREDIENT_TAGS: dict[str, dict] = {
             "broad-spectrum sunscreen", "broad spectrum", "sunscreen", "spf",
             "zinc oxide", "titanium dioxide", "avobenzone", "octocrylene",
             "homosalate", "tinosorb", "uvinul",
+            # INCI names of common EU/Asian UV filters
+            "butyl methoxydibenzoylmethane", "ethylhexyl methoxycinnamate",
+            "octinoxate", "octisalate", "ethylhexyl salicylate", "ethylhexyl triazone",
+            "diethylamino hydroxybenzoyl hexyl benzoate",
+            "bis-ethylhexyloxyphenol methoxyphenyl triazine",
+            "methylene bis-benzotriazolyl tetramethylbutylphenol",
+            "terephthalylidene dicamphor sulfonic acid", "drometrizole trisiloxane",
+            "phenylbenzimidazole sulfonic acid",
+            "methoxypropylamino cyclohexenylidene ethoxyethylcyanoacetate",
         ],
     },
     "azelaic-acid": {
@@ -49,7 +58,12 @@ INGREDIENT_TAGS: dict[str, dict] = {
     },
     "colloidal-oatmeal": {
         "name": "Colloidal oatmeal",
-        "search_terms": ["colloidal oatmeal", "avena sativa"],
+        # Colloidal oatmeal is oat kernel flour; oat seed water or oat extracts
+        # are different ingredients and are not matched.
+        "search_terms": [
+            "colloidal oatmeal", "avena sativa (oat) kernel flour",
+            "avena sativa kernel flour", "oat kernel flour",
+        ],
     },
     "retinol": {
         "name": "Retinol",

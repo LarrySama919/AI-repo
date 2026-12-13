@@ -24,7 +24,8 @@ class IngredientCatalogTests(unittest.TestCase):
             "broad spectrum sunscreen spf 30+": "sunscreen",
             "Ceramides": "ceramides",
             "ceramide": "ceramides",
-            "Avena Sativa": "colloidal-oatmeal",
+            "Avena Sativa (Oat) Kernel Flour": "colloidal-oatmeal",
+            "Avena Sativa": None,
             "retinaldehyde": "retinol",
             "zinc PCA": None,
         }
@@ -37,6 +38,13 @@ class IngredientCatalogTests(unittest.TestCase):
         self.assertEqual(
             set(catalog.detect_tags(text)),
             {"ceramides", "colloidal-oatmeal", "sunscreen", "retinol"},
+        )
+
+    def test_oat_water_is_not_colloidal_oatmeal_and_eu_filters_are_sunscreen(self):
+        self.assertEqual(catalog.detect_tags("Avena Sativa (Oat) Seed Water, Glycerin"), [])
+        self.assertEqual(
+            catalog.detect_tags("Water, Ethylhexyl Triazone, Bis-Ethylhexyloxyphenol Methoxyphenyl Triazine"),
+            ["sunscreen"],
         )
 
     def test_bha_preservative_is_not_read_as_salicylic_acid(self):
