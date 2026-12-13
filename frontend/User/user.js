@@ -1,6 +1,10 @@
 /* Skinwise user dashboard */
 (async () => {
-  if (!await window.skinwiseSession.open("user")) return;
+  // The session check runs alongside setup instead of gating it, so the page
+  // never sits blank while it waits. open() sends the visitor to sign in if
+  // the session turns out to be invalid, and every API call is checked by the
+  // server either way.
+  window.skinwiseSession.open("user");
   const $ = (s, c = document) => c.querySelector(s);
   const $$ = (s, c = document) => [...c.querySelectorAll(s)];
   const noAnimation = { kill() {}, progress() { return this; } };
@@ -42,8 +46,34 @@
     window.location.replace("../login/login.html");
     return;
   }
-  // Saved analyses loaded from /api/me/scans; see loadScans().
-  let scansCache = [];
+  // Saved analyses loaded from /api/me/scans; see loadScans(). The last
+  // payload is kept in sessionStorage per user, so coming back to the
+  // dashboard shows the numbers at once while a fresh copy loads.
+  const SCANS_SNAPSHOT_KEY = `skinwise.scans.v1.${auth.user.id ?? auth.user.email}`;
+  const scansSnapshot = readScansSnapshot();
+  let scansCache = scansSnapshot || [];
+  let scansLoaded = Boolean(scansSnapshot);
+
+  function readScansSnapshot() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(SCANS_SNAPSHOT_KEY) || "null");
+      return Array.isArray(saved?.scans) ? saved.scans : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function writeScansSnapshot() {
+    try {
+      // Only server-saved scans, and never photo thumbnails.
+      const scans = scansCache
+        .filter((scan) => isStoredScanId(scan.id))
+        .map(({ photoThumbnail, ...scan }) => scan);
+      sessionStorage.setItem(SCANS_SNAPSHOT_KEY, JSON.stringify({ savedAt: Date.now(), scans }));
+    } catch {
+      // Storage full or blocked: the dashboard still works, just without the instant view.
+    }
+  }
 
   function initialsFor(name) {
     const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -71,7 +101,8 @@
     while (slots.length) {
       await Promise.all(
         slots.map(async (slot) => {
-          const res = await fetch(slot.dataset.include, { cache: "no-store" });
+          // Partials carry a ?v= version, so the normal HTTP cache is safe here.
+          const res = await fetch(slot.dataset.include);
           if (!res.ok) throw new Error("Could not load " + slot.dataset.include);
           slot.outerHTML = await res.text();
         })
@@ -931,9 +962,11 @@
   let viewTween = null;
   const viewHistory = [];
 
-  function animateViewIn(view) {
-    const cards = $$("[data-anim='card']", view);
-    const heading = view.querySelector(".view-head");
+  // firstPaint: the view is already on screen from the page markup, so do not
+  // hide and fade its heading and cards back in; only animate the data.
+  function animateViewIn(view, { firstPaint = false } = {}) {
+    const cards = firstPaint ? [] : $$("[data-anim='card']", view);
+    const heading = firstPaint ? null : view.querySelector(".view-head");
     if (heading) {
       gsap.fromTo(
         heading,
@@ -1658,6 +1691,97 @@
   let productCategoryRequestId = 0;
   let productCatalog = [];
 
+  // Canonical ingredient tags (ingredient_catalog.py via /api/ingredient-tags).
+  // Scan-result ingredients link to the Product Guide through these search
+  // terms, so "Ceramides" also finds "Ceramide NP" and "BHA" finds salicylic acid.
+  const ingredientKey = (value) => String(value || "").toLocaleLowerCase().replace(/[\s\-_]+/g, " ").trim();
+  let ingredientTags = [];
+  let ingredientTagsRequest = null;
+  const linkedIngredientTerms = new Map();
+
+  function loadIngredientTags() {
+    if (!ingredientTagsRequest) {
+      ingredientTagsRequest = fetch(productApiUrl("/api/ingredient-tags"), { cache: "no-store" })
+        .then((response) => (response.ok ? response.json() : { ingredients: [] }))
+        .then((result) => {
+          ingredientTags = Array.isArray(result.ingredients) ? result.ingredients : [];
+          if (currentView === "products") renderFilteredProducts();
+        })
+        .catch(() => { ingredientTagsRequest = null; });
+    }
+    return ingredientTagsRequest;
+  }
+
+  function ingredientEntryFor(value) {
+    const key = ingredientKey(value);
+    if (!key) return null;
+    const tag = ingredientTags.find((entry) => [entry.tag, entry.name, ...(entry.search_terms || [])]
+      .some((alias) => ingredientKey(alias) === key));
+    if (tag) return { name: tag.name, terms: tag.search_terms || [tag.name] };
+    const linked = linkedIngredientTerms.get(key);
+    return linked || null;
+  }
+
+  function ingredientTermPattern(term) {
+    const parts = ingredientKey(term).split(" ").filter(Boolean)
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    return parts.length ? new RegExp(`(^|[^a-z0-9])${parts.join("[\\s\\-_]*")}`, "i") : null;
+  }
+
+  function productMatchesIngredient(product, terms) {
+    const text = [product.product_name, product.ingredients, product.key_ingredients]
+      .filter(Boolean).join(" ");
+    return terms.some((term) => ingredientTermPattern(term)?.test(text));
+  }
+
+  function formatKeyIngredients(value) {
+    if (typeof value !== "string" || !value.trim().startsWith("[")) return value || "";
+    try {
+      const list = JSON.parse(value);
+      return Array.isArray(list) ? list.filter(Boolean).join(", ") : value;
+    } catch {
+      return value;
+    }
+  }
+
+  function openProductGuideForIngredient(recommendation) {
+    const name = String(recommendation?.ingredient || "").trim();
+    if (!name) return;
+    const terms = Array.isArray(recommendation.search_terms) && recommendation.search_terms.length
+      ? recommendation.search_terms.map(String) : [name];
+    linkedIngredientTerms.set(ingredientKey(name), { name, terms });
+    const openDetail = document.querySelector("#history-detail:not([hidden]) [data-close-history-detail]");
+    if (openDetail) openDetail.click();
+    productIngredientSearch.value = name;
+    activeProductCategoryId = "all";
+    switchView("products");
+  }
+
+  function createIngredientCard(recommendation, fallbackName) {
+    const card = document.createElement("article");
+    card.className = "analysis-product";
+    const content = document.createElement("div");
+    content.className = "analysis-product-content";
+    const category = document.createElement("span");
+    category.textContent = "Ingredient";
+    const name = document.createElement("h4");
+    name.textContent = String(recommendation.ingredient || fallbackName);
+    const description = document.createElement("p");
+    description.textContent = String(recommendation.why || "General ingredient information.");
+    content.append(category, name, description);
+    card.append(content);
+    if (String(recommendation.ingredient || "").trim()) {
+      const link = document.createElement("button");
+      link.type = "button";
+      link.className = "analysis-product-link";
+      link.textContent = "Find in Product Guide";
+      link.setAttribute("aria-label", `Find products with ${recommendation.ingredient} in the Product Guide`);
+      link.addEventListener("click", () => openProductGuideForIngredient(recommendation));
+      card.append(link);
+    }
+    return card;
+  }
+
   function productApiError(response, result, section) {
     if (response.status === 404) {
       return new Error(
@@ -1797,6 +1921,8 @@
   function renderFilteredProducts() {
     const query = productIngredientSearch.value.trim().toLocaleLowerCase();
     productSearchClear.hidden = !query;
+    // A known ingredient (or alias) matches every name products use for it.
+    const ingredientMatch = query ? ingredientEntryFor(query) : null;
     const filtered = productCatalog.filter((product) => {
       const categoryMatches = activeProductCategoryId === "all"
         || String(product.category_id) === activeProductCategoryId;
@@ -1804,8 +1930,18 @@
         product.product_name, product.category, product.description,
         product.ingredients, product.key_ingredients, product.brand,
       ].filter(Boolean).join(" ").toLocaleLowerCase();
-      return categoryMatches && (!query || searchable.includes(query));
+      return categoryMatches && (!query || searchable.includes(query)
+        || Boolean(ingredientMatch && productMatchesIngredient(product, ingredientMatch.terms)));
     });
+    const emptyTitle = productEmptyState.querySelector("strong");
+    const emptyText = productEmptyState.querySelector("p");
+    if (ingredientMatch && !filtered.length) {
+      emptyTitle.textContent = `No products yet for ${ingredientMatch.name}`;
+      emptyText.textContent = "The guide has no products with this ingredient yet. Reset the filters to browse everything, or check back later.";
+    } else {
+      emptyTitle.textContent = "No matching products";
+      emptyText.textContent = "Try another search or category, or reset your filters to browse the full guide.";
+    }
     renderProductResults(filtered);
     const categoryLabel = activeProductCategoryId === "all"
       ? "all categories"
@@ -1851,6 +1987,7 @@
 
   async function loadProductCategories({ quiet = false } = {}) {
     const requestId = ++productCategoryRequestId;
+    loadIngredientTags();
     if (!quiet) {
       productCategoryGrid.innerHTML = skeletonHTML("chip", 6);
       showProductLoading("Loading product categories");
@@ -1900,7 +2037,7 @@
         return (Array.isArray(result.products) ? result.products : []).map((product) => ({
           ...product,
           category_id: category.category_id,
-          key_ingredients: product.ingredients || "",
+          key_ingredients: formatKeyIngredients(product.key_ingredients) || product.ingredients || "",
         }));
       }));
       if (!quiet) await waitForProductLoader(startedAt);
@@ -2747,19 +2884,7 @@
       : [];
     const recommendedIngredients = availableRecommendations;
     recommendedIngredients.forEach((recommendation) => {
-      const card = document.createElement("article");
-      card.className = "analysis-product";
-      const content = document.createElement("div");
-      content.className = "analysis-product-content";
-      const category = document.createElement("span");
-      category.textContent = "Ingredient";
-      const name = document.createElement("h4");
-      name.textContent = recommendation.ingredient || "Skincare ingredient";
-      const description = document.createElement("p");
-      description.textContent = recommendation.why || "General ingredient information.";
-      content.append(category, name, description);
-      card.append(content);
-      productContainer.append(card);
+      productContainer.append(createIngredientCard(recommendation, "Skincare ingredient"));
     });
     refreshAnalysisProductCarousel();
     $("#product-results-title").hidden = recommendedIngredients.length === 0;
@@ -2832,7 +2957,9 @@
       productTitle: recommendedIngredients.length ? $("#product-results-title").textContent : "",
       ingredients: availableRecommendations.map((recommendation) => ({
         ingredient: recommendation.ingredient || "",
-        why: recommendation.why || ""
+        why: recommendation.why || "",
+        tag: recommendation.tag || "",
+        search_terms: Array.isArray(recommendation.search_terms) ? recommendation.search_terms : []
       })),
       productDisclaimer: availableRecommendations.length
         ? predictionResult.recommendation_disclaimer || "Ingredient information is general and non-medical, not a diagnosis or treatment plan."
@@ -2903,30 +3030,47 @@
   }
 
   const scanSkeletonTargets = () => ["#pulse-total", "#pulse-latest", "#pulse-last", "#trend-body", "#mix-wrap", "#find-list", "#dashboard-scan-count"].map((sel) => $(sel));
+  // Overview data slots start as .is-pending in dashboard.html (see skeleton.css).
+  const clearPendingSlots = () => scanSkeletonTargets().forEach((el) => el?.classList.remove("is-pending"));
+
+  // Fast responses should never flash a skeleton, so it only appears once a
+  // fresh fetch has taken longer than this.
+  const SKELETON_DELAY_MS = 120;
 
   async function loadScans() {
-    if (!scansCache.length) {
-      const list = $("#history-list");
-      if (list) {
-        list.innerHTML = skeletonHTML("history", 4);
-        list.setAttribute("aria-busy", "true");
-      }
-      const historyNav = $("#history-pagination");
-      if (historyNav) historyNav.hidden = true;
-      setSkeleton(scanSkeletonTargets(), true);
+    let skeletonTimer = 0;
+    if (!scansLoaded) {
+      // No cached copy to show: wait briefly before showing placeholders.
+      skeletonTimer = setTimeout(() => {
+        skeletonTimer = 0;
+        const list = $("#history-list");
+        if (list) {
+          list.innerHTML = skeletonHTML("history", 4);
+          list.setAttribute("aria-busy", "true");
+        }
+        const historyNav = $("#history-pagination");
+        if (historyNav) historyNav.hidden = true;
+        setSkeleton(scanSkeletonTargets(), true);
+      }, SKELETON_DELAY_MS);
     }
     try {
       const response = await fetch("/api/me/scans", { headers: authHeaders(), cache: "no-store" });
       if (response.status === 401) return window.skinwiseSession.logout();
       if (!response.ok) throw new Error();
       const data = await response.json();
+      clearTimeout(skeletonTimer);
       const unsaved = scansCache.filter((scan) => !isStoredScanId(scan.id));
       scansCache = [...unsaved, ...(Array.isArray(data.scans) ? data.scans : [])];
+      scansLoaded = true;
+      writeScansSnapshot();
     } catch {
       toast("Your saved analyses could not be loaded. Reload to try again.");
+    } finally {
+      clearTimeout(skeletonTimer);
+      clearPendingSlots();
+      setSkeleton(scanSkeletonTargets(), false);
+      $("#history-list")?.removeAttribute("aria-busy");
     }
-    setSkeleton(scanSkeletonTargets(), false);
-    $("#history-list")?.removeAttribute("aria-busy");
     renderScanViews();
   }
 
@@ -2964,6 +3108,7 @@
       const data = await response.json();
       if (data.scan) {
         replaceCachedScan(data.scan);
+        writeScansSnapshot();
         renderScanViews();
       }
     } catch {
@@ -3500,19 +3645,9 @@
     const productTitle = $("#product-results-title");
     const productDisclaimer = $("#product-disclaimer");
     ingredients.forEach((recommendation) => {
-      const card = document.createElement("article");
-      card.className = "analysis-product";
-      const category = document.createElement("span");
-      category.textContent = "Ingredient";
-      const name = document.createElement("h4");
-      name.textContent = String(recommendation.ingredient || "Skincare ingredient");
-      const description = document.createElement("p");
-      description.textContent = String(recommendation.why || "General ingredient information.");
-      const content = document.createElement("div");
-      content.className = "analysis-product-content";
-      content.append(category, name, description);
-      card.append(content);
-      productContainer.append(card);
+      if (recommendation && typeof recommendation === "object") {
+        productContainer.append(createIngredientCard(recommendation, "Skincare ingredient"));
+      }
     });
     refreshAnalysisProductCarousel();
     productTitle.textContent = ingredients.length ? (entry.productTitle || "Ingredients to look for") : "";
@@ -3612,7 +3747,12 @@
     event.preventDefault();
     openHistoryResult(Number(item.dataset.historyIndex));
   });
-  renderHistory();
+  // With a cached copy, draw the real numbers now; without one, leave the
+  // markup as is so the empty state does not flash before data arrives.
+  if (scansLoaded) {
+    clearPendingSlots();
+    renderScanViews();
+  }
   loadScans();
   setupPhotoPrivacySetting();
 
@@ -3669,7 +3809,8 @@
   // Components are already in the DOM by this point, so run immediately
   // rather than waiting for the window load event.
   (function enter() {
-    gsap.fromTo(".topbar", { y: -18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, delay: 0.1, ease: "power3.out" });
+    // The top bar and overview are painted from the page markup, so they get
+    // no entrance fade here: hiding them again would cause a pop-in.
     const initial = location.hash.replace("#", "");
     if (initial === "scan-start") beginScan();
     else if (initial === "progress") switchView("history");
@@ -3680,7 +3821,7 @@
     }
     else if (initial.startsWith("product-")) openProduct(initial.slice(8));
     else if (initial && initial !== "overview" && $("#view-" + initial)) switchView(initial);
-    else animateViewIn($("#view-overview"));
+    else animateViewIn($("#view-overview"), { firstPaint: true });
   })();
 
   window.skinwiseReady = true;

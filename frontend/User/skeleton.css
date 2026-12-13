@@ -17,7 +17,8 @@ html[data-theme="dark"] {
 /* background-attachment: fixed keeps every placeholder on one shared sweep,
    so the shine travels across the page as a single band instead of per item. */
 .sk,
-.is-sk::after {
+.is-sk::after,
+.is-pending::after {
   background-color: var(--sk-base);
   background-image: linear-gradient(100deg, transparent 0%, transparent 38%, var(--sk-tint) 45%, var(--sk-hi) 50%, var(--sk-tint) 55%, transparent 62%, transparent 100%);
   background-size: 200vw 100%;
@@ -50,6 +51,18 @@ html[data-theme="dark"] {
 .is-sk::after { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: 10px; }
 span.is-sk, strong.is-sk { display: inline-block; min-width: 56px; }
 
+/* a data slot in the page markup that has no data yet. Its placeholder text
+   is hidden at once, and the shimmer only fades in after 120ms, so a fast
+   load (or cached data) never flashes it. user.js removes .is-pending. */
+.is-pending { position: relative; color: transparent !important; pointer-events: none; user-select: none; }
+.is-pending > * { visibility: hidden; }
+.is-pending::after {
+  content: ""; position: absolute; inset: 0; z-index: 2; border-radius: 10px; opacity: 0;
+  animation: sk-sweep 1.6s cubic-bezier(.45, 0, .55, 1) infinite, sk-show 1ms linear 120ms forwards;
+}
+strong.is-pending { display: inline-block; min-width: 56px; }
+@keyframes sk-show { to { opacity: 1; } }
+
 /* ---------- shapes per list ---------- */
 /* history timeline */
 .tl-item.sk-card .tl-dot { border-color: var(--sk-base); box-shadow: none; }
@@ -75,5 +88,6 @@ span.is-sk, strong.is-sk { display: inline-block; min-width: 56px; }
 
 @media (prefers-reduced-motion: reduce) {
   .sk, .is-sk::after { animation: none; background-image: none; }
+  .is-pending::after { animation: sk-show 1ms linear 120ms forwards; background-image: none; }
   .sk-card { animation: none; }
 }

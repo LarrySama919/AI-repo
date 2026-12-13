@@ -15,7 +15,9 @@ Skinwise is an educational skin and hair image analysis web application. A brows
 | Admin interface | `frontend/Admin/` | Admin dashboard that calls the protected admin API endpoints. |
 | Model training | `train_model.py`, `train_cosmetic_model.py`, `train_hair_model.py` | Prepare, train, evaluate, and save the three model artifacts and their metadata. |
 | Data exploration | `eda.py`, `create_image_dataset_csvs.py` | HAM10000 and optional Amazon Beauty exploratory analysis; generate CSV indexes for image datasets. |
-| Product catalog | `skincare_products.json` | Local label-to-concern and sample product mappings used by skin analysis. |
+| Product Guide catalog | TiDB `products` and `product_categories` tables; `product_catalog_seed.sql` | Products shown in the User Product Guide and managed in Admin. `key_ingredients` (JSON) holds canonical ingredient names. |
+| Ingredient tags | `ingredient_catalog.py` | One canonical tag, display name and list of search terms (aliases such as nicotinamide, BHA, Ceramide NP, Avena Sativa, SPF) for each ingredient the facial skin model recommends. Shared by scan results, `/api/products` and Admin. |
+| Legacy demo catalog | `skincare_products.json` | Old concern-tagged demo products. Not read by the API; only `scripts/update_skincare_catalog.py` uses it. |
 
 ## Datasets and what uses them
 
@@ -48,7 +50,7 @@ Skinwise is an educational skin and hair image analysis web application. A brows
 ### Other analysis data
 
 - `eda.py` can optionally download/use the Amazon Reviews 2023 `All_Beauty` product/review data through Hugging Face datasets for exploratory charts and summaries. It is not locally bundled, not an image classifier dataset, and is not connected to live product recommendations.
-- `skincare_products.json` is a small local demonstration catalog, not the Amazon dataset.
+- `skincare_products.json` is a small legacy demonstration catalog, not the Amazon dataset, and is no longer read by the API. The live Product Guide comes from TiDB.
 
 ## Training flow
 
@@ -63,8 +65,16 @@ Skinwise is an educational skin and hair image analysis web application. A brows
 2. For hair mode, the browser posts multipart image data and mode `hair` to `POST /api/predict`. For skin, it posts to `POST /api/analyze-skin` with mode `skincare` or `condition`.
 3. The API reads the image, converts it to RGB, resizes to 128×128, scales pixels to `[0,1]`, and adds a batch dimension. The serialized models contain their own MobileNet rescaling where applicable.
 4. The selected Keras model returns class scores. The API picks the largest score. Cosmetic predictions are accepted only when the score meets the calibrated threshold; otherwise the displayed class becomes `unknown` while the candidate is retained. Lesion predictions are marked Unknown/uncertain because no disease threshold is currently bundled. Hair predictions currently return the highest-scoring class without an OOD threshold.
-5. `/api/analyze-skin` runs both lesion and cosmetic models. It flags lesion candidates `mel`, `bcc`, or `akiec` for professional review and suppresses product tips/recommendations in condition mode, for uncertain cosmetic output, or for those lesion candidates. Otherwise it maps the cosmetic label to general tips and matching entries in `skincare_products.json`.
+5. `/api/analyze-skin` runs both lesion and cosmetic models. It flags lesion candidates `mel`, `bcc`, or `akiec` for professional review and suppresses product tips/recommendations in condition mode, for uncertain cosmetic output, or for those lesion candidates. Otherwise it maps the cosmetic label to general tips and ingredient guidance from `_INGREDIENT_GUIDANCE` in `main.py`. Each ingredient carries a canonical `tag` and `search_terms` from `ingredient_catalog.py`. Hair, nail and skin-mark results return no ingredients.
 6. The dashboard displays the response and saves scan summaries in browser `localStorage` under `skinwise.scans`. This history is device/browser-local; scan images and history are not currently persisted to TiDB.
+
+## Runtime flow: ingredient to Product Guide
+
+1. A skincare scan result shows ingredient cards. Each card is a button; saved scans in History show the same buttons.
+2. Clicking one opens the Product Guide with All categories and filters products whose name, `full_ingredients` or `key_ingredients` contain any of that ingredient's search terms (matched at the start of a word, ignoring case, spaces and hyphens).
+3. Typing an ingredient name or alias in the Product Guide search box uses the same search terms.
+4. When nothing matches, the guide says "No products yet for <ingredient>".
+5. Admin product create/edit stores key ingredients with canonical names and adds canonical ingredients found in the full ingredient list. `scripts/backfill_key_ingredients.py` applies the same rule to existing products (dry run by default).
 
 ## Runtime flow: accounts and staff
 
@@ -81,7 +91,9 @@ The repository does not automatically create or migrate database tables. The con
 | `GET /` | API/model load status. |
 | `GET /api/health/database` | Read-only TiDB/TLS health check. |
 | `POST /api/auth/register`, `POST /api/auth/login` | Account creation and login. |
-| `POST /api/analyze-skin` | Combined skin-condition and cosmetic analysis, tips, optional catalog matches. |
+| `POST /api/analyze-skin` | Combined skin-condition and cosmetic analysis, tips, ingredient guidance with Product Guide tags. |
+| `GET /api/product-categories`, `GET /api/products` | Product Guide categories and products. `?ingredient=` accepts a tag, name or alias and matches every search term for it. |
+| `GET /api/ingredient-tags` | Canonical ingredient tags and their search terms. |
 | `POST /api/predict` | Single condition, skincare, or hair classifier prediction. |
 | `/api/admin/*` | Protected admin management and reporting. |
 

@@ -23,6 +23,7 @@ from database import (
     check_database,
 )
 from admin_api import app as admin_api_app, require_admin
+from ingredient_catalog import all_ingredient_tags, ingredient_tag_payload, search_terms_for, tag_for
 from user_api import optional_user, record_analysis, router as user_router, store_scan_image
 
 logger = logging.getLogger(__name__)
@@ -345,11 +346,23 @@ _INGREDIENT_GUIDANCE = {
 }
 
 
-def _ingredient_recommendations(label: str) -> list[dict[str, str]]:
-    return [
-        {"ingredient": name, "why": reason}
-        for name, reason in _INGREDIENT_GUIDANCE.get(label.strip().casefold(), [])
-    ]
+def _ingredient_recommendations(label: str) -> list[dict]:
+    """Ingredient guidance for a cosmetic label.
+
+    Each item keeps the original "ingredient" and "why" fields and adds the
+    canonical "tag" and "search_terms" the Product Guide uses to find matching
+    products (see ingredient_catalog.py).
+    """
+    recommendations = []
+    for name, reason in _INGREDIENT_GUIDANCE.get(label.strip().casefold(), []):
+        tag = tag_for(name)
+        item = {"ingredient": name, "why": reason}
+        if tag is not None:
+            payload = ingredient_tag_payload(tag)
+            item["tag"] = payload["tag"]
+            item["search_terms"] = payload["search_terms"]
+        recommendations.append(item)
+    return recommendations
 
 
 def _skincare_tips(label: str) -> list[str]:
@@ -597,6 +610,12 @@ async def predict_skin(
         logger.exception("Image prediction failed.")
         raise HTTPException(status_code=503, detail="Image analysis could not be completed.") from None
 
+@app.get("/api/ingredient-tags")
+def get_ingredient_tags():
+    """Canonical ingredient tags and the search terms the Product Guide matches."""
+    return {"ingredients": all_ingredient_tags()}
+
+
 @app.get("/api/product-categories")
 def get_product_categories():
     """Return the shared catalog categories used by the Admin dashboard."""
@@ -636,16 +655,23 @@ def get_category_products(
                     conditions.append("c.category_id = %s")
                     parameters.append(category_id)
                 if ingredient is not None:
-                    ingredient_pattern = f"%{ingredient.strip()}%"
-                    conditions.append(
-                        "(LOWER(COALESCE(p.full_ingredients, '')) LIKE LOWER(%s) "
-                        "OR LOWER(CAST(p.key_ingredients AS CHAR)) LIKE LOWER(%s))"
-                    )
-                    parameters.extend((ingredient_pattern, ingredient_pattern))
+                    # A canonical tag, display name or alias expands to every
+                    # name products use for that ingredient.
+                    terms = search_terms_for(ingredient) or [ingredient.strip()]
+                    term_conditions = []
+                    for term in terms:
+                        ingredient_pattern = f"%{term}%"
+                        term_conditions.append(
+                            "LOWER(COALESCE(p.full_ingredients, '')) LIKE LOWER(%s) "
+                            "OR LOWER(COALESCE(CAST(p.key_ingredients AS CHAR), '')) LIKE LOWER(%s)"
+                        )
+                        parameters.extend((ingredient_pattern, ingredient_pattern))
+                    conditions.append("(" + " OR ".join(term_conditions) + ")")
                 cursor.execute(
                     "SELECT p.product_id, p.product_name, p.brand, c.category_name AS category, "
                     "p.description, COALESCE(NULLIF(p.full_ingredients, ''), "
-                    "CAST(p.key_ingredients AS CHAR)) AS ingredients, p.image_path "
+                    "CAST(p.key_ingredients AS CHAR)) AS ingredients, "
+                    "CAST(p.key_ingredients AS CHAR) AS key_ingredients, p.image_path "
                     "FROM product_categories c JOIN products p ON p.category_id = c.category_id "
                     f"WHERE {' AND '.join(conditions)} "
                     "ORDER BY p.product_name, p.product_id",

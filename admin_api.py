@@ -26,6 +26,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from dotenv import load_dotenv
 
 from database import _auth_token_secret, database_connection
+from ingredient_catalog import canonical_key_ingredients
 from user_api import _cloudinary_settings, _cloudinary_signature, fetch_scan_image
 
 logger = logging.getLogger(__name__)
@@ -243,12 +244,21 @@ def restore_product_review(review_id: int, moderator_id: int) -> bool:
     return changed
 
 
-def _normalize_key_ingredients(value: str | list[str] | None) -> list[str]:
+def _normalize_key_ingredients(
+    value: str | list[str] | None, full_ingredients: str | None = None
+) -> list[str]:
+    """Split key ingredients and use the canonical names scan results link to.
+
+    See ingredient_catalog.canonical_key_ingredients: known names are written
+    in canonical form, aliases gain their canonical name, and canonical
+    ingredients found in the full ingredient list are added.
+    """
     if isinstance(value, str):
         ingredients = value.replace(",", "\n").splitlines()
     else:
         ingredients = value or []
-    return [ingredient.strip() for ingredient in ingredients if ingredient.strip()]
+    cleaned = [ingredient.strip() for ingredient in ingredients if ingredient.strip()]
+    return canonical_key_ingredients(cleaned, full_ingredients)
 
 
 class ProductCreate(BaseModel):
@@ -1290,7 +1300,7 @@ def admin_create_product(product: ProductCreate, admin: dict = Depends(require_a
         if not product_name:
             raise HTTPException(status_code=422, detail="Product name cannot be blank.")
         brand = (product.brand or "").strip() or None
-        key_ingredients = _normalize_key_ingredients(product.key_ingredients)
+        key_ingredients = _normalize_key_ingredients(product.key_ingredients, product.ingredients)
         category = product.category.strip()
         if not category:
             raise HTTPException(status_code=422, detail="Product category cannot be blank.")
@@ -1340,8 +1350,14 @@ def admin_update_product(
             raise HTTPException(status_code=422, detail="Product name cannot be blank.")
     if "brand" in changes and changes["brand"] is not None:
         changes["brand"] = changes["brand"].strip() or None
-    if "key_ingredients" in changes and changes["key_ingredients"] is not None:
-        key_ingredients = _normalize_key_ingredients(changes["key_ingredients"])
+    if "key_ingredients" in changes and (
+        changes["key_ingredients"] is not None or changes.get("ingredients")
+    ):
+        # Admin's form sends both fields; canonical ingredients found in the
+        # full list are kept even when the key ingredient box is left empty.
+        key_ingredients = _normalize_key_ingredients(
+            changes["key_ingredients"], changes.get("ingredients")
+        )
         changes["key_ingredients"] = json.dumps(key_ingredients) if key_ingredients else None
     if "category" in changes:
         if changes["category"] is None or not changes["category"].strip():

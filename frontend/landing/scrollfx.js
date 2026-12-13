@@ -46,9 +46,9 @@
     ["#how-it-works", "How it works"],
     ["#photo-tips", "Photo tips"],
     ["#insights", "Insights"],
-    ["#shop", "Shop"],
+    ["#shop", "Product guide"],
     ["#faq", "FAQ"],
-    ["#about", "Join"],
+    ["#join", "Join"],
   ].map(([sel, label]) => ({ target: document.querySelector(sel), label })).filter((s) => s.target);
 
   const nodes = SECTIONS.map((s, i) => {
@@ -82,8 +82,20 @@
       const abs = n.target.getBoundingClientRect().top + window.scrollY;
       n.top = Math.min(scrollable, Math.max(0, Math.round(abs - (n.target.matches("main") ? 0 : 72))));
       const f = scrollable ? n.top / scrollable : 0;
-      n.btn.style.top = `${gripBase + travel * f}px`;
+      n.y = gripBase + travel * f;
+      n.btn.style.top = `${n.y}px`;
     });
+    // Dots stay on their real section, but labels are nudged apart so
+    // sections that sit close together on the page never overlap.
+    const GAP = 26;
+    let prev = -Infinity;
+    const ys = nodes.map((n) => (prev = Math.max(n.y, prev + GAP)));
+    const floor = gripBase + travel;
+    for (let i = ys.length - 1, next = Infinity; i >= 0; i--) {
+      ys[i] = Math.min(ys[i], floor, next - GAP);
+      next = ys[i];
+    }
+    nodes.forEach((n, i) => n.btn.style.setProperty("--label-shift", `${Math.round(ys[i] - n.y)}px`));
   };
 
   // ── Particles ───────────────────────────────────────────────────────

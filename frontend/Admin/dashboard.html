@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <script src="../session.js?v=20261203-session-timeout-v1"></script>
+  <script src="../session.js?v=20261213-scan-cache1"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#F7F6F0" />
@@ -518,6 +518,7 @@
         <label class="form-field form-field-wide">Description<textarea name="description" rows="3" maxlength="500" required></textarea></label>
         <label class="form-field form-field-wide">Full ingredients<textarea name="fullIngredients" rows="3" maxlength="4000" placeholder="Enter the complete ingredients listed on the product label"></textarea></label>
         <label class="form-field form-field-wide">Key ingredients<textarea name="keyIngredients" rows="3" placeholder="e.g. niacinamide, zinc PCA"></textarea><small>Separate ingredients with commas or new lines.</small></label>
+        <div class="form-field form-field-wide ingredient-tag-picks" id="product-ingredient-tags" hidden><small>Ingredients scan results link to. Select one to add it; ingredients in the full list are added when you save.</small><div class="ingredient-tag-pick-list" role="group" aria-label="Add a scan-linked key ingredient"></div></div>
         <label class="form-field form-field-wide" id="product-category-field" hidden>Category<select name="category"></select></label>
         <label class="form-field form-field-wide">Product status<select name="status"><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
         <label class="form-field form-field-wide">Suitable for skin concerns<input name="skinConditions" type="text" maxlength="120" placeholder="e.g. dry, sensitive, or acne-prone skin" /><small>Describe the intended skin type or concern; avoid medical treatment claims.</small></label>

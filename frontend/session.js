@@ -14,6 +14,14 @@ window.skinwiseSession = (() => {
       storage.removeItem(key);
       storage.removeItem("skinwise.user");
     }
+    // Drop cached dashboard data so the next account on this tab never sees it.
+    try {
+      for (const name of Object.keys(sessionStorage)) {
+        if (name.startsWith("skinwise.scans.")) sessionStorage.removeItem(name);
+      }
+    } catch {
+      // Storage blocked: nothing was cached.
+    }
     location.replace(loginUrl(continueToScan));
   }
 
