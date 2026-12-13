@@ -1,6 +1,10 @@
 /* Skinwise user dashboard */
 (async () => {
-  if (!await window.skinwiseSession.open("user")) return;
+  // The session check runs alongside setup instead of gating it, so the page
+  // never sits blank while it waits. open() sends the visitor to sign in if
+  // the session turns out to be invalid, and every API call is checked by the
+  // server either way.
+  window.skinwiseSession.open("user");
   const $ = (s, c = document) => c.querySelector(s);
   const $$ = (s, c = document) => [...c.querySelectorAll(s)];
   const noAnimation = { kill() {}, progress() { return this; } };
@@ -42,8 +46,34 @@
     window.location.replace("../login/login.html");
     return;
   }
-  // Saved analyses loaded from /api/me/scans; see loadScans().
-  let scansCache = [];
+  // Saved analyses loaded from /api/me/scans; see loadScans(). The last
+  // payload is kept in sessionStorage per user, so coming back to the
+  // dashboard shows the numbers at once while a fresh copy loads.
+  const SCANS_SNAPSHOT_KEY = `skinwise.scans.v1.${auth.user.id ?? auth.user.email}`;
+  const scansSnapshot = readScansSnapshot();
+  let scansCache = scansSnapshot || [];
+  let scansLoaded = Boolean(scansSnapshot);
+
+  function readScansSnapshot() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(SCANS_SNAPSHOT_KEY) || "null");
+      return Array.isArray(saved?.scans) ? saved.scans : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function writeScansSnapshot() {
+    try {
+      // Only server-saved scans, and never photo thumbnails.
+      const scans = scansCache
+        .filter((scan) => isStoredScanId(scan.id))
+        .map(({ photoThumbnail, ...scan }) => scan);
+      sessionStorage.setItem(SCANS_SNAPSHOT_KEY, JSON.stringify({ savedAt: Date.now(), scans }));
+    } catch {
+      // Storage full or blocked: the dashboard still works, just without the instant view.
+    }
+  }
 
   function initialsFor(name) {
     const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -71,7 +101,8 @@
     while (slots.length) {
       await Promise.all(
         slots.map(async (slot) => {
-          const res = await fetch(slot.dataset.include, { cache: "no-store" });
+          // Partials carry a ?v= version, so the normal HTTP cache is safe here.
+          const res = await fetch(slot.dataset.include);
           if (!res.ok) throw new Error("Could not load " + slot.dataset.include);
           slot.outerHTML = await res.text();
         })
@@ -931,9 +962,11 @@
   let viewTween = null;
   const viewHistory = [];
 
-  function animateViewIn(view) {
-    const cards = $$("[data-anim='card']", view);
-    const heading = view.querySelector(".view-head");
+  // firstPaint: the view is already on screen from the page markup, so do not
+  // hide and fade its heading and cards back in; only animate the data.
+  function animateViewIn(view, { firstPaint = false } = {}) {
+    const cards = firstPaint ? [] : $$("[data-anim='card']", view);
+    const heading = firstPaint ? null : view.querySelector(".view-head");
     if (heading) {
       gsap.fromTo(
         heading,
@@ -2903,30 +2936,47 @@
   }
 
   const scanSkeletonTargets = () => ["#pulse-total", "#pulse-latest", "#pulse-last", "#trend-body", "#mix-wrap", "#find-list", "#dashboard-scan-count"].map((sel) => $(sel));
+  // Overview data slots start as .is-pending in dashboard.html (see skeleton.css).
+  const clearPendingSlots = () => scanSkeletonTargets().forEach((el) => el?.classList.remove("is-pending"));
+
+  // Fast responses should never flash a skeleton, so it only appears once a
+  // fresh fetch has taken longer than this.
+  const SKELETON_DELAY_MS = 120;
 
   async function loadScans() {
-    if (!scansCache.length) {
-      const list = $("#history-list");
-      if (list) {
-        list.innerHTML = skeletonHTML("history", 4);
-        list.setAttribute("aria-busy", "true");
-      }
-      const historyNav = $("#history-pagination");
-      if (historyNav) historyNav.hidden = true;
-      setSkeleton(scanSkeletonTargets(), true);
+    let skeletonTimer = 0;
+    if (!scansLoaded) {
+      // No cached copy to show: wait briefly before showing placeholders.
+      skeletonTimer = setTimeout(() => {
+        skeletonTimer = 0;
+        const list = $("#history-list");
+        if (list) {
+          list.innerHTML = skeletonHTML("history", 4);
+          list.setAttribute("aria-busy", "true");
+        }
+        const historyNav = $("#history-pagination");
+        if (historyNav) historyNav.hidden = true;
+        setSkeleton(scanSkeletonTargets(), true);
+      }, SKELETON_DELAY_MS);
     }
     try {
       const response = await fetch("/api/me/scans", { headers: authHeaders(), cache: "no-store" });
       if (response.status === 401) return window.skinwiseSession.logout();
       if (!response.ok) throw new Error();
       const data = await response.json();
+      clearTimeout(skeletonTimer);
       const unsaved = scansCache.filter((scan) => !isStoredScanId(scan.id));
       scansCache = [...unsaved, ...(Array.isArray(data.scans) ? data.scans : [])];
+      scansLoaded = true;
+      writeScansSnapshot();
     } catch {
       toast("Your saved analyses could not be loaded. Reload to try again.");
+    } finally {
+      clearTimeout(skeletonTimer);
+      clearPendingSlots();
+      setSkeleton(scanSkeletonTargets(), false);
+      $("#history-list")?.removeAttribute("aria-busy");
     }
-    setSkeleton(scanSkeletonTargets(), false);
-    $("#history-list")?.removeAttribute("aria-busy");
     renderScanViews();
   }
 
@@ -2964,6 +3014,7 @@
       const data = await response.json();
       if (data.scan) {
         replaceCachedScan(data.scan);
+        writeScansSnapshot();
         renderScanViews();
       }
     } catch {
@@ -3612,7 +3663,12 @@
     event.preventDefault();
     openHistoryResult(Number(item.dataset.historyIndex));
   });
-  renderHistory();
+  // With a cached copy, draw the real numbers now; without one, leave the
+  // markup as is so the empty state does not flash before data arrives.
+  if (scansLoaded) {
+    clearPendingSlots();
+    renderScanViews();
+  }
   loadScans();
   setupPhotoPrivacySetting();
 
@@ -3669,7 +3725,8 @@
   // Components are already in the DOM by this point, so run immediately
   // rather than waiting for the window load event.
   (function enter() {
-    gsap.fromTo(".topbar", { y: -18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, delay: 0.1, ease: "power3.out" });
+    // The top bar and overview are painted from the page markup, so they get
+    // no entrance fade here: hiding them again would cause a pop-in.
     const initial = location.hash.replace("#", "");
     if (initial === "scan-start") beginScan();
     else if (initial === "progress") switchView("history");
@@ -3680,7 +3737,7 @@
     }
     else if (initial.startsWith("product-")) openProduct(initial.slice(8));
     else if (initial && initial !== "overview" && $("#view-" + initial)) switchView(initial);
-    else animateViewIn($("#view-overview"));
+    else animateViewIn($("#view-overview"), { firstPaint: true });
   })();
 
   window.skinwiseReady = true;
