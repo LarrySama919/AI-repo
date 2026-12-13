@@ -3,6 +3,7 @@
 import argparse
 import ast
 import csv
+import json
 from contextlib import ExitStack
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -10,6 +11,43 @@ from urllib.parse import urlsplit
 from pymysql.err import IntegrityError, OperationalError
 
 from database import database_connection
+from ingredient_catalog import canonical_key_ingredients
+
+
+# Sephora tertiary categories -> Product Guide category names.
+GUIDE_CATEGORIES = {
+    "face wash & cleansers": "Cleanser",
+    "face wash": "Cleanser",
+    "cleansers": "Cleanser",
+    "face serums": "Serum",
+    "serums": "Serum",
+    "moisturizers": "Moisturizer",
+    "face sunscreen": "Sunscreen",
+    "sunscreen": "Sunscreen",
+    "toners": "Toner",
+    "exfoliators": "Exfoliant",
+    "eye creams & treatments": "Eye Care",
+    "acne & blemish treatments": "Treatment",
+    "facial peels": "Exfoliant",
+}
+
+
+def guide_category_id(cursor, source_category: str) -> int:
+    """Find the Product Guide category for a dataset category name."""
+    name = (source_category or "").strip()
+    candidates = [GUIDE_CATEGORIES.get(name.casefold()), name]
+    for candidate in filter(None, candidates):
+        cursor.execute(
+            "SELECT category_id FROM product_categories "
+            "WHERE LOWER(TRIM(category_name)) = LOWER(TRIM(%s))",
+            (candidate,),
+        )
+        row = cursor.fetchone()
+        if row:
+            return row["category_id"]
+    raise LookupError(
+        f"No Product Guide category matches '{name}'. Add it in Admin or to GUIDE_CATEGORIES."
+    )
 
 
 HIGHLIGHT_CONCERNS = {
@@ -52,13 +90,19 @@ def main():
                 raise
         cursor = stack.enter_context(connection.cursor())
         try:
+            category_id = guide_category_id(cursor, product["tertiary_category"])
+        except LookupError as error:
+            parser.exit(1, f"{error}\n")
+        full_ingredients = product["ingredients"] or None
+        key_ingredients = canonical_key_ingredients([], full_ingredients)
+        try:
             cursor.execute(
                 "INSERT INTO products (source, external_product_id, product_name, brand, "
-                "category, price, currency, ingredients, image_path) "
-                "VALUES ('sephora',%s,%s,%s,%s,%s,'USD',%s,%s)",
+                "category_id, full_ingredients, key_ingredients, image_path) "
+                "VALUES ('sephora',%s,%s,%s,%s,%s,%s,%s)",
                 (args.product_id, product["product_name"], product["brand_name"],
-                 product["tertiary_category"], product["price_usd"],
-                 product["ingredients"] or None, args.image_url),
+                 category_id, full_ingredients,
+                 json.dumps(key_ingredients) if key_ingredients else None, args.image_url),
             )
             product_id = cursor.lastrowid
         except IntegrityError as error:

@@ -1,16 +1,13 @@
 {
   "label_to_concern": {
     "dark spots": "hyperpigmentation",
-    "hyperpigmentation": "hyperpigmentation",
     "pigmentation": "hyperpigmentation",
     "inflammatory acne": "acne",
     "non inflammatory acne black heads": "acne",
     "non inflammatory acne white heads": "acne",
     "pores": "oily_skin",
-    "oily skin": "oily_skin",
     "Redness": "sensitive_skin",
-    "wrinkles": "general",
-    "dryness": "dryness"
+    "wrinkles": "general"
   },
   "products": [
     {

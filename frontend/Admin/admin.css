@@ -1641,3 +1641,8 @@ html:has(.app[data-profile-role="admin"][data-theme="light"]) .app[data-profile-
   .ai-scan-filter-bar .btn-ghost { grid-column: auto; }
   .ai-scan-detail-list { grid-template-columns: 1fr; gap: 5px; }
 }
+
+/* Scan-linked key ingredient picks in the product form */
+.ingredient-tag-pick-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ingredient-tag-pick { padding: 5px 10px; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; opacity: .8; }
+.ingredient-tag-pick:hover, .ingredient-tag-pick:focus-visible { opacity: 1; }

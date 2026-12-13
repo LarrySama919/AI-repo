@@ -1691,6 +1691,97 @@
   let productCategoryRequestId = 0;
   let productCatalog = [];
 
+  // Canonical ingredient tags (ingredient_catalog.py via /api/ingredient-tags).
+  // Scan-result ingredients link to the Product Guide through these search
+  // terms, so "Ceramides" also finds "Ceramide NP" and "BHA" finds salicylic acid.
+  const ingredientKey = (value) => String(value || "").toLocaleLowerCase().replace(/[\s\-_]+/g, " ").trim();
+  let ingredientTags = [];
+  let ingredientTagsRequest = null;
+  const linkedIngredientTerms = new Map();
+
+  function loadIngredientTags() {
+    if (!ingredientTagsRequest) {
+      ingredientTagsRequest = fetch(productApiUrl("/api/ingredient-tags"), { cache: "no-store" })
+        .then((response) => (response.ok ? response.json() : { ingredients: [] }))
+        .then((result) => {
+          ingredientTags = Array.isArray(result.ingredients) ? result.ingredients : [];
+          if (currentView === "products") renderFilteredProducts();
+        })
+        .catch(() => { ingredientTagsRequest = null; });
+    }
+    return ingredientTagsRequest;
+  }
+
+  function ingredientEntryFor(value) {
+    const key = ingredientKey(value);
+    if (!key) return null;
+    const tag = ingredientTags.find((entry) => [entry.tag, entry.name, ...(entry.search_terms || [])]
+      .some((alias) => ingredientKey(alias) === key));
+    if (tag) return { name: tag.name, terms: tag.search_terms || [tag.name] };
+    const linked = linkedIngredientTerms.get(key);
+    return linked || null;
+  }
+
+  function ingredientTermPattern(term) {
+    const parts = ingredientKey(term).split(" ").filter(Boolean)
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    return parts.length ? new RegExp(`(^|[^a-z0-9])${parts.join("[\\s\\-_]*")}`, "i") : null;
+  }
+
+  function productMatchesIngredient(product, terms) {
+    const text = [product.product_name, product.ingredients, product.key_ingredients]
+      .filter(Boolean).join(" ");
+    return terms.some((term) => ingredientTermPattern(term)?.test(text));
+  }
+
+  function formatKeyIngredients(value) {
+    if (typeof value !== "string" || !value.trim().startsWith("[")) return value || "";
+    try {
+      const list = JSON.parse(value);
+      return Array.isArray(list) ? list.filter(Boolean).join(", ") : value;
+    } catch {
+      return value;
+    }
+  }
+
+  function openProductGuideForIngredient(recommendation) {
+    const name = String(recommendation?.ingredient || "").trim();
+    if (!name) return;
+    const terms = Array.isArray(recommendation.search_terms) && recommendation.search_terms.length
+      ? recommendation.search_terms.map(String) : [name];
+    linkedIngredientTerms.set(ingredientKey(name), { name, terms });
+    const openDetail = document.querySelector("#history-detail:not([hidden]) [data-close-history-detail]");
+    if (openDetail) openDetail.click();
+    productIngredientSearch.value = name;
+    activeProductCategoryId = "all";
+    switchView("products");
+  }
+
+  function createIngredientCard(recommendation, fallbackName) {
+    const card = document.createElement("article");
+    card.className = "analysis-product";
+    const content = document.createElement("div");
+    content.className = "analysis-product-content";
+    const category = document.createElement("span");
+    category.textContent = "Ingredient";
+    const name = document.createElement("h4");
+    name.textContent = String(recommendation.ingredient || fallbackName);
+    const description = document.createElement("p");
+    description.textContent = String(recommendation.why || "General ingredient information.");
+    content.append(category, name, description);
+    card.append(content);
+    if (String(recommendation.ingredient || "").trim()) {
+      const link = document.createElement("button");
+      link.type = "button";
+      link.className = "analysis-product-link";
+      link.textContent = "Find in Product Guide";
+      link.setAttribute("aria-label", `Find products with ${recommendation.ingredient} in the Product Guide`);
+      link.addEventListener("click", () => openProductGuideForIngredient(recommendation));
+      card.append(link);
+    }
+    return card;
+  }
+
   function productApiError(response, result, section) {
     if (response.status === 404) {
       return new Error(
@@ -1830,6 +1921,8 @@
   function renderFilteredProducts() {
     const query = productIngredientSearch.value.trim().toLocaleLowerCase();
     productSearchClear.hidden = !query;
+    // A known ingredient (or alias) matches every name products use for it.
+    const ingredientMatch = query ? ingredientEntryFor(query) : null;
     const filtered = productCatalog.filter((product) => {
       const categoryMatches = activeProductCategoryId === "all"
         || String(product.category_id) === activeProductCategoryId;
@@ -1837,8 +1930,18 @@
         product.product_name, product.category, product.description,
         product.ingredients, product.key_ingredients, product.brand,
       ].filter(Boolean).join(" ").toLocaleLowerCase();
-      return categoryMatches && (!query || searchable.includes(query));
+      return categoryMatches && (!query || searchable.includes(query)
+        || Boolean(ingredientMatch && productMatchesIngredient(product, ingredientMatch.terms)));
     });
+    const emptyTitle = productEmptyState.querySelector("strong");
+    const emptyText = productEmptyState.querySelector("p");
+    if (ingredientMatch && !filtered.length) {
+      emptyTitle.textContent = `No products yet for ${ingredientMatch.name}`;
+      emptyText.textContent = "The guide has no products with this ingredient yet. Reset the filters to browse everything, or check back later.";
+    } else {
+      emptyTitle.textContent = "No matching products";
+      emptyText.textContent = "Try another search or category, or reset your filters to browse the full guide.";
+    }
     renderProductResults(filtered);
     const categoryLabel = activeProductCategoryId === "all"
       ? "all categories"
@@ -1884,6 +1987,7 @@
 
   async function loadProductCategories({ quiet = false } = {}) {
     const requestId = ++productCategoryRequestId;
+    loadIngredientTags();
     if (!quiet) {
       productCategoryGrid.innerHTML = skeletonHTML("chip", 6);
       showProductLoading("Loading product categories");
@@ -1933,7 +2037,7 @@
         return (Array.isArray(result.products) ? result.products : []).map((product) => ({
           ...product,
           category_id: category.category_id,
-          key_ingredients: product.ingredients || "",
+          key_ingredients: formatKeyIngredients(product.key_ingredients) || product.ingredients || "",
         }));
       }));
       if (!quiet) await waitForProductLoader(startedAt);
@@ -2780,19 +2884,7 @@
       : [];
     const recommendedIngredients = availableRecommendations;
     recommendedIngredients.forEach((recommendation) => {
-      const card = document.createElement("article");
-      card.className = "analysis-product";
-      const content = document.createElement("div");
-      content.className = "analysis-product-content";
-      const category = document.createElement("span");
-      category.textContent = "Ingredient";
-      const name = document.createElement("h4");
-      name.textContent = recommendation.ingredient || "Skincare ingredient";
-      const description = document.createElement("p");
-      description.textContent = recommendation.why || "General ingredient information.";
-      content.append(category, name, description);
-      card.append(content);
-      productContainer.append(card);
+      productContainer.append(createIngredientCard(recommendation, "Skincare ingredient"));
     });
     refreshAnalysisProductCarousel();
     $("#product-results-title").hidden = recommendedIngredients.length === 0;
@@ -2865,7 +2957,9 @@
       productTitle: recommendedIngredients.length ? $("#product-results-title").textContent : "",
       ingredients: availableRecommendations.map((recommendation) => ({
         ingredient: recommendation.ingredient || "",
-        why: recommendation.why || ""
+        why: recommendation.why || "",
+        tag: recommendation.tag || "",
+        search_terms: Array.isArray(recommendation.search_terms) ? recommendation.search_terms : []
       })),
       productDisclaimer: availableRecommendations.length
         ? predictionResult.recommendation_disclaimer || "Ingredient information is general and non-medical, not a diagnosis or treatment plan."
@@ -3551,19 +3645,9 @@
     const productTitle = $("#product-results-title");
     const productDisclaimer = $("#product-disclaimer");
     ingredients.forEach((recommendation) => {
-      const card = document.createElement("article");
-      card.className = "analysis-product";
-      const category = document.createElement("span");
-      category.textContent = "Ingredient";
-      const name = document.createElement("h4");
-      name.textContent = String(recommendation.ingredient || "Skincare ingredient");
-      const description = document.createElement("p");
-      description.textContent = String(recommendation.why || "General ingredient information.");
-      const content = document.createElement("div");
-      content.className = "analysis-product-content";
-      content.append(category, name, description);
-      card.append(content);
-      productContainer.append(card);
+      if (recommendation && typeof recommendation === "object") {
+        productContainer.append(createIngredientCard(recommendation, "Skincare ingredient"));
+      }
     });
     refreshAnalysisProductCarousel();
     productTitle.textContent = ingredients.length ? (entry.productTitle || "Ingredients to look for") : "";

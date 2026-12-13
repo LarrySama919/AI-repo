@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from auth_api import session_hash
 from database import database_connection
+from ingredient_catalog import ingredient_tag_payload, tag_for
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/me")
@@ -111,7 +112,19 @@ def _ingredients_from_text(text: str | None) -> list[dict]:
         value = json.loads(text)
     except ValueError:
         return []
-    return value if isinstance(value, list) else []
+    if not isinstance(value, list):
+        return []
+    # Add the Product Guide tag and search terms on read, so scans saved
+    # before tags existed still link to matching products.
+    enriched = []
+    for item in value:
+        if isinstance(item, dict) and "tag" not in item:
+            tag = tag_for(str(item.get("ingredient", "")))
+            if tag is not None:
+                payload = ingredient_tag_payload(tag)
+                item = {**item, "tag": payload["tag"], "search_terms": payload["search_terms"]}
+        enriched.append(item)
+    return enriched
 
 
 def record_analysis(user_id: int, mode: str, result: dict, ingredients: list[dict] | None = None) -> int:

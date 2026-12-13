@@ -72,6 +72,39 @@
   ]);
   const logPageSize = 10;
 
+  // Canonical ingredient names (ingredient_catalog.py). Products tagged with
+  // these appear when a user opens an ingredient from a scan result.
+  const ingredientTagPicks = document.querySelector("#product-ingredient-tags");
+  let ingredientTagPicksLoaded = false;
+
+  async function loadIngredientTagPicks() {
+    if (!ingredientTagPicks || ingredientTagPicksLoaded) return;
+    try {
+      const result = await (await adminApi("/api/ingredient-tags")).json();
+      const tags = Array.isArray(result?.ingredients) ? result.ingredients : [];
+      const list = ingredientTagPicks.querySelector(".ingredient-tag-pick-list");
+      list.replaceChildren(...tags.map((tag) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "ingredient-tag-pick";
+        button.textContent = tag.name;
+        button.addEventListener("click", () => {
+          const field = productForm.querySelector('[name="keyIngredients"]');
+          const current = field.value.split(/[,\n]/).map((item) => item.trim()).filter(Boolean);
+          if (!current.some((item) => item.toLowerCase() === tag.name.toLowerCase())) {
+            field.value = [...current, tag.name].join(", ");
+          }
+          field.focus();
+        });
+        return button;
+      }));
+      ingredientTagPicks.hidden = tags.length === 0;
+      ingredientTagPicksLoaded = tags.length > 0;
+    } catch {
+      ingredientTagPicks.hidden = true;
+    }
+  }
+
   async function adminApi(path, options = {}) {
     const requestController = options.signal ? null : new AbortController();
     const requestTimeout = requestController
@@ -3376,6 +3409,7 @@
     productForm.querySelector('[name="description"]').value = row?.dataset.description || "";
     productForm.querySelector('[name="fullIngredients"]').value = row?.dataset.fullIngredients || "";
     productForm.querySelector('[name="keyIngredients"]').value = row?.dataset.keyIngredients || "";
+    loadIngredientTagPicks();
     productForm.querySelector('[name="skinConditions"]').value = row?.dataset.skinConditions || "";
     productForm.querySelector('[name="status"]').value = row?.dataset.isActive === "true" ? "active" : "inactive";
     productForm.querySelector('[name="status"]').closest(".form-field").hidden = !row;
