@@ -179,6 +179,13 @@ body.info-page .site-header { background: #f4f1e6; z-index: 70; box-shadow: 0 10
 .x-switch i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .4s var(--x-ease); }
 .x-switch[aria-pressed="true"] i { background: var(--acc); }
 .x-switch[aria-pressed="true"] i::after { transform: translateX(16px); }
+/* switch variant for use on a paper sheet */
+.x-switch.is-paper { color: var(--x-paper-ink); background: #fff; border-color: rgba(28, 47, 40, .18); }
+.x-switch.is-paper i { background: rgba(28, 47, 40, .2); }
+.x-switch.is-paper[aria-pressed="true"] i { background: var(--x-acc-ink); }
+.x-switch.is-paper:focus-visible { outline: 2px solid var(--x-acc-ink); outline-offset: 3px; }
+.x-sheet-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-bottom: 34px; }
+.x-sheet-hint { font-size: 12.5px; color: #4f6359; }
 
 .x-sheet { position: relative; padding: clamp(26px, 4.4vw, 60px); border-radius: 36px; color: var(--x-paper-ink); background: var(--x-paper); box-shadow: 0 50px 140px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(255, 255, 255, .6); }
 .x-sheet a { color: var(--x-acc-ink); font-weight: 700; }
@@ -300,10 +307,11 @@ body.info-page .site-header { background: #f4f1e6; z-index: 70; box-shadow: 0 10
 .x-info .ic .x-ico { width: 22px; height: 22px; }
 .x-note b { display: inline-flex; }
 
-/* ── current-page indicator ───────────────────────────────────────────── */
-body.info-page .main-nav > a[aria-current="page"] { position: relative; color: var(--x-acc-ink); }
-body.info-page .main-nav > a[aria-current="page"]::after {
-  content: ""; position: absolute; left: 0; right: 0; bottom: -4px; height: 2px; border-radius: 2px; background: var(--x-acc-ink); transform: scaleX(1); }
+/* ── navigation model ─────────────────────────────────────────────────
+   Top navbar  = landing destinations + account actions (same on every page).
+   .x-here     = "you are here" tag beside the logo, stays in the sticky header.
+   .x-pages    = the only switcher between About / Privacy / Terms / Contact.
+   Footer      = full sitemap. */
 /* page tag beside the logo, visible at every scroll position */
 .x-here {
   display: inline-flex; align-items: center; gap: 8px; margin-left: 18px; padding: 7px 13px 7px 11px; border-radius: 999px; white-space: nowrap;
@@ -331,7 +339,6 @@ body.info-page .main-nav > a[aria-current="page"]::after {
 .x-pages a[aria-current="page"] i { background: #0b1914; opacity: 1; }
 .footer-links a[aria-current="page"] { color: var(--acc); }
 @media (max-width: 920px) {
-  body.info-page .main-nav > a[aria-current="page"]::after { left: auto; right: 2px; top: 50%; bottom: auto; width: 8px; height: 8px; border-radius: 50%; transform: translateY(-50%); }
   .x-pages { top: 96px; max-width: calc(100% - 24px); }
   .x-here { margin-left: 14px; padding: 6px 10px 6px 9px; font-size: 11px; }
   .x-here::before { margin-left: -18px; height: 18px; }

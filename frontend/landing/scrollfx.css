@@ -99,12 +99,12 @@
   letter-spacing: .02em; color: #f5f4e9; pointer-events: none;
   background: rgba(23, 48, 42, .92); border: 1px solid rgba(255, 255, 255, .22);
   box-shadow: 0 8px 20px rgba(0, 0, 0, .22); backdrop-filter: blur(8px);
-  opacity: 0; transform: translate(10px, -50%) scale(.9); transform-origin: 100% 50%;
+  opacity: 0; transform: translate(10px, calc(-50% + var(--label-shift, 0px))) scale(.9); transform-origin: 100% 50%;
   transition: opacity .25s ease, transform .35s var(--sw-ease);
 }
 .sw-node:hover .sw-node-label,
 .sw-node:focus-visible .sw-node-label,
-.skinwise-scrollbar.is-near:not(.is-scrolling):not(.is-dragging) .sw-node-label { opacity: 1; transform: translate(0, -50%) scale(1); }
+.skinwise-scrollbar.is-near:not(.is-scrolling):not(.is-dragging) .sw-node-label { opacity: 1; transform: translate(0, calc(-50% + var(--label-shift, 0px))) scale(1); }
 .sw-node.is-current .sw-node-label { background: linear-gradient(120deg, #cc795f, #e3b27d); color: #2a1c12; border-color: transparent; }
 
 /* ── Live readout (rides with the mascot) ─────────────────────────────── */
