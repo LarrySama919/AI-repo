@@ -2454,6 +2454,7 @@
     $("#quality-check").className = "quality-check";
     $("#quality-status-mark").dataset.status = "waiting";
     $("#quality-text").textContent = "Checking image quality…";
+    hidePhotoQualityAlert();
     dropzone.classList.remove("is-scanning");
     $$("#proc-steps li").forEach((li) => {
       li.className = "";
@@ -2539,6 +2540,24 @@
 
   /* Upload the selected image to the prediction API. */
   const dropzone = $("#dropzone");
+
+  /* Warning card for a photo the server rejected before analysis (HTTP 422). */
+  const PHOTO_QUALITY_TITLES = {
+    blurry: "This photo is too blurry",
+    too_dark: "This photo is too dark",
+    too_bright: "This photo is too bright",
+    too_small: "This photo is too small",
+  };
+  function showPhotoQualityAlert(reason, message) {
+    $("#photo-quality-alert-title").textContent = PHOTO_QUALITY_TITLES[reason] || "Retake this photo";
+    $("#photo-quality-alert-text").textContent = message;
+    const alertCard = $("#photo-quality-alert");
+    alertCard.hidden = false;
+    gsap.fromTo(alertCard, { y: 6, opacity: 0 }, { y: 0, opacity: 1, duration: 0.3, ease: "power2.out" });
+  }
+  function hidePhotoQualityAlert() {
+    $("#photo-quality-alert").hidden = true;
+  }
   async function uploadImage(file) {
     if (!file) return;
     if (!scanModeChosen) {
@@ -2552,6 +2571,7 @@
     predictionResult = null;
     $("#photo-continue").disabled = true;
     dropzone.classList.remove("is-scanning");
+    hidePhotoQualityAlert();
     if (!file.type.startsWith("image/")) {
       $("#quality-check").className = "quality-check show fail";
       $("#quality-status-mark").dataset.status = "fail";
@@ -2601,14 +2621,33 @@
         body: formData,
         signal: controller.signal,
       });
-      let result;
+      let result = null;
       try {
         result = await response.json();
       } catch {
-        throw new Error("The prediction service returned an invalid response.");
+        result = null;
       }
       if (!response.ok) {
-        throw new Error(result && typeof result.detail === "string" ? result.detail : "The prediction service could not analyze this image.");
+        const detail = result && typeof result.detail === "string" ? result.detail.trim() : "";
+        if (response.status === 422 && result && result.error === "photo_quality") {
+          // Blurry, too dark, too bright, or too small: ask for a new photo, not a server retry.
+          const qualityError = new Error(detail || "This photo could not be used. Please take a sharper, well-lit photo and try again.");
+          qualityError.photoQuality = true;
+          qualityError.reason = typeof result.reason === "string" ? result.reason : "";
+          console.info("[Skinwise photo quality]", {
+            reason: result.reason,
+            full_blur_score: result.full_blur_score,
+            center_blur_score: result.center_blur_score,
+            brightness: result.brightness,
+          });
+          throw qualityError;
+        }
+        throw new Error(detail || (response.status >= 500
+          ? "The analysis service is unavailable right now. Please try again in a moment."
+          : "The prediction service could not analyze this image."));
+      }
+      if (!result) {
+        throw new Error("The prediction service returned an invalid response.");
       }
       const validScore = (value) => Number.isFinite(value) && value >= 0 && value <= 1;
       const validDualResult = result && result.success === true && result.mode === scanMode &&
@@ -2636,9 +2675,15 @@
       if (controller.signal.aborted) return;
       dropzone.classList.remove("is-scanning");
       $("#photo-continue").disabled = true;
+      const message = error instanceof Error ? error.message : "An unexpected error occurred.";
+      if (error && error.photoQuality) {
+        // The card replaces the one-line status so the message is not shown twice.
+        qc.className = "quality-check";
+        showPhotoQualityAlert(error.reason, message);
+        return;
+      }
       qc.className = "quality-check show fail";
       $("#quality-status-mark").dataset.status = "fail";
-      const message = error instanceof Error ? error.message : "An unexpected error occurred.";
       $("#quality-text").textContent = `Analysis failed: ${message} Choose another photo to retry.`;
     } finally {
       if (uploadController === controller) uploadController = null;
@@ -2705,6 +2750,11 @@
   }
 
   $("#camera-btn").addEventListener("click", openWebcam);
+  $("#photo-quality-retake").addEventListener("click", () => {
+    hidePhotoQualityAlert();
+    openWebcam();
+  });
+  $("#photo-quality-browse").addEventListener("click", () => $("#scan-file-input").click());
   $("#webcam-cancel").addEventListener("click", stopWebcam);
   $("#webcam-capture").addEventListener("click", captureWebcamPhoto);
 

@@ -1114,6 +1114,18 @@ html[data-theme="dark"] .switch-row input:checked + i::after { background: #fff;
 .quality-check.pass { color: var(--green); }
 .quality-check.fail { color: var(--tx-warm, #a33b32); }
 
+/* Shown when the server rejects a photo as blurry, too dark, too bright, or too small. */
+.photo-quality-alert { display: flex; align-items: flex-start; gap: 12px; margin-top: 12px; padding: 14px 16px; border: 1px solid rgba(180,83,58,.28); border-left-width: 4px; border-radius: 12px; background: rgba(204,121,95,.08); color: var(--ink); }
+.photo-quality-alert[hidden] { display: none; }
+.photo-quality-alert-icon { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px; border-radius: 50%; background: rgba(204,121,95,.16); color: var(--tx-warm, #a34f3a); }
+.photo-quality-alert-icon svg { width: 18px; height: 18px; }
+.photo-quality-alert-body { min-width: 0; }
+.photo-quality-alert-body strong { display: block; color: var(--tx-warm, #a34f3a); font-size: 13px; font-weight: 700; }
+.photo-quality-alert-body p { margin: 4px 0 0; color: var(--ink-soft); font-size: 12px; line-height: 1.5; }
+.photo-quality-alert-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 10px; }
+.photo-quality-alert-actions .btn-ghost { padding: 7px 12px; font-size: 12px; }
+#step-upload.is-webcam .photo-quality-alert { display: none; }
+
 .motion-dropdown-native { position: absolute !important; width: 1px !important; height: 1px !important; min-height: 0 !important; margin: -1px !important; padding: 0 !important; overflow: hidden !important; clip: rect(0,0,0,0) !important; clip-path: inset(50%) !important; border: 0 !important; white-space: nowrap !important; }
 .motion-dropdown { position: relative; width: 100%; min-width: 0; }
 .motion-dropdown-trigger { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-width: 0; min-height: 39px; padding: 10px 11px; border: 1px solid var(--line); border-radius: 8px; outline: 0; background: transparent; color: var(--ink); font: 500 11px var(--body); text-align: left; cursor: pointer; transition: border-color .18s ease, background-color .18s ease, box-shadow .18s ease; }
@@ -1619,9 +1631,15 @@ html[data-theme="dark"] .result-worsening-warning p { color: #ffd6d6; }
   margin-top: 0;
 }
 
+#step-upload .photo-quality-alert {
+  grid-column: 1;
+  grid-row: 5;
+  margin-top: 0;
+}
+
 #step-upload .scan-submit-row {
   grid-column: 1 / -1;
-  grid-row: 5;
+  grid-row: 6;
 }
 
 @media (max-width: 720px) {
@@ -1638,6 +1656,7 @@ html[data-theme="dark"] .result-worsening-warning p { color: #ffd6d6; }
   #step-upload .photo-guidance,
   #step-upload .webcam,
   #step-upload .quality-check,
+  #step-upload .photo-quality-alert,
   #step-upload .scan-submit-row {
     grid-column: 1;
     grid-row: auto;
