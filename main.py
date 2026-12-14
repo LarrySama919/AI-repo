@@ -11,7 +11,7 @@ import pymysql
 from auth_api import router as auth_router, session_hash
 from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Header, Query, Request, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps, UnidentifiedImageError
 from starlette.concurrency import run_in_threadpool
@@ -23,10 +23,21 @@ from database import (
     check_database,
 )
 from admin_api import app as admin_api_app, require_admin
+from image_quality import QualityReport, assess_image_quality
 from ingredient_catalog import all_ingredient_tags, ingredient_tag_payload, search_terms_for, tag_for
 from user_api import optional_user, record_analysis, router as user_router, store_scan_image
 
 logger = logging.getLogger(__name__)
+
+# Show every photo quality score in the server console (uvicorn only prints
+# WARNING and above from app loggers by default) so thresholds can be tuned.
+_quality_logger = logging.getLogger("image_quality")
+if not _quality_logger.handlers and not logging.getLogger().handlers:
+    _quality_handler = logging.StreamHandler()
+    _quality_handler.setFormatter(logging.Formatter("%(levelname)s:     %(message)s"))
+    _quality_logger.addHandler(_quality_handler)
+    _quality_logger.setLevel(logging.INFO)
+    _quality_logger.propagate = False
 
 
 class ProductReviewCreate(BaseModel):
@@ -293,18 +304,32 @@ def _predict_skin_label(active_model, class_names: list[str], input_tensor: np.n
     }
 
 
-def _check_photo_quality(image: Image.Image) -> None:
-    """Reject tiny or severely out-of-focus uploads before model inference."""
-    if min(image.size) < 96:
-        raise HTTPException(status_code=422, detail="This photo is too small to assess. Please upload a larger, clearer photo of the skin, scalp, or nail area.")
-    gray = np.asarray(image.convert("L").resize((128, 128)), dtype=np.float32)
-    laplacian = (
-        -4 * gray
-        + np.roll(gray, 1, axis=0) + np.roll(gray, -1, axis=0)
-        + np.roll(gray, 1, axis=1) + np.roll(gray, -1, axis=1)
+class PhotoQualityRejected(HTTPException):
+    """422 for a photo that fails the quality gate; carries the measured scores."""
+
+    def __init__(self, report: QualityReport):
+        super().__init__(status_code=422, detail=report.message)
+        self.report = report
+
+
+@app.exception_handler(PhotoQualityRejected)
+async def photo_quality_rejected_handler(_request: Request, exc: PhotoQualityRejected):
+    # "detail" stays a plain string so existing clients keep showing the message.
+    return JSONResponse(
+        status_code=422,
+        content={"detail": exc.detail, "error": "photo_quality", **exc.report.as_dict()},
     )
-    if float(np.var(laplacian)) < 12:
-        raise HTTPException(status_code=422, detail="This photo looks too blurry or unclear to assess. Please re-upload a sharp, well-lit photo focused on the skin, scalp, or nail area.")
+
+
+def _check_photo_quality(image: Image.Image) -> None:
+    """Reject tiny, blurry, too-dark, or too-bright photos before model inference.
+
+    Runs before any model prediction and before anything is written to
+    skin_analyses or skin_images.
+    """
+    report = assess_image_quality(image)
+    if not report.passed:
+        raise PhotoQualityRejected(report)
 
 
 _INGREDIENT_GUIDANCE = {
