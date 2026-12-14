@@ -2616,7 +2616,10 @@
       visibilityAction.className = "table-action review-visibility-action";
       visibilityAction.dataset.action = review.status === "hidden" ? "restore-review" : "hide-review";
       visibilityAction.dataset.reviewId = String(review.review_id);
-      visibilityAction.textContent = review.status === "hidden" ? "Restore" : "Hide";
+      visibilityAction.textContent = review.status === "hidden" ? "Restore" : "Moderate";
+      visibilityAction.setAttribute("aria-label", review.status === "hidden"
+        ? `Restore review by ${review.reviewer_name}`
+        : `Moderate review by ${review.reviewer_name}`);
       actions.append(visibilityAction);
       entry.append(head, copy, actions);
       list.append(entry);
@@ -2661,6 +2664,12 @@
     addTextCell(row, formatDate(report.created_at, true));
     const status = document.createElement("td");
     addPill(status, statusLabel(report.status), statusTone(report.status));
+    if (report.status !== "pending" && report.resolved_at) {
+      const closedAt = document.createElement("small");
+      closedAt.className = "review-report-closed-at";
+      closedAt.textContent = formatDate(report.resolved_at, true);
+      status.append(document.createElement("br"), closedAt);
+    }
     row.append(status);
     const actions = document.createElement("td");
     if (report.status === "pending") {
@@ -3734,6 +3743,8 @@
     if (action.startsWith("review-report-")) {
       const status = action === "review-report-resolve" ? "resolved"
         : action === "review-report-dismiss" ? "dismissed" : "pending";
+      const reportLabel = `RR-${button.dataset.reviewReportId}`;
+      button.disabled = true;
       try {
         await adminJson(
           `/api/admin/review-reports/${encodeURIComponent(button.dataset.reviewReportId)}`,
@@ -3742,9 +3753,10 @@
         );
         await Promise.all([loadReviewReports(), loadOverview()]);
         notify(status === "pending"
-          ? "Product review report reopened."
-          : `Product review report ${status}.`);
+          ? `Report ${reportLabel} reopened.`
+          : `Report ${reportLabel} ${status}.`);
       } catch (error) {
+        button.disabled = false;
         notify(error.message || "The product review report could not be updated.");
       }
       return;
@@ -3759,9 +3771,9 @@
         await adminJson(`/api/admin/product-reviews/${encodeURIComponent(button.dataset.reviewId)}/hide`, "POST", {
           reason: button.dataset.moderationReason,
         });
-        notify("Review hidden from public listings.");
+        notify("Review hidden. Any open reports on it are now resolved.");
         await loadProductReviews();
-        await loadOverview();
+        await Promise.all([loadReviewReports(), loadOverview()]);
       } catch (error) {
         notify(error.message || "The review could not be hidden.");
       }
@@ -3774,7 +3786,7 @@
         });
         notify("Review restored to its previous status.");
         await loadProductReviews();
-        await loadOverview();
+        await Promise.all([loadReviewReports(), loadOverview()]);
       } catch (error) {
         notify(error.message || "The review could not be restored.");
       }

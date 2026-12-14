@@ -629,3 +629,78 @@ def create_report(report: SupportReport, authorization: str = Header(default="")
         "report_id": report_id, "category": report.category, "subject": subject,
         "status": "pending", "created_at": now,
     })}
+
+
+# The same rule list the Admin moderation dialog and ReviewHideRequest use, so
+# a user report and a staff decision always name the same rule.
+REVIEW_REPORT_REASONS = (
+    "Spam or advertising",
+    "Abusive or discriminatory language",
+    "Private information",
+    "Unrelated to the product or scan",
+    "Other clear rule violation",
+)
+
+
+class ReviewReportCreate(BaseModel):
+    reason: Literal[REVIEW_REPORT_REASONS]
+    details: str = Field(default="", max_length=1000)
+
+
+@router.post("/reviews/{review_id}/report", status_code=201)
+def report_product_review(review_id: int, report: ReviewReportCreate, authorization: str = Header(default="")):
+    """Flag another user's public product review for the Admin review-report queue."""
+    user = require_user(authorization)
+    details = report.details.strip() or None
+    now = _utcnow()
+    try:
+        with database_connection() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT user_id, status FROM product_reviews WHERE review_id = %s",
+                (review_id,),
+            )
+            review = cursor.fetchone()
+            if not review or review["status"] != "approved":
+                raise HTTPException(status_code=404, detail="This review is no longer available.")
+            if review["user_id"] == user["user_id"]:
+                raise HTTPException(status_code=403, detail="You can't report your own review.")
+
+            # review_reports keeps one row per (review, reporter). A pending row
+            # blocks a repeat; a closed one is reopened with the new reason.
+            cursor.execute(
+                "SELECT report_id, status FROM review_reports WHERE review_id = %s AND reporter_id = %s",
+                (review_id, user["user_id"]),
+            )
+            existing = cursor.fetchone()
+            if existing and existing["status"] == "pending":
+                raise HTTPException(
+                    status_code=409,
+                    detail="You already reported this review. An admin will check it.",
+                )
+            if existing:
+                report_id = existing["report_id"]
+                cursor.execute(
+                    "UPDATE review_reports SET reason = %s, details = %s, status = 'pending', "
+                    "created_at = %s, resolved_at = NULL WHERE report_id = %s",
+                    (report.reason, details, now, report_id),
+                )
+            else:
+                cursor.execute(
+                    "INSERT INTO review_reports (review_id, reporter_id, reason, details, status, created_at) "
+                    "VALUES (%s, %s, %s, %s, 'pending', %s)",
+                    (review_id, user["user_id"], report.reason, details, now),
+                )
+                report_id = cursor.lastrowid
+            connection.commit()
+    except HTTPException:
+        raise
+    except Exception as error:
+        # Two quick submits can race past the SELECT; the unique key catches the second.
+        if type(error).__name__ == "IntegrityError":
+            raise HTTPException(
+                status_code=409,
+                detail="You already reported this review. An admin will check it.",
+            ) from None
+        logger.exception("Product review report could not be saved.")
+        raise HTTPException(status_code=503, detail="Your report could not be sent. Please try again.") from None
+    return {"report_id": report_id, "review_id": review_id, "status": "pending"}

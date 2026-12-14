@@ -402,14 +402,17 @@ class AdminApiTests(unittest.TestCase):
         context.__enter__.return_value = connection
         with patch.object(admin_api, "database_connection", return_value=context):
             self.assertTrue(admin_api.hide_product_review(11, 42, "Spam or advertising"))
-        moderation_call = cursor.execute.call_args_list[2]
-        self.assertIn("review_moderations", moderation_call.args[0])
-        self.assertEqual(moderation_call.args[1][-1], "Spam or advertising")
+        # The live schema has no review_moderations table; staff_audit_logs is the history.
+        self.assertFalse(any("review_moderations" in c.args[0] for c in cursor.execute.call_args_list))
+        reports_call = cursor.execute.call_args_list[2]
+        self.assertIn("UPDATE review_reports SET status = 'resolved'", reports_call.args[0])
+        self.assertIn("status = 'pending'", reports_call.args[0])
+        self.assertEqual(reports_call.args[1], (11,))
         audit_call = cursor.execute.call_args_list[-1]
         self.assertIn("staff_audit_logs", audit_call.args[0])
         self.assertEqual(
             audit_call.args[1][-1],
-            '{"previous_status": "approved", "reason": "Spam or advertising"}',
+            '{"previous_status": "approved", "reason": "Spam or advertising", "resolved_reports": 1}',
         )
         connection.commit.assert_called_once()
 

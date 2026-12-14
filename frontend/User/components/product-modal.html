@@ -45,3 +45,52 @@
     </div>
   </div>
 </div>
+
+<dialog class="rr-dialog" id="review-report-dialog" aria-labelledby="rr-title">
+  <form class="rr-form" novalidate>
+    <header class="rr-head">
+      <span class="rr-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/></svg>
+      </span>
+      <div>
+        <h2 id="rr-title">Report this review</h2>
+        <p class="rr-sub">Review by <b data-rr-author>this user</b>. An admin checks every report against the community rules.</p>
+      </div>
+      <button class="rr-close" type="button" data-rr-close aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </header>
+
+    <blockquote class="rr-quote" data-rr-quote></blockquote>
+
+    <fieldset class="rr-reasons">
+      <legend>Which rule does it break?</legend>
+      <label class="rr-reason"><input type="radio" name="rr-reason" value="Spam or advertising" /><span>Spam or advertising</span></label>
+      <label class="rr-reason"><input type="radio" name="rr-reason" value="Abusive or discriminatory language" /><span>Abusive or discriminatory language</span></label>
+      <label class="rr-reason"><input type="radio" name="rr-reason" value="Private information" /><span>Private information</span></label>
+      <label class="rr-reason"><input type="radio" name="rr-reason" value="Unrelated to the product or scan" /><span>Unrelated to the product or scan</span></label>
+      <label class="rr-reason"><input type="radio" name="rr-reason" value="Other clear rule violation" /><span>Other clear rule violation</span></label>
+    </fieldset>
+
+    <label class="rr-details-label" for="rr-details">Details <span>(optional)</span></label>
+    <textarea id="rr-details" rows="3" maxlength="1000" placeholder="Point to the part of the review that breaks the rule"></textarea>
+
+    <p class="rr-error" role="alert" data-rr-error hidden></p>
+
+    <div class="rr-actions">
+      <button type="button" class="rr-btn-ghost" data-rr-close>Cancel</button>
+      <button type="submit" class="rr-submit" data-rr-submit disabled>Send report</button>
+    </div>
+  </form>
+
+  <div class="rr-done" data-rr-done aria-live="polite" hidden>
+    <span class="rr-done-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+    </span>
+    <h2>Report sent</h2>
+    <p>An admin will check this review. It stays marked as reported for you, so you don't need to send it again.</p>
+    <div class="rr-actions">
+      <button type="button" class="rr-submit" data-rr-close>Done</button>
+    </div>
+  </div>
+</dialog>

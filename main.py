@@ -730,16 +730,19 @@ def get_product_reviews(product_id: int, authorization: str = Header(default="")
                 summary = cursor.fetchone()
                 cursor.execute(
                     "SELECT r.review_id, r.rating, r.review_text, r.status, r.created_at, "
-                    "r.user_id, u.full_name AS reviewer_name "
+                    "r.user_id, u.full_name AS reviewer_name, "
+                    "EXISTS(SELECT 1 FROM review_reports rr WHERE rr.review_id = r.review_id "
+                    "AND rr.reporter_id = %s AND rr.status = 'pending') AS reported_by_me "
                     "FROM product_reviews r JOIN users u ON u.user_id = r.user_id "
                     "WHERE r.product_id = %s AND (r.status = 'approved' "
                     "OR (r.user_id = %s AND r.status = 'pending')) "
                     "ORDER BY r.created_at DESC, r.review_id DESC LIMIT 100",
-                    (product_id, user["user_id"]),
+                    (user["user_id"], product_id, user["user_id"]),
                 )
                 reviews = cursor.fetchall()
         for review in reviews:
             review["rating"] = int(review["rating"])
+            review["reported_by_me"] = bool(review.get("reported_by_me"))
             review["is_own"] = review["user_id"] == user["user_id"]
             review.pop("user_id", None)
             if review["created_at"] is not None:

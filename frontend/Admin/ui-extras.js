@@ -118,7 +118,8 @@
       };
     },
     "delete-product-category": (name) => ({ title: `Delete ${name}?`, copy: "Products in this category will be archived and removed from the User Product Guide. Their review history will be retained.", ok: "Delete category" }),
-    "hide-review": (name) => ({ title: `Hide ${name}?`, copy: "Hide a review only for a clear platform rule violation. Choose the rule that applies.", ok: "Hide review" }),
+    "hide-review": (name) => ({ title: `Moderate review by ${name}`, copy: "Hide a review only for a clear platform rule violation. A low rating or honest criticism is not a reason. Hiding it also resolves any open user reports on it.", ok: "Hide review" }),
+    "restore-review": (name) => ({ title: `Restore review by ${name}?`, copy: "The review returns to the status it had before it was hidden and shows in the Product Guide again.", ok: "Restore review", danger: false }),
     hide: () => ({ title: "Hide this review?", copy: "Only hide a review when it breaks a rule. A low rating or honest criticism is not a reason to hide it. Administrators can restore a hidden review later.", ok: "Hide review" })
   };
 
@@ -145,7 +146,7 @@
     const confirmation = await ask({
       ...COPY[action](name),
       ok: COPY[action](name).ok,
-      danger: true,
+      danger: COPY[action](name).danger !== false,
       reasonChoices: action === "hide" || action === "hide-review" ? {
         label: "Which rule does this review break?",
         options: ["Spam or advertising", "Abusive or discriminatory language", "Private information", "Unrelated to the product or scan", "Other clear rule violation"]
