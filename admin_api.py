@@ -181,10 +181,11 @@ def hide_product_review(review_id: int, moderator_id: int, reason: str) -> bool:
             )
             changed = cursor.rowcount == 1
             if changed:
+                # Hiding the review settles any open user reports on it.
                 cursor.execute(
-                    "INSERT INTO review_moderations "
-                    "(review_id, moderator_id, action, reason) VALUES (%s, %s, 'hide', %s)",
-                    (review_id, moderator_id, reason),
+                    "UPDATE review_reports SET status = 'resolved', resolved_at = UTC_TIMESTAMP() "
+                    "WHERE review_id = %s AND status = 'pending'",
+                    (review_id,),
                 )
                 write_audit_log(
                     cursor,
@@ -192,7 +193,11 @@ def hide_product_review(review_id: int, moderator_id: int, reason: str) -> bool:
                     "product_review_hidden",
                     "product_review",
                     review_id,
-                    {"previous_status": review["status"], "reason": reason},
+                    {
+                        "previous_status": review["status"],
+                        "reason": reason,
+                        "resolved_reports": max(cursor.rowcount, 0),
+                    },
                 )
         connection.commit()
     return changed
@@ -227,11 +232,6 @@ def restore_product_review(review_id: int, moderator_id: int) -> bool:
             )
             changed = cursor.rowcount == 1
             if changed:
-                cursor.execute(
-                    "INSERT INTO review_moderations "
-                    "(review_id, moderator_id, action, reason) VALUES (%s, %s, 'restore', %s)",
-                    (review_id, moderator_id, "Review restored by staff."),
-                )
                 write_audit_log(
                     cursor,
                     moderator_id,
@@ -907,7 +907,7 @@ def fetch_review_reports() -> list[dict]:
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT rr.report_id, rr.review_id, rr.reason, rr.details, rr.status, "
-                "rr.created_at, r.rating, r.review_text, reporter.full_name AS reporter_name, "
+                "rr.created_at, rr.resolved_at, r.rating, r.review_text, reporter.full_name AS reporter_name, "
                 "reviewer.full_name AS reviewer_name, p.product_name "
                 "FROM review_reports rr "
                 "JOIN product_reviews r ON r.review_id = rr.review_id "
@@ -1678,35 +1678,32 @@ def admin_update_review_report(
     report_id: int = Path(..., gt=0),
     admin: dict = Depends(require_admin),
 ):
+    """Resolve, dismiss or reopen a user's report on a product review.
+
+    The decision (who, when, previous status) is kept in staff_audit_logs; the
+    live schema has no review_moderations table, so nothing is written there.
+    """
     try:
         with database_connection() as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
-                    "SELECT review_id FROM review_reports WHERE report_id = %s",
+                    "SELECT review_id, status FROM review_reports WHERE report_id = %s",
                     (report_id,),
                 )
                 report = cursor.fetchone()
                 if not report:
                     raise HTTPException(status_code=404, detail="Product review report not found.")
-                cursor.execute(
-                    "UPDATE review_reports SET status = %s, "
-                    "resolved_at = CASE WHEN %s = 'pending' THEN NULL ELSE UTC_TIMESTAMP() END "
-                    "WHERE report_id = %s",
-                    (update.status, update.status, report_id),
-                )
-                if update.status in {"resolved", "dismissed"}:
-                    action = "dismiss_report" if update.status == "dismissed" else "resolve_report"
+                if update.status == "pending":
                     cursor.execute(
-                        "INSERT INTO review_moderations "
-                        "(review_id, report_id, moderator_id, action, reason) "
-                        "VALUES (%s, %s, %s, %s, %s)",
-                        (
-                            report["review_id"],
-                            report_id,
-                            admin["user_id"],
-                            action,
-                            f"{admin['role'].capitalize()} marked the report {update.status}.",
-                        ),
+                        "UPDATE review_reports SET status = 'pending', resolved_at = NULL "
+                        "WHERE report_id = %s",
+                        (report_id,),
+                    )
+                else:
+                    cursor.execute(
+                        "UPDATE review_reports SET status = %s, resolved_at = UTC_TIMESTAMP() "
+                        "WHERE report_id = %s",
+                        (update.status, report_id),
                     )
                 write_audit_log(
                     cursor,
@@ -1714,7 +1711,11 @@ def admin_update_review_report(
                     "review_report_status_changed",
                     "review_report",
                     report_id,
-                    {"status": update.status},
+                    {
+                        "status": update.status,
+                        "previous_status": report["status"],
+                        "review_id": report["review_id"],
+                    },
                 )
             connection.commit()
         return {"report_id": report_id, "status": update.status}

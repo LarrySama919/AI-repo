@@ -4412,9 +4412,9 @@ body:has(.app[data-profile-role="admin"][data-theme="dark"])::after {
 }
 
 .app[data-profile-role="admin"]:not([data-theme="dark"]) #view-reviews .review-visibility-action[data-action="hide-review"] {
-  border-color: #c36a5b !important;
-  background: #fff1ed !important;
-  color: #7d3026 !important;
+  border-color: #cdd6ce !important;
+  background: #f7f9f6 !important;
+  color: #34483c !important;
 }
 
 .app[data-profile-role="admin"]:not([data-theme="dark"]) #view-reviews .review-visibility-action[data-action="restore-review"] {
@@ -4424,9 +4424,9 @@ body:has(.app[data-profile-role="admin"][data-theme="dark"])::after {
 }
 
 .app[data-profile-role="admin"][data-theme="dark"] #view-reviews .review-visibility-action[data-action="hide-review"] {
-  border-color: #ebaa8c !important;
-  background: #ebaa8c !important;
-  color: #30251f !important;
+  border-color: rgba(230, 238, 228, .22) !important;
+  background: rgba(230, 238, 228, .06) !important;
+  color: #dfe8e1 !important;
 }
 
 .app[data-profile-role="admin"][data-theme="dark"] #view-reviews .review-visibility-action[data-action="restore-review"] {

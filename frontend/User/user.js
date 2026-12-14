@@ -1537,15 +1537,26 @@
 
   const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+  const REVIEW_FLAG_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/></svg>';
+  function reviewReportButtonHTML(r) {
+    const label = r.reported ? "Reported" : "Report";
+    const aria = r.reported ? `You reported ${r.name}'s review` : `Report ${r.name}'s review`;
+    return `<button type="button" class="review-report-btn" data-review-report="${esc(String(r.id))}"
+      aria-label="${esc(aria)}"${r.reported ? " disabled" : ""}>${REVIEW_FLAG_ICON}<span>${label}</span></button>`;
+  }
+
   function renderPmReviews(p) {
     const reviews = Array.isArray(p.reviews) ? p.reviews : [];
     $("#pm-review-list").innerHTML = reviews.length ? reviews.map((r) => `
       <article class="card review-card">
         <span class="avatar avatar-sm">${esc(r.init)}</span>
-        <div>
+        <div class="review-body">
           <strong>${esc(r.name)}</strong> <span class="pill pill-soft">★ ${esc(r.stars)}</span>
           <p>“${esc(r.text)}”</p>
-          <small>${esc(r.meta)}</small>
+          <div class="review-foot">
+            <small>${esc(r.meta)}</small>
+            ${r.canReport ? reviewReportButtonHTML(r) : ""}
+          </div>
         </div>
       </article>`).join("") : '<p class="lede">No community reviews yet. Be the first to review this product.</p>';
   }
@@ -1575,6 +1586,10 @@
         const date = review.created_at ? new Date(review.created_at).toLocaleDateString() : "Recently";
         const pending = review.status === "pending" ? " · Pending moderation" : "";
         return {
+          id: review.review_id,
+          // Only other people's public reviews can be reported.
+          canReport: !review.is_own && review.status === "approved" && review.review_id != null,
+          reported: Boolean(review.reported_by_me),
           init: initialsFor(String(review.reviewer_name || "User")),
           name: String(review.reviewer_name || "User"),
           stars: `${Number(review.rating) || 0}/5`,
@@ -1612,6 +1627,102 @@
   function observeReviews() {
     $$("#pm-review-list .review-card").forEach((c) => { if (!c.classList.contains("in-view")) revealIO.observe(c); });
   }
+
+  /* ---------------- report a community review ---------------- */
+  const reviewReportDialog = $("#review-report-dialog");
+  const reviewReportForm = $(".rr-form", reviewReportDialog);
+  const reviewReportSubmit = $("[data-rr-submit]", reviewReportDialog);
+  const reviewReportError = $("[data-rr-error]", reviewReportDialog);
+  let reviewReportTarget = null;
+
+  function findCachedReview(reviewId) {
+    for (const reviews of productCatalogReviews.values()) {
+      const match = reviews.find((r) => String(r.id) === String(reviewId));
+      if (match) return match;
+    }
+    return null;
+  }
+
+  function markReviewReported(reviewId) {
+    const cached = findCachedReview(reviewId);
+    if (cached) cached.reported = true;
+    $$(`#pm-review-list [data-review-report="${CSS.escape(String(reviewId))}"]`).forEach((button) => {
+      button.disabled = true;
+      button.setAttribute("aria-label", "You reported this review");
+      $("span", button).textContent = "Reported";
+    });
+  }
+
+  function setReviewReportStep(step) {
+    reviewReportForm.hidden = step !== "form";
+    $("[data-rr-done]", reviewReportDialog).hidden = step !== "done";
+  }
+
+  function closeReviewReport() {
+    if (reviewReportDialog.open) reviewReportDialog.close();
+  }
+
+  function openReviewReport(button) {
+    const review = findCachedReview(button.dataset.reviewReport);
+    reviewReportTarget = button.dataset.reviewReport;
+    reviewReportForm.reset();
+    reviewReportSubmit.disabled = true;
+    reviewReportSubmit.classList.remove("is-loading");
+    reviewReportError.hidden = true;
+    $("[data-rr-author]", reviewReportDialog).textContent = review ? review.name : "this user";
+    $("[data-rr-quote]", reviewReportDialog).textContent = review ? review.text : "";
+    setReviewReportStep("form");
+    reviewReportDialog.showModal();
+    $('input[name="rr-reason"]', reviewReportDialog).focus();
+  }
+
+  $("#pm-review-list").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-review-report]");
+    if (button && !button.disabled) openReviewReport(button);
+  });
+  reviewReportForm.addEventListener("change", () => {
+    reviewReportSubmit.disabled = !$('input[name="rr-reason"]:checked', reviewReportForm);
+  });
+  $$("[data-rr-close]", reviewReportDialog).forEach((button) => button.addEventListener("click", closeReviewReport));
+  // A click on the backdrop lands on the <dialog> element itself.
+  reviewReportDialog.addEventListener("click", (event) => {
+    if (event.target === reviewReportDialog) closeReviewReport();
+  });
+
+  reviewReportForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const reason = $('input[name="rr-reason"]:checked', reviewReportForm)?.value;
+    if (!reason || !reviewReportTarget) return;
+    const reviewId = reviewReportTarget;
+    reviewReportSubmit.disabled = true;
+    reviewReportSubmit.classList.add("is-loading");
+    reviewReportError.hidden = true;
+    try {
+      const token = auth.storage.getItem("skinwise.access_token");
+      const response = await fetch(productApiUrl(`/api/me/reviews/${encodeURIComponent(reviewId)}/report`), {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ reason, details: $("#rr-details").value.trim() }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (response.status === 409) {
+        markReviewReported(reviewId);
+        closeReviewReport();
+        toast(result?.detail || "You already reported this review.");
+        return;
+      }
+      if (!response.ok) throw new Error(result?.detail || "Your report could not be sent. Please try again.");
+      markReviewReported(reviewId);
+      setReviewReportStep("done");
+      $("[data-rr-done] button", reviewReportDialog).focus();
+    } catch (error) {
+      reviewReportError.textContent = error.message || "Your report could not be sent. Please try again.";
+      reviewReportError.hidden = false;
+      reviewReportSubmit.disabled = false;
+    } finally {
+      reviewReportSubmit.classList.remove("is-loading");
+    }
+  });
 
   function openProduct(id) {
     const catalogProduct = productCatalogById.get(String(id));
