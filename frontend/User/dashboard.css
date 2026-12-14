@@ -124,7 +124,8 @@ img { max-width: 100%; }
   position: absolute;
   z-index: 2;
   top: 0;
-  right: clamp(230px, 16vw, 380px);
+  /* Keep the pet's sprite clear of the theme switch after the adjacent controls. */
+  right: calc(clamp(20px, 3vw, 40px) + 40px + 12px + 94px + 12px + 90px);
   bottom: 0;
   left: clamp(220px, 16vw, 420px);
   overflow: visible;
