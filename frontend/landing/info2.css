@@ -96,6 +96,15 @@ body.info-page .site-header { background: #f4f1e6; z-index: 70; box-shadow: 0 10
 .x-orbit .dot.alt { fill: var(--acc2); filter: drop-shadow(0 0 8px var(--acc2)); }
 .x-orbit text { font: 700 13px var(--body); fill: var(--x-ink); letter-spacing: .06em; text-transform: uppercase; }
 .x-orbit .core { animation: x-float 5s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
+.x-orbit .about-pet-frame2 { opacity: 0; animation: x-about-pet-blink 3.8s steps(1, end) infinite; }
+@keyframes x-about-pet-blink { 0%, 90%, 95%, 100% { opacity: 0; } 91%, 94% { opacity: 1; } }
+.x-privacy .x-orbit .core { display: none; }
+.x-privacy .x-orbit::after {
+  content: ""; position: absolute; z-index: 1; top: 50%; left: 50%; width: 78%; aspect-ratio: 16 / 9;
+  transform: translate(-50%, -50%); background: url("assets/privacy-pet.gif?v=1") center / contain no-repeat;
+  filter: drop-shadow(0 10px 20px rgba(0, 0, 0, .22)); animation: x-privacy-pet-float 5s ease-in-out infinite alternate;
+}
+@keyframes x-privacy-pet-float { to { transform: translate(-50%, -50%) translateY(-14px); } }
 .x-orbit .pulse { fill: none; stroke: var(--acc); stroke-width: 1.5; transform-box: fill-box; transform-origin: center; animation: x-pulse 3.2s ease-out infinite; opacity: 0; }
 .x-orbit .pulse.p2 { animation-delay: 1.6s; }
 @keyframes x-spin { to { transform: rotate(360deg); } }
@@ -294,6 +303,8 @@ body.info-page .site-header { background: #f4f1e6; z-index: 70; box-shadow: 0 10
   .x-here i { animation: none; }
   .x-ticker-track, .x-orbit .spin, .x-orbit .sat, .x-orbit .core, .x-orbit .pulse, .x-flight .plane, .x-flight path.trail, .x-flight .cloud,
   .x-callout, .x-paper .mark, .x-scrollcue i, .x-kicker::before { animation: none !important; }
+  .x-orbit .about-pet-frame2 { animation: none !important; opacity: 0 !important; }
+  .x-privacy .x-orbit::after { animation: none !important; }
   .x-flight .plane { offset-distance: 60%; opacity: 1; }
   .x-manifesto .w { opacity: 1; }
   .x-detail { transition: none; }
