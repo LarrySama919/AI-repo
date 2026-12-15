@@ -42,10 +42,8 @@
     el.className = `xs is-${mode}`;
     el.setAttribute("aria-hidden", "true");
     el.style.cssText = `--a:${meta.a};--a2:${meta.a2};--bg:${BG}`;
-    const petAsset = mode === "exit" || meta.word !== "Home"
-      ? "skinwise-pet-rocket-frame0.png"
-      : "skinwise-pet-core.png";
-    const originalPet = mode === "arrive" && meta.word !== "Home"
+    const petAsset = "skinwise-pet-rocket-frame0.png";
+    const originalPet = mode === "arrive"
       ? `<img class="xs-pet-original" src="${dir(here)}assets/skinwise-pet-rocket.png?v=1" alt="" decoding="sync" />`
       : "";
     const letters = [...meta.word].map((ch, i) => {
