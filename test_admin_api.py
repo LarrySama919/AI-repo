@@ -393,6 +393,24 @@ class AdminApiTests(unittest.TestCase):
         self.assertEqual(count_query.args[1], [42])
         self.assertEqual(page_query.args[1], [42, 10, 0])
 
+    def test_reviews_can_be_filtered_by_product_name_prefix(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchone.return_value = {"total": 0}
+        cursor.fetchall.return_value = []
+        context = MagicMock()
+        context.__enter__.return_value = connection
+        with patch.object(admin_api, "database_connection", return_value=context):
+            admin_api.fetch_product_reviews(
+                1, 10, None, None, "public", product_name="  Moisturizer  "
+            )
+
+        count_query = cursor.execute.call_args_list[0]
+        page_query = cursor.execute.call_args_list[1]
+        self.assertIn("p_filter.product_name) LIKE %s", count_query.args[0])
+        self.assertEqual(count_query.args[1], ["moisturizer%"])
+        self.assertEqual(page_query.args[1], ["moisturizer%", 10, 0])
+
     def test_hiding_a_review_records_its_previous_status(self):
         connection = MagicMock()
         cursor = connection.cursor.return_value.__enter__.return_value

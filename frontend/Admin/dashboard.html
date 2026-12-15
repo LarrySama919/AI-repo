@@ -14,19 +14,19 @@
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link rel="stylesheet" href="../User/dashboard.css?v=20261210-product-guide-grid1" />
-  <link rel="stylesheet" href="admin.css?v=20261210-admin-theme-reveal1" />
-  <link rel="stylesheet" href="ui-extras.css?v=20261210-notification-dark1" />
+  <link rel="stylesheet" href="admin.css?v=20261215-review-report-pill-tabs3" />
+  <link rel="stylesheet" href="ui-extras.css?v=20261215-admin-notifications1" />
   <link rel="stylesheet" href="../shared/doctors.css?v=20261126-card-badge-layout" />
   <link rel="stylesheet" href="admin-pro.css?v=20261214-review-moderate1" />
-  <link rel="stylesheet" href="admin-aurora.css?v=20261215-review-actions1" />
-  <link rel="stylesheet" href="admin-scan-results.css?v=20261210-scan-tab-contrast1" />
+  <link rel="stylesheet" href="admin-aurora.css?v=20261215-product-details-dark2" />
+  <link rel="stylesheet" href="admin-scan-results.css?v=20261215-scan-photo-loading2" />
   <link rel="stylesheet" href="admin-skeletons.css?v=20261209-1" />
   <script>window.CURRENT_USER_ROLE = "Admin";</script>
   <script src="../shared/doctors-data.js?v=20261203-admin-doctor-directory-v6" defer></script>
   <script src="admin-skeletons.js?v=20261209-1" defer></script>
-  <script src="admin.js?v=20261215-cpw1" defer></script>
-  <script src="admin-scan-results.js?v=20261210-5" defer></script>
-  <script src="ui-extras.js?v=20261215-notice-icon1" defer></script>
+  <script src="admin.js?v=20261215-admin-privacy2" defer></script>
+  <script src="admin-scan-results.js?v=20261215-scan-cache2" defer></script>
+  <script src="ui-extras.js?v=20261215-admin-privacy2" defer></script>
   <link rel="stylesheet" href="../shared/change-password.css?v=20261215-cpw2" />
   <script src="../shared/change-password.js?v=20261215-cpw2" defer></script>
   <script src="../shared/pro-shell.js?v=20261210-admin-theme-reveal1" defer></script>
@@ -134,7 +134,7 @@
           </div>
           <div class="admin-grid overview-grid">
             <article class="card"><div class="card-head"><div><h3>Platform usage</h3><p class="muted">Activity over the last 7 days</p></div><!-- <button class="link-btn" data-go="usage-reports">Full report <svg class="ico ico-sm ico-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></button> --></div><div class="chart-bars" aria-label="Daily scan activity chart"></div></article>
-            <article class="card"><div class="card-head"><div><h3>Needs attention</h3><p class="muted">Items across the workspace</p></div></div><ul class="attention-list" aria-busy="true"><li><span class="attention-mark"><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg></span><span><strong class="overview-skeleton overview-skeleton-attention-title">Loading product review reports...</strong><small class="overview-skeleton overview-skeleton-attention-detail">Recently submitted</small></span><button class="link-btn" data-go="reviews">View</button></li><li><span class="attention-mark"><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg></span><span><strong class="overview-skeleton overview-skeleton-attention-title">Loading analysis issues...</strong><small class="overview-skeleton overview-skeleton-attention-detail">New AI analysis events</small></span><!-- AI analysis hidden: <button class="link-btn" data-go="detection-errors">Inspect</button> --></li><li><span class="attention-mark calm"><svg class="ico" aria-hidden="true"><use href="#i-flag"/></svg></span><span><strong class="overview-skeleton overview-skeleton-attention-title">Loading support reports...</strong><small class="overview-skeleton overview-skeleton-attention-detail">Submitted this week</small></span><button class="link-btn" data-go="user-reports">Open</button></li></ul></article>
+            <article class="card"><div class="card-head"><div><h3>Needs attention</h3><p class="muted">Items across the workspace</p></div></div><ul class="attention-list" aria-busy="true"><li><span class="attention-mark"><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg></span><span><strong class="overview-skeleton overview-skeleton-attention-title">Loading product review reports...</strong><small class="overview-skeleton overview-skeleton-attention-detail">Recently submitted</small></span><button class="link-btn" data-go="reviews">View</button></li><li><span class="attention-mark calm"><svg class="ico" aria-hidden="true"><use href="#i-flag"/></svg></span><span><strong class="overview-skeleton overview-skeleton-attention-title">Loading support reports...</strong><small class="overview-skeleton overview-skeleton-attention-detail">Submitted this week</small></span><button class="link-btn" data-go="user-reports">Open</button></li></ul></article>
           </div>
           <article class="card section-card"><div class="card-head"><div><h3>Recent system activity</h3><p class="muted">Latest administrative events</p></div><button class="link-btn" data-go="logs">View logs <svg class="ico ico-sm ico-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></button></div><div class="activity-list"></div></article>
         </section>
@@ -379,30 +379,33 @@
           <div class="view-head">
             <div><div class="eyebrow"><span class="eyebrow-dot"></span> Customer feedback / product reviews</div><h1>Product <em>reviews.</em></h1><p class="lede">Browse customer feedback and hide content that violates platform rules.</p></div>
           </div>
-          <article class="card review-report-card">
-            <div id="product-reviews-panel">
-              <div class="review-section-heading"><h2>Customer reviews</h2><span class="review-section-total" id="review-total">Loading</span></div>
-              <div class="review-report-controls">
-                <label>From date<input id="review-date-from" type="date" /></label>
-                <label>To date<input id="review-date-to" type="date" /></label>
-                <label>Product<select id="review-product-filter"><option value="">All products</option></select></label>
-                <label>Visibility<select id="review-visibility"><option value="public">Visible</option><option value="hidden">Hidden</option><option value="all">All</option></select></label>
-                <button class="btn-primary btn-flow" id="review-apply-filters" type="button">Apply filters</button>
-                <button class="btn-ghost" id="review-clear-filters" type="button">Clear</button>
-              </div>
-              <p class="review-report-message" id="review-report-message" role="status" aria-live="polite"></p>
-              <div class="review-grid" id="product-review-list" aria-live="polite"></div>
-              <nav class="review-pagination admin-pagination" aria-label="Product review pages">
-                <span class="admin-pagination-summary" id="review-page-summary" aria-live="polite"></span>
-                <div class="review-pagination-controls admin-pagination-controls">
-                  <button class="review-step-button admin-pagination-step" id="review-prev-page" type="button" aria-label="Previous review page">‹ Previous</button>
-                  <div class="review-page-buttons admin-pagination-pages" id="review-page-buttons" role="group" aria-label="Choose review page"></div>
-                  <button class="review-step-button admin-pagination-step" id="review-next-page" type="button" aria-label="Next review page">Next ›</button>
-                </div>
-              </nav>
+          <div class="review-view-tabs" role="tablist" aria-label="Product review management">
+            <button class="review-view-tab" id="product-reviews-tab" type="button" role="tab" aria-selected="true" aria-controls="product-reviews-panel">Product reviews<span class="review-view-tab-count" id="product-review-tab-count">—</span></button>
+            <button class="review-view-tab" id="product-reports-tab" type="button" role="tab" aria-selected="false" aria-controls="reported-reviews-panel" tabindex="-1">Product reports<span class="review-view-tab-count" id="product-report-tab-count">—</span></button>
+          </div>
+          <article class="card review-report-card review-view-panel" id="product-reviews-panel" role="tabpanel" aria-labelledby="product-reviews-tab" tabindex="0">
+            <div class="review-section-heading"><h2>Customer reviews</h2><span class="review-section-total" id="review-total">Loading</span></div>
+            <div class="review-report-controls">
+              <label>From date<input id="review-date-from" type="date" /></label>
+              <label>To date<input id="review-date-to" type="date" /></label>
+              <label class="review-product-search-label">Search product<input id="review-product-search" type="search" placeholder="Type a product name" /></label>
+              <label>Product<select id="review-product-filter"><option value="">All products</option></select></label>
+              <label>Visibility<select id="review-visibility"><option value="public">Visible</option><option value="hidden">Hidden</option><option value="all">All</option></select></label>
+              <button class="btn-primary btn-flow" id="review-apply-filters" type="button">Apply filters</button>
+              <button class="btn-ghost" id="review-clear-filters" type="button">Clear</button>
             </div>
-            <div id="reported-reviews-panel"></div>
+            <p class="review-report-message" id="review-report-message" role="status" aria-live="polite"></p>
+            <div class="review-grid" id="product-review-list" aria-live="polite"></div>
+            <nav class="review-pagination admin-pagination" aria-label="Product review pages">
+              <span class="admin-pagination-summary" id="review-page-summary" aria-live="polite"></span>
+              <div class="review-pagination-controls admin-pagination-controls">
+                <button class="review-step-button admin-pagination-step" id="review-prev-page" type="button" aria-label="Previous review page">‹ Previous</button>
+                <div class="review-page-buttons admin-pagination-pages" id="review-page-buttons" role="group" aria-label="Choose review page"></div>
+                <button class="review-step-button admin-pagination-step" id="review-next-page" type="button" aria-label="Next review page">Next ›</button>
+              </div>
+            </nav>
           </article>
+          <article class="card review-report-card review-view-panel" id="reported-reviews-panel" role="tabpanel" aria-labelledby="product-reports-tab" tabindex="0" hidden></article>
         </section>
 
         <section class="view" id="view-logs" data-title="System logs">
@@ -491,14 +494,7 @@
               <div class="card-head"><h3>Notifications</h3></div>
               <label class="switch-row"><span>Product review reports</span><input type="checkbox" data-admin-notification="reviewReports" checked /><i></i></label>
               <label class="switch-row"><span>User support reports</span><input type="checkbox" data-admin-notification="supportReports" checked /><i></i></label>
-              <label class="switch-row"><span>AI analysis issues</span><input type="checkbox" data-admin-notification="issues" checked /><i></i></label>
               <p class="admin-settings-note">Choose which alerts appear in the Admin Console notification menu on this browser.</p>
-            </article>
-            <article class="card settings-card">
-              <div class="card-head"><h3>Privacy</h3></div>
-              <label class="switch-row"><span>Remember my profile photo on this browser</span><input id="profile-photo-storage" type="checkbox" checked /><i></i></label>
-              <p class="admin-settings-note">Your name and email remain in the account database. Turning this off removes the saved profile photo from this browser.</p>
-              <div class="admin-privacy-audit"><svg class="ico" aria-hidden="true"><use href="#i-shield"/></svg><span><strong>Admin actions are logged</strong><small>For account safety and accountability, administrative changes are recorded in System logs.</small></span></div>
             </article>
           </div>
         </section>

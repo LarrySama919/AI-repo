@@ -122,6 +122,7 @@ def fetch_product_reviews(
     date_to: date | None,
     status_filter: str = "public",
     product_id: int | None = None,
+    product_name: str | None = None,
 ) -> tuple[list[dict], int]:
     filters = []
     params: list[object] = []
@@ -132,6 +133,12 @@ def fetch_product_reviews(
     if product_id is not None:
         filters.append("r.product_id = %s")
         params.append(product_id)
+    if product_name and product_name.strip():
+        filters.append(
+            "EXISTS (SELECT 1 FROM products p_filter "
+            "WHERE p_filter.product_id = r.product_id AND LOWER(p_filter.product_name) LIKE %s)"
+        )
+        params.append(f"{product_name.strip().lower()}%")
     if date_from is not None:
         filters.append("r.created_at >= %s")
         params.append(date_from)
@@ -1838,12 +1845,15 @@ def admin_product_reviews(
     date_to: date | None = None,
     status: Literal["public", "hidden", "all"] = "public",
     product_id: int | None = Query(None, gt=0),
+    product_name: str | None = Query(None, max_length=120),
     _admin: dict = Depends(require_admin),
 ):
     if date_from and date_to and date_from > date_to:
         raise HTTPException(status_code=422, detail="Start date must be on or before end date.")
     try:
-        reviews, total = fetch_product_reviews(page, page_size, date_from, date_to, status, product_id)
+        reviews, total = fetch_product_reviews(
+            page, page_size, date_from, date_to, status, product_id, product_name
+        )
     except Exception:
         logger.error("Admin product reviews could not be loaded.")
         raise HTTPException(status_code=503, detail="Product reviews are temporarily unavailable.") from None

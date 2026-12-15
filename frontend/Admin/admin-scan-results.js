@@ -14,6 +14,9 @@
   let tablePage = 1;
   let requestId = 0;
   let loadedOnce = false;
+  let prefetchStarted = false;
+  const resultsCache = new Map();
+  const resultsRequests = new Map();
   const photoUrls = new Set();
 
   const api = () => window.skinwiseAdmin;
@@ -21,6 +24,31 @@
   const count = (value) => (api()?.numberFormat ? api().numberFormat.format(value) : String(value));
   const shortDate = (iso) => new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" })
     .format(new Date(`${iso}T12:00:00Z`));
+
+  function fetchResults(type, refresh = false) {
+    if (!refresh && resultsCache.has(type)) return Promise.resolve(resultsCache.get(type));
+    if (resultsRequests.has(type)) return resultsRequests.get(type);
+
+    const request = api().adminApi(`/api/admin/scan-results?type=${encodeURIComponent(type)}`)
+      .then((response) => response.json())
+      .then((data) => {
+        resultsCache.set(type, data);
+        return data;
+      })
+      .finally(() => resultsRequests.delete(type));
+    resultsRequests.set(type, request);
+    return request;
+  }
+
+  function preloadOtherTypes(currentType) {
+    if (prefetchStarted) return;
+    prefetchStarted = true;
+    Object.keys(TYPE_LABELS).filter((type) => type !== currentType).forEach((type) => {
+      fetchResults(type).catch((error) => {
+        console.warn(`Could not preload ${TYPE_LABELS[type]} scan results.`, error);
+      });
+    });
+  }
 
   /* ---------- tooltip (shared by both charts) ---------- */
   function showTooltip(target, lines) {
@@ -179,10 +207,16 @@
       const url = URL.createObjectURL(await response.blob());
       photoUrls.add(url);
       const image = document.createElement("img");
-      image.src = url;
       image.alt = `Scan photo for SC-${scan.analysis_id}`;
+      image.addEventListener("load", () => holder.classList.remove("is-loading"), { once: true });
+      image.addEventListener("error", () => {
+        holder.classList.remove("is-loading");
+        holder.classList.add("is-failed");
+        holder.textContent = "Not loaded";
+        holder.title = "The photo could not be displayed.";
+      }, { once: true });
+      image.src = url;
       holder.replaceChildren(image);
-      holder.classList.remove("is-loading");
     } catch (error) {
       holder.classList.remove("is-loading");
       holder.classList.add("is-failed");
@@ -343,21 +377,26 @@
   }
 
   /* ---------- loading ---------- */
-  async function load(type = activeType) {
+  async function load(type = activeType, { refresh = false } = {}) {
     if (!api()) return;
     const typeChanged = type !== activeType;
+    if (!typeChanged && resultsCache.has(type) && !refresh) return;
     activeType = type;
     view.querySelectorAll("[data-sr-type]").forEach((tab) => {
       tab.setAttribute("aria-selected", String(tab.dataset.srType === type));
+      tab.removeAttribute("aria-busy");
     });
     const current = ++requestId;
-    // Full page skeleton on the first load; later tab switches just dim the old data.
+    // Keep the full-page skeleton for first load; later tab switches stay usable.
     const finishSkeleton = loadedOnce ? () => {} : api().beginPageLoading(view);
-    view.classList.add("sr-loading");
+    const cachedData = !refresh ? resultsCache.get(type) : null;
+    const activeTab = view.querySelector(`[data-sr-type="${type}"]`);
+    if (!loadedOnce || refresh) view.classList.add("sr-loading");
+    else view.classList.remove("sr-loading");
+    if (!cachedData) activeTab?.setAttribute("aria-busy", "true");
     errorBox.hidden = true;
     try {
-      const response = await api().adminApi(`/api/admin/scan-results?type=${encodeURIComponent(type)}`);
-      const data = await response.json();
+      const data = cachedData || await fetchResults(type, refresh);
       if (current !== requestId) return;
       if (typeChanged) tablePage = 1;
       renderTabs(data.types);
@@ -366,13 +405,17 @@
       renderMix(data.results);
       renderTable(data.scans, data.summary.total);
       loadedOnce = true;
+      preloadOtherTypes(type);
     } catch (error) {
       if (current !== requestId) return;
       errorBox.textContent = error.message || "Scan results could not be loaded.";
       errorBox.hidden = false;
     } finally {
       finishSkeleton();
-      if (current === requestId) view.classList.remove("sr-loading");
+      if (current === requestId) {
+        view.classList.remove("sr-loading");
+        activeTab?.removeAttribute("aria-busy");
+      }
     }
   }
 
@@ -387,7 +430,11 @@
     next.focus();
     load(next.dataset.srType);
   });
-  view.querySelector("#scan-results-refresh").addEventListener("click", () => load());
+  view.querySelector("#scan-results-refresh").addEventListener("click", () => {
+    resultsCache.clear();
+    prefetchStarted = false;
+    load(activeType, { refresh: true });
+  });
   view.querySelector("#scan-results-pagination").addEventListener("click", (event) => {
     const button = event.target.closest("button");
     if (!button || button.disabled) return;
@@ -401,7 +448,11 @@
   });
 
   document.addEventListener("skinwise:admin-view", (event) => {
-    if (event.detail?.name === "scan-results") load();
+    if (event.detail?.name === "scan-results") {
+      resultsCache.clear();
+      prefetchStarted = false;
+      load();
+    }
   });
   document.addEventListener("skinwise:admin-ready", () => {
     if (view.classList.contains("is-active") && !loadedOnce) load();
