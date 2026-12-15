@@ -717,7 +717,7 @@
       const icon = document.createElement("span");
       icon.className = "user-notification-icon";
       icon.setAttribute("aria-hidden", "true");
-      icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none"><path d="M12 3.5 14.2 9l5.8.4-4.4 3.8 1.4 5.6-5-3-5 3 1.4-5.6L4 9.4 9.8 9 12 3.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+      icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2.5" width="8" height="4" rx="1"/><path d="M16 4.5h2a2 2 0 0 1 2 2V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg>';
 
       const content = document.createElement("span");
       content.className = "user-notification-copy";
@@ -2806,20 +2806,30 @@
     $("#scan-file-input").click();
   });
 
-  /* ---------------- in-browser webcam capture ---------------- */
-  const stepUpload = $("#step-upload");
+  /* ---------------- in-browser webcam capture (photo booth modal) ---------------- */
+  const photoBooth = $("#photo-booth");
   const webcamVideo = $("#webcam-video");
   const webcamCanvas = $("#webcam-canvas");
   const webcamHint = $("#webcam-hint");
+  const webcamCaptureButton = $("#webcam-capture");
   let webcamStream = null;
+  // Bumped on every open/close so a camera that starts after the booth closed is stopped at once.
+  let webcamSession = 0;
+  let webcamReturnFocus = null;
 
-  function stopWebcam() {
+  function releaseWebcamStream() {
     if (webcamStream) {
       webcamStream.getTracks().forEach((t) => t.stop());
       webcamStream = null;
     }
     webcamVideo.srcObject = null;
-    stepUpload.classList.remove("is-webcam");
+  }
+
+  function stopWebcam() {
+    webcamSession += 1;
+    releaseWebcamStream();
+    photoBooth.classList.remove("is-live", "is-blocked", "is-capturing");
+    if (photoBooth.open) photoBooth.close();
   }
 
   async function openWebcam() {
@@ -2828,21 +2838,44 @@
       $("#scan-file-input").click();
       return;
     }
-    stepUpload.classList.add("is-webcam");
+    const session = ++webcamSession;
+    releaseWebcamStream();
+    webcamReturnFocus = document.activeElement;
+    photoBooth.classList.remove("is-live", "is-blocked", "is-capturing");
+    webcamCaptureButton.disabled = true;
     webcamHint.textContent = "Starting camera…";
+    if (!photoBooth.open) photoBooth.showModal();
+    let stream = null;
     try {
       try {
-        webcamStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
-      } catch {
-        webcamStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+      } catch (error) {
+        if (error && error.name === "NotAllowedError") throw error;
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
       }
-      webcamVideo.srcObject = webcamStream;
+      if (session !== webcamSession) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      webcamStream = stream;
+      webcamVideo.srcObject = stream;
       await webcamVideo.play().catch(() => {});
+      if (session !== webcamSession) return;
+      photoBooth.classList.add("is-live");
+      webcamCaptureButton.disabled = false;
       webcamHint.textContent = "Position the area in the frame, then capture.";
-      gsap.fromTo(".webcam-frame", { scale: 0.96, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.4, ease: "power3.out" });
+      webcamCaptureButton.focus();
     } catch {
-      webcamHint.textContent = "Camera access was blocked. Cancel and choose a file instead.";
+      if (session !== webcamSession) return;
+      photoBooth.classList.add("is-blocked");
+      webcamHint.textContent = "Camera access was blocked. Allow the camera in your browser, or close this and choose a file instead.";
     }
+  }
+
+  function closePhotoBooth() {
+    stopWebcam();
+    if (webcamReturnFocus && document.contains(webcamReturnFocus)) webcamReturnFocus.focus();
+    webcamReturnFocus = null;
   }
 
   function captureWebcamPhoto() {
@@ -2852,10 +2885,18 @@
     webcamCanvas.width = w;
     webcamCanvas.height = h;
     webcamCanvas.getContext("2d").drawImage(webcamVideo, 0, 0, w, h);
+    photoBooth.classList.remove("is-capturing");
+    void photoBooth.offsetWidth; // restart the flash animation
+    photoBooth.classList.add("is-capturing");
+    webcamCaptureButton.disabled = true;
     webcamCanvas.toBlob((blob) => {
-      if (!blob) { toast("Could not capture the photo."); return; }
+      if (!blob) {
+        webcamCaptureButton.disabled = false;
+        toast("Could not capture the photo.");
+        return;
+      }
       const file = new File([blob], `webcam-${Date.now()}.jpg`, { type: "image/jpeg" });
-      stopWebcam();
+      closePhotoBooth();
       uploadImage(file);
     }, "image/jpeg", 0.92);
   }
@@ -2866,8 +2907,22 @@
     openWebcam();
   });
   $("#photo-quality-browse").addEventListener("click", () => $("#scan-file-input").click());
-  $("#webcam-cancel").addEventListener("click", stopWebcam);
-  $("#webcam-capture").addEventListener("click", captureWebcamPhoto);
+  $("#webcam-cancel").addEventListener("click", closePhotoBooth);
+  $("#photo-booth-close").addEventListener("click", closePhotoBooth);
+  // Escape key: let our handler stop the camera instead of the browser just hiding the dialog.
+  photoBooth.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    closePhotoBooth();
+  });
+  // Click on the dimmed backdrop (outside the panel) closes the booth.
+  photoBooth.addEventListener("click", (event) => {
+    if (event.target !== photoBooth) return;
+    const box = photoBooth.getBoundingClientRect();
+    const inside = event.clientX >= box.left && event.clientX <= box.right
+      && event.clientY >= box.top && event.clientY <= box.bottom;
+    if (!inside) closePhotoBooth();
+  });
+  webcamCaptureButton.addEventListener("click", captureWebcamPhoto);
 
   $("#scan-file-input").addEventListener("change", (e) => {
     uploadImage(e.target.files[0]);
