@@ -41,7 +41,7 @@ class LoginInput(EmailInput):
 
 class RegisterInput(LoginInput):
     full_name: str = Field(min_length=1, max_length=100)
-    password: str = Field(min_length=12, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
 
 
 class ChallengeInput(BaseModel):
@@ -55,17 +55,37 @@ class VerifyInput(ChallengeInput):
 
 class ResetPasswordInput(BaseModel):
     reset_token: str = Field(max_length=160)
-    new_password: str = Field(min_length=12, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
     confirm_password: str = Field(max_length=128)
 
 
 class ChangePasswordInput(BaseModel):
     current_password: str = Field(min_length=1, max_length=128)
-    new_password: str = Field(min_length=12, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
     confirm_password: str = Field(max_length=128)
 
 
 CHANGE_PASSWORD_ATTEMPTS = 5
+PASSWORD_MIN_LENGTH = 8
+PASSWORD_RULES = (
+    (re.compile(r"[a-z]"), "a lowercase letter"),
+    (re.compile(r"[A-Z]"), "an uppercase letter"),
+    (re.compile(r"[0-9]"), "a number"),
+    (re.compile(r"[^A-Za-z0-9\s]"), "a special character"),
+)
+
+
+def password_problems(password):
+    """List what a new password is missing; an empty list means it is accepted."""
+    missing = [f"at least {PASSWORD_MIN_LENGTH} characters"] if len(password) < PASSWORD_MIN_LENGTH else []
+    return missing + [label for pattern, label in PASSWORD_RULES if not pattern.search(password)]
+
+
+def require_strong_password(password):
+    missing = password_problems(password)
+    if missing:
+        listed = missing[0] if len(missing) == 1 else ", ".join(missing[:-1]) + " and " + missing[-1]
+        raise HTTPException(422, f"Your password needs {listed}.")
 
 
 def now():
@@ -88,9 +108,10 @@ def normalize(value):
 def transaction():
     try:
         with database_connection() as db, db.cursor() as cur:
-            # Serialize challenges and login attempts for each account.
-            cur.execute("SET SESSION tidb_txn_mode = 'pessimistic'")
-            db.begin()
+            # Serialize challenges and login attempts for each account. The
+            # pessimistic mode applies to this transaction only, so the pooled
+            # connection goes back unchanged.
+            cur.execute("BEGIN PESSIMISTIC")
             yield db, cur
             db.commit()
     except pymysql.err.IntegrityError as exc:
@@ -242,6 +263,7 @@ def register(req: RegisterInput):
     name = req.full_name.strip()
     if not name or any(ord(c) < 32 for c in name):
         raise HTTPException(422, "Enter a valid full name.")
+    require_strong_password(req.password)
     with transaction() as (_, cur):
         cur.execute("INSERT INTO users (full_name,email,password_hash) VALUES (%s,%s,%s)",
                     (name, email, hash_password(req.password)))
@@ -366,6 +388,7 @@ def verify(req: VerifyInput, user_agent: str = Header(default="")):
 def reset_password(req: ResetPasswordInput):
     if req.new_password != req.confirm_password:
         raise HTTPException(422, "The passwords do not match.")
+    require_strong_password(req.new_password)
     with transaction() as (_, cur):
         user, row, _ = challenge_row(cur, req.reset_token, for_password_reset=True)
         changed_at = now()
@@ -420,6 +443,7 @@ def change_password(req: ChangePasswordInput, authorization: str = Header(defaul
         raise HTTPException(422, "The new passwords do not match.")
     if req.new_password == req.current_password:
         raise HTTPException(422, "Choose a new password that is different from your current one.")
+    require_strong_password(req.new_password)
     with transaction() as (db, cur):
         cur.execute("SELECT u.user_id, u.password_hash FROM user_sessions s "
                     "JOIN users u ON u.user_id=s.user_id WHERE s.token_hash=%s AND s.revoked_at IS NULL "

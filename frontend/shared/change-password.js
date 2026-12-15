@@ -2,7 +2,15 @@
    Any element with [data-change-password] opens it. Sends
    POST /api/auth/change-password with the signed-in session token. */
 window.skinwiseChangePassword = (() => {
-  const MIN_LENGTH = 12;
+  // Same rules as the API (auth_api.password_problems).
+  const MIN_LENGTH = 8;
+  const RULES = [
+    [/[a-z]/, "a lowercase letter"],
+    [/[A-Z]/, "an uppercase letter"],
+    [/[0-9]/, "a number"],
+    [/[^A-Za-z0-9\s]/, "a special character"],
+  ];
+  const RULES_HINT = `${MIN_LENGTH}+ characters, A–Z, a–z, 0–9 and a symbol`;
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   let dialog = null;
   let returnFocus = null;
@@ -70,7 +78,7 @@ window.skinwiseChangePassword = (() => {
             <form class="cpw-form" novalidate>
               ${field("current", "Current password", ICONS.lock, "current-password", 0)}
               ${field("next", "New password", ICONS.key, "new-password", 1)}
-              <div class="cpw-strength" data-score="0" aria-hidden="true"><i></i><i></i><i></i><i></i><b>${MIN_LENGTH}+ characters</b></div>
+              <div class="cpw-strength" data-score="0" aria-hidden="true"><i></i><i></i><i></i><i></i><b>${RULES_HINT}</b></div>
               ${field("confirm", "Confirm new password", ICONS.shield, "new-password", 2)}
 
               <div class="cpw-alert" role="alert" hidden>${ICONS.alert}<span></span></div>
@@ -101,16 +109,18 @@ window.skinwiseChangePassword = (() => {
   const $ = (selector) => dialog.querySelector(selector);
   const input = (name) => $(`#cpw-${name}`);
 
+  function missing(password) {
+    const gaps = [...password].length < MIN_LENGTH ? [`at least ${MIN_LENGTH} characters`] : [];
+    return gaps.concat(RULES.filter(([re]) => !re.test(password)).map(([, label]) => label));
+  }
+
+  const listItems = (items) => (items.length < 2 ? items.join("")
+    : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
+
   function score(password) {
     if (!password) return 0;
-    let points = 0;
-    if (password.length >= MIN_LENGTH) points += 1;
-    if (password.length >= 16) points += 1;
-    const kinds = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((re) => re.test(password)).length;
-    if (kinds >= 2) points += 1;
-    if (kinds >= 3 || password.trim().split(/\s+/).length >= 3) points += 1;
-    if (password.length < MIN_LENGTH) return 1;
-    return Math.max(1, Math.min(4, points));
+    const met = RULES.length + 1 - missing(password).length;
+    return met === RULES.length + 1 ? 4 : Math.min(3, Math.max(1, met - 1));
   }
 
   function setHint(name, error) {
@@ -137,7 +147,8 @@ window.skinwiseChangePassword = (() => {
 
     const currentWrong = rejectedCurrent !== null && current === rejectedCurrent;
     const nextSame = next.length > 0 && next === current;
-    const nextShort = next.length < MIN_LENGTH;
+    const nextMissing = missing(next);
+    const nextWeak = nextMissing.length > 0;
     // Mark the confirmation wrong as soon as it stops matching the start of the
     // new password, or once the person leaves it with a different value.
     const confirmWrong = confirm.length > 0
@@ -145,22 +156,23 @@ window.skinwiseChangePassword = (() => {
 
     const valid = {
       current: current.length > 0 && !currentWrong,
-      next: !nextShort && !nextSame,
-      confirm: confirm.length > 0 && confirm === next && !nextShort && !nextSame,
+      next: !nextWeak && !nextSame,
+      confirm: confirm.length > 0 && confirm === next && !nextWeak && !nextSame,
     };
     const errors = {
       current: currentWrong ? "Incorrect password" : "",
       next: nextSame ? "Must be different from your current password"
-        : nextShort && next.length > 0 && touched.has("next") ? `Use at least ${MIN_LENGTH} characters` : "",
+        : nextWeak && next.length > 0 && touched.has("next") ? `Add ${listItems(nextMissing)}` : "",
       confirm: confirmWrong ? "Passwords do not match" : "",
     };
 
     const strength = score(next);
     const meter = $(".cpw-strength");
     meter.dataset.score = String(strength);
-    meter.querySelector("b").textContent = !next ? `${MIN_LENGTH}+ characters`
-      : nextShort ? `${next.length} / ${MIN_LENGTH}`
-        : ["", "Weak", "Fair", "Good", "Strong"][strength];
+    meter.querySelector("b").textContent = !next ? RULES_HINT
+      // When the field hint already lists the missing rules, keep the meter short.
+      : nextWeak ? (errors.next ? ["", "Weak", "Fair", "Almost"][strength] : `Needs ${listItems(nextMissing)}`)
+        : "Strong";
 
     Object.keys(valid).forEach((name) => {
       const box = $(`[data-field="${name}"]`);
@@ -269,7 +281,7 @@ window.skinwiseChangePassword = (() => {
     }
     if (!response.ok) {
       const detail = typeof data.detail === "string" ? data.detail
-        : Array.isArray(data.detail) ? `Your new password needs at least ${MIN_LENGTH} characters.`
+        : Array.isArray(data.detail) ? `Your new password needs ${RULES_HINT}.`
           : "Your password could not be changed. Try again.";
       showError(detail);
       return;

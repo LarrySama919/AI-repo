@@ -551,8 +551,7 @@ def fetch_admin_products() -> list[dict]:
             cursor.execute(
                 "SELECT p.product_id, p.product_name, p.brand, c.category_name AS category, "
                 "p.description, p.full_ingredients, CAST(p.key_ingredients AS CHAR) AS key_ingredients, "
-                "COALESCE(NULLIF(p.full_ingredients, ''), "
-                "CAST(p.key_ingredients AS CHAR)) AS ingredients, p.image_path, p.is_active, "
+                "p.image_path, p.is_active, "
                 "p.created_at, COALESCE(r.review_count, 0) AS review_count "
                 "FROM products p "
                 "LEFT JOIN product_categories c ON c.category_id = p.category_id "

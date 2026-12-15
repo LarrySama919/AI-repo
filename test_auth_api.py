@@ -62,7 +62,7 @@ class AuthTests(unittest.TestCase):
         self.enterContext(patch.object(auth, "now", side_effect=lambda: self.clock))
         self.mail = self.enterContext(patch.object(auth, "send_code"))
         self.enterContext(patch.dict(os.environ, OTP_SECRET="test"*10, AUTH_TOKEN_SECRET="test"*12))
-        self.req = auth.RegisterInput(full_name="Example",email="test@example.com",password="my test password")
+        self.req = auth.RegisterInput(full_name="Example",email="test@example.com",password="MyTest#Pass1")
         self.reg = auth.register(self.req)
         self.verify(self.reg)
 
@@ -75,7 +75,7 @@ class AuthTests(unittest.TestCase):
         return auth.verify(auth.VerifyInput(challenge=challenge["challenge"],
             code=code or self.mail.call_args.args[2]), "Test browser")
 
-    def reset_password(self, token, password="another password", confirmation="another password"):
+    def reset_password(self, token, password="Another#Pass2", confirmation="Another#Pass2"):
         return auth.reset_password(auth.ResetPasswordInput(reset_token=token,
             new_password=password, confirm_password=confirmation))
 
@@ -211,8 +211,8 @@ class AuthTests(unittest.TestCase):
         with self.assertRaises(HTTPException):
             self.verify(old, login_code)
         with self.assertRaises(HTTPException):
-            self.reset_password(token, "different password", "different password")
-        self.assert_password("another password")
+            self.reset_password(token, "Different#Pass3", "Different#Pass3")
+        self.assert_password("Another#Pass2")
 
     def test_reset_code_reports_incorrect_and_expired_codes(self):
         reset = auth.forgot(self.req)
@@ -242,12 +242,12 @@ class AuthTests(unittest.TestCase):
         token = self.verify(auth.forgot(self.req))["reset_token"]
         self.clock += auth.MINUTE
         with self.assertRaises(HTTPException) as mismatch:
-            self.reset_password(token, confirmation="different password")
+            self.reset_password(token, confirmation="Different#Pass3")
         self.assertEqual(mismatch.exception.status_code, 422)
         self.assertIn("match", mismatch.exception.detail)
         self.assert_password(self.req.password)
         self.reset_password(token)
-        self.assert_password("another password")
+        self.assert_password("Another#Pass2")
 
     def test_reset_token_expiry_requires_a_new_code(self):
         token = self.verify(auth.forgot(self.req))["reset_token"]
@@ -263,7 +263,7 @@ class AuthTests(unittest.TestCase):
         with self.assertRaises(HTTPException):
             self.reset_password(token)
         self.reset_password(current)
-        self.assert_password("another password")
+        self.assert_password("Another#Pass2")
 
     def test_success_resets_count_and_resend_does_not(self):
         wrong = auth.LoginInput(email=self.req.email, password="wrong")
@@ -280,7 +280,7 @@ class AuthTests(unittest.TestCase):
 
     def test_mail_failure_rolls_back_registration(self):
         self.mail.side_effect = OSError("Mailbox unavailable")
-        req = auth.RegisterInput(full_name="Example", email="other@example.com", password="another password")
+        req = auth.RegisterInput(full_name="Example", email="other@example.com", password="Another#Pass2")
         with self.assertRaises(OSError):
             auth.register(req)
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM users WHERE email=?", (req.email,)).fetchone()[0], 0)
@@ -325,7 +325,7 @@ class AuthTests(unittest.TestCase):
         self.clock += timedelta(minutes=1)
         return "Bearer " + self.verify(auth.login(self.req))["access_token"]
 
-    def change_password(self, bearer, current="my test password", new="a fresh password", confirm=None):
+    def change_password(self, bearer, current="MyTest#Pass1", new="Fresh#Pass4", confirm=None):
         return auth.change_password(auth.ChangePasswordInput(current_password=current, new_password=new,
             confirm_password=new if confirm is None else confirm), bearer)
 
@@ -333,7 +333,7 @@ class AuthTests(unittest.TestCase):
         other = self.sign_in()
         this = self.sign_in()
         self.assertEqual(self.change_password(this), {"changed": True, "other_sessions_signed_out": 1})
-        self.assert_password("a fresh password")
+        self.assert_password("Fresh#Pass4")
         self.assertEqual(auth.current_session(this)["user"]["email"], "test@example.com")
         with self.assertRaises(HTTPException) as signed_out:
             auth.current_session(other)
@@ -343,16 +343,34 @@ class AuthTests(unittest.TestCase):
         bearer = self.sign_in()
         for kwargs, status in (
             ({"current": "wrong password"}, 400),
-            ({"confirm": "something else here"}, 422),
-            ({"new": "my test password"}, 422),
+            ({"confirm": "Something#Else5"}, 422),
+            ({"new": "MyTest#Pass1"}, 422),
         ):
             with self.subTest(**kwargs):
                 with self.assertRaises(HTTPException) as error:
                     self.change_password(bearer, **kwargs)
                 self.assertEqual(error.exception.status_code, status)
-        self.assert_password("my test password")
+        self.assert_password("MyTest#Pass1")
         reason = self.db.execute("SELECT failure_reason FROM login_logs ORDER BY log_id DESC LIMIT 1").fetchone()[0]
         self.assertEqual(reason, "invalid_current_password")
+
+    def test_new_passwords_must_meet_the_strength_rules(self):
+        self.assertEqual(auth.password_problems("Aa1!aaaa"), [])
+        self.assertEqual(auth.password_problems("short"), [
+            "at least 8 characters", "an uppercase letter", "a number", "a special character"])
+        weak = ("alllowercase1!", "ALLUPPERCASE1!", "NoNumbers!!", "NoSpecial123")
+        for password in weak:
+            with self.subTest(register=password):
+                with self.assertRaises(HTTPException) as error:
+                    auth.register(auth.RegisterInput(full_name="Weak", email="weak@example.com", password=password))
+                self.assertEqual(error.exception.status_code, 422)
+        token = self.verify(auth.forgot(self.req))["reset_token"]
+        with self.assertRaisesRegex(HTTPException, "special character"):
+            self.reset_password(token, "NoSpecial123", "NoSpecial123")
+        bearer = self.sign_in()
+        with self.assertRaisesRegex(HTTPException, "uppercase letter"):
+            self.change_password(bearer, new="lowercase#123")
+        self.assert_password(self.req.password)
 
     def test_change_password_limits_wrong_current_passwords(self):
         bearer = self.sign_in()

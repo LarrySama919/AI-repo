@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import json
 import secrets
+import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -62,16 +63,17 @@ def connection_options():
     )
 
 
-@contextmanager
-def database_connection(*, read_timeout=None):
-    """One connection per operation. Explicitly commit writes; otherwise roll back.
+# Opening a TLS connection to the remote TiDB cluster costs several network
+# round trips (about 2 s from a typical dev machine), and every admin request
+# needs two connections (auth check + data). Reusing idle connections keeps
+# each request to a few round trips instead.
+_POOL_SIZE = int(os.environ.get("DB_POOL_SIZE", "8"))
+_POOL_PING_AFTER = 30  # seconds idle before a pooled connection is pinged
+_pool: list[tuple[pymysql.connections.Connection, float]] = []
+_pool_lock = threading.Lock()
 
-    Call from synchronous FastAPI routes/dependencies (or a worker thread).
-    Never share this connection between requests.
-    """
-    options = connection_options()
-    if read_timeout is not None:
-        options["read_timeout"] = read_timeout
+
+def _open_connection(options):
     connection = pymysql.connect(**options)
     try:
         # Refuse a plaintext connection even with older driver/server behavior.
@@ -80,12 +82,86 @@ def database_connection(*, read_timeout=None):
             status = cursor.fetchone()
             if not status or not status.get("Value"):
                 raise DatabaseConfigurationError("The database connection must use TLS.")
-        yield connection
+    except BaseException:
+        _close_quietly(connection)
+        raise
+    return connection
+
+
+def _close_quietly(connection):
+    try:
+        connection.rollback()
+    except Exception:
+        pass
     finally:
         try:
-            connection.rollback()
-        finally:
             connection.close()
+        except Exception:
+            pass
+
+
+def _take_pooled():
+    while True:
+        with _pool_lock:
+            if not _pool:
+                return None
+            connection, idle_since = _pool.pop()
+        if time.monotonic() - idle_since < _POOL_PING_AFTER:
+            return connection
+        try:
+            connection.ping(reconnect=False)
+            return connection
+        except Exception:
+            _close_quietly(connection)
+
+
+def _return_to_pool(connection):
+    try:
+        connection.rollback()
+    except Exception:
+        _close_quietly(connection)
+        return
+    with _pool_lock:
+        if len(_pool) < _POOL_SIZE:
+            _pool.append((connection, time.monotonic()))
+            return
+    _close_quietly(connection)
+
+
+def close_pooled_connections():
+    """Close idle pooled connections (for shutdown and tests)."""
+    with _pool_lock:
+        idle = [connection for connection, _ in _pool]
+        _pool.clear()
+    for connection in idle:
+        _close_quietly(connection)
+
+
+@contextmanager
+def database_connection(*, read_timeout=None):
+    """One connection per operation. Explicitly commit writes; otherwise roll back.
+
+    Call from synchronous FastAPI routes/dependencies (or a worker thread).
+    Never share this connection between requests. Uncommitted work is rolled
+    back when the block ends; a connection whose block raised is closed rather
+    than reused. Do not change session state (SET SESSION ...) on it.
+    """
+    pooled = read_timeout is None and _POOL_SIZE > 0
+    connection = _take_pooled() if pooled else None
+    if connection is None:
+        options = connection_options()
+        if read_timeout is not None:
+            options["read_timeout"] = read_timeout
+        connection = _open_connection(options)
+    try:
+        yield connection
+    except BaseException:
+        _close_quietly(connection)
+        raise
+    if pooled:
+        _return_to_pool(connection)
+    else:
+        _close_quietly(connection)
 
 
 def check_database():

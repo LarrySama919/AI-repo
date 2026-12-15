@@ -15,7 +15,7 @@
     <link rel="stylesheet" href="../brand.css?v=3" />
     <script src="../brand.js?v=1" defer></script>
     <script src="auth-bg.js?v=auth-v16" defer></script>
-    <script src="login.js?v=auth-v12-tab-handoff" defer></script>
+    <script src="login.js?v=auth-v13-password-rules" defer></script>
   </head>
   <body class="auth-page" data-view="login">
     <div class="auth-background" aria-hidden="true">
@@ -69,7 +69,7 @@
               <p class="caps-hint" hidden>Caps Lock is on</p>
               <div class="strength" data-strength-for="password" hidden>
                 <div class="strength-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-                <p class="strength-text" aria-live="polite">Use at least 12 characters</p>
+                <p class="strength-text" aria-live="polite">Use 8+ characters with upper and lowercase letters, a number and a special character</p>
               </div>
             </div>
 
@@ -77,7 +77,7 @@
               <label for="confirm-password">Confirm password</label>
               <div class="password-wrap">
                 <svg class="field-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-                <input id="confirm-password" name="confirmPassword" type="password" autocomplete="new-password" placeholder="Enter your password again" minlength="12" maxlength="128" />
+                <input id="confirm-password" name="confirmPassword" type="password" autocomplete="new-password" placeholder="Enter your password again" minlength="8" maxlength="128" />
                 <svg class="match-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 6 9 17l-5-5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 <button class="password-toggle" type="button" data-password-toggle aria-label="Show password" aria-pressed="false">Show</button>
               </div>
@@ -148,20 +148,20 @@
               <label for="new-password">New password</label>
               <div class="password-wrap">
                 <svg class="field-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-                <input id="new-password" name="new_password" type="password" autocomplete="new-password" placeholder="At least 12 characters" minlength="12" maxlength="128" aria-describedby="auth-intro new-password-status" required />
+                <input id="new-password" name="new_password" type="password" autocomplete="new-password" placeholder="At least 8 characters" minlength="8" maxlength="128" aria-describedby="auth-intro new-password-status" required />
                 <button class="password-toggle" type="button" data-password-toggle aria-label="Show password" aria-pressed="false">Show</button>
               </div>
               <p class="caps-hint" hidden>Caps Lock is on</p>
               <div class="strength" data-strength-for="new-password">
                 <div class="strength-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-                <p class="strength-text" aria-live="polite">Use at least 12 characters</p>
+                <p class="strength-text" aria-live="polite">Use 8+ characters with upper and lowercase letters, a number and a special character</p>
               </div>
             </div>
             <div class="field-group">
               <label for="new-password-confirm">Confirm new password</label>
               <div class="password-wrap">
                 <svg class="field-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-                <input id="new-password-confirm" name="confirm_password" type="password" autocomplete="new-password" placeholder="Enter it again" minlength="12" maxlength="128" aria-describedby="new-password-status" required />
+                <input id="new-password-confirm" name="confirm_password" type="password" autocomplete="new-password" placeholder="Enter it again" minlength="8" maxlength="128" aria-describedby="new-password-status" required />
                 <svg class="match-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 6 9 17l-5-5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 <button class="password-toggle" type="button" data-password-toggle aria-label="Show password" aria-pressed="false">Show</button>
               </div>
