@@ -42,6 +42,12 @@
     el.className = `xs is-${mode}`;
     el.setAttribute("aria-hidden", "true");
     el.style.cssText = `--a:${meta.a};--a2:${meta.a2};--bg:${BG}`;
+    const petAsset = mode === "exit" || meta.word !== "Home"
+      ? "skinwise-pet-rocket-frame0.png"
+      : "skinwise-pet-core.png";
+    const originalPet = mode === "arrive" && meta.word !== "Home"
+      ? `<img class="xs-pet-original" src="${dir(here)}assets/skinwise-pet-rocket.png?v=1" alt="" decoding="sync" />`
+      : "";
     const letters = [...meta.word].map((ch, i) => {
       const ang = Math.random() * Math.PI * 2, dist = 35 + Math.random() * 40;
       return `<span style="--i:${i};--dx:${(Math.cos(ang) * dist).toFixed(1)}vw;--dy:${(Math.sin(ang) * dist).toFixed(1)}vh;--r:${Math.round(Math.random() * 240 - 120)}deg">${ch}</span>`;
@@ -53,7 +59,7 @@
       <div class="xs-stage">
         ${tape("t1")}${tape("t2")}
         <div class="xs-word">${letters}</div>
-        <div class="xs-scan">${reticle}<div class="xs-pet"><img src="${dir(here)}assets/skinwise-pet-core.png?v=1" alt="" decoding="sync" /><span class="xs-beam"></span></div></div>
+        <div class="xs-scan">${reticle}<div class="xs-pet"><img class="xs-pet-frame0" src="${dir(here)}assets/${petAsset}?v=1" alt="" decoding="sync" />${originalPet}<span class="xs-beam"></span></div></div>
         <div class="xs-meta"><i class="xs-bar"></i><span class="xs-label">${mode === "exit" || fromSwitch ? "Opening" : "Scanning"} ${meta.word.toLowerCase()}<b>000%</b></span></div>
       </div>`;
     return el;

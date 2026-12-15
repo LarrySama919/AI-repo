@@ -56,8 +56,13 @@ html.xs-arrive:not(.xs-live)::before {
 .xs-reticle .br { stroke: #e8efe3; stroke-width: 2.2; }
 @keyframes xs-spin { to { transform: rotate(360deg); } }
 
-.xs-pet { position: relative; width: 92px; transform-origin: 50% 100%; }
+.xs-pet { position: relative; width: 160px; transform-origin: 50% 100%; }
 .xs-pet img { display: block; width: 100%; filter: drop-shadow(0 14px 22px rgba(0, 0, 0, .45)); }
+.xs-pet .xs-pet-original { position: absolute; inset: 0 auto auto 0; opacity: 0; }
+.xs.is-arrive .xs-pet-frame0 { animation: xs-frame0-handoff .5s steps(1, end) .8s forwards; }
+.xs.is-arrive .xs-pet-original { animation: xs-original-handoff .5s steps(1, end) .8s forwards; }
+@keyframes xs-frame0-handoff { 0%, 18% { opacity: 1; } 18.1%, 100% { opacity: 0; } }
+@keyframes xs-original-handoff { 0%, 18% { opacity: 0; } 18.1%, 100% { opacity: 1; } }
 .xs-pet::after { /* launch trail */
   content: ""; position: absolute; left: 50%; top: 92%; width: 46px; height: 60vh; translate: -50% 0; transform: scaleY(0); transform-origin: 50% 0;
   background: linear-gradient(var(--a), color-mix(in srgb, var(--a2) 50%, transparent) 30%, transparent); filter: blur(10px); opacity: .85; border-radius: 40px;
@@ -136,8 +141,9 @@ html.xs-arrive:not(.xs-live)::before {
 }
 @keyframes xs-launch {
   0% { transform: none; }
-  28% { transform: translateY(16px) scale(1.32, .66); }
-  100% { transform: translateY(-120vh) scale(.62, 1.5); }
+  18% { transform: rotate(-80deg); }
+  28% { transform: translateY(16px) scale(1.32, .66) rotate(-80deg); }
+  100% { transform: translateY(-120vh) scale(.62, 1.5) rotate(-80deg); }
 }
 @keyframes xs-trail { 0% { transform: scaleY(0); } 40% { transform: scaleY(1); opacity: .9; } 100% { transform: scaleY(1.2); opacity: 0; } }
 @keyframes xs-burst { to { transform: scale(3.2) rotate(70deg); opacity: 0; filter: blur(3px); } }
@@ -148,7 +154,7 @@ html.xs-arrive:not(.xs-live)::before {
 
 @media (max-width: 640px) {
   .xs-scan { width: 190px; height: 190px; }
-  .xs-pet { width: 74px; }
+  .xs-pet { width: 128px; }
   .xs-meta { top: calc(50% + 122px); }
   .xs-tape { height: 36px; font-size: 12px; }
   .xs-tape.t1 { translate: 0 -150px; }
