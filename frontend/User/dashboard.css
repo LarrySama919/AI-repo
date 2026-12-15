@@ -1163,6 +1163,7 @@ html[data-theme="dark"] .switch-row input:checked + i::after { background: #fff;
 .photo-quality-alert-body p { margin: 4px 0 0; color: var(--ink-soft); font-size: 12px; line-height: 1.5; }
 .photo-quality-alert-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 10px; }
 .photo-quality-alert-actions .btn-ghost { padding: 7px 12px; font-size: 12px; }
+.photo-quality-alert-actions [hidden] { display: none; }
 
 .motion-dropdown-native { position: absolute !important; width: 1px !important; height: 1px !important; min-height: 0 !important; margin: -1px !important; padding: 0 !important; overflow: hidden !important; clip: rect(0,0,0,0) !important; clip-path: inset(50%) !important; border: 0 !important; white-space: nowrap !important; }
 .motion-dropdown { position: relative; width: 100%; min-width: 0; }

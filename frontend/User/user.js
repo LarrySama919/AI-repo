@@ -2268,6 +2268,9 @@
   const scanPhaseViewport = $("#scan-phase-viewport");
   let scanMode = "skincare";
   let scanModeChosen = false;
+  // Photo and suggested scan behind the "doesn't match your scan" card.
+  let areaMismatchFile = null;
+  let areaMismatchSuggestion = null;
   const scanModeCards = $$(".scan-mode-card");
   let scanStepIndex = 0;
   let stepTween = null;
@@ -2570,6 +2573,7 @@
     $("#quality-status-mark").dataset.status = "waiting";
     $("#quality-text").textContent = "Checking image quality…";
     hidePhotoQualityAlert();
+    hideAreaMismatchAlert();
     dropzone.classList.remove("is-scanning");
     $$("#proc-steps li").forEach((li) => {
       li.className = "";
@@ -2673,6 +2677,35 @@
   function hidePhotoQualityAlert() {
     $("#photo-quality-alert").hidden = true;
   }
+
+  /* Card for a photo of a different body area than the chosen scan (HTTP 422 "area_mismatch"). */
+  const SCAN_MODES = ["skincare", "condition", "hair", "nail"];
+  function scanModeName(mode) {
+    const card = scanModeCards.find((item) => item.dataset.scanMode === mode);
+    const name = card && $(".scan-mode-name", card);
+    return name ? name.textContent.trim() : modeTitle(mode);
+  }
+  function showAreaMismatchAlert(file, title, message, suggestedMode) {
+    areaMismatchFile = file;
+    areaMismatchSuggestion = SCAN_MODES.includes(suggestedMode) && suggestedMode !== scanMode
+      ? suggestedMode
+      : null;
+    $("#photo-area-alert-title").textContent = title || "This photo doesn’t match your scan";
+    $("#photo-area-alert-text").textContent = message;
+    const switchButton = $("#photo-area-switch");
+    switchButton.hidden = !areaMismatchSuggestion;
+    if (areaMismatchSuggestion) {
+      switchButton.textContent = `Analyze as ${scanModeName(areaMismatchSuggestion)}`;
+    }
+    const alertCard = $("#photo-area-alert");
+    alertCard.hidden = false;
+    gsap.fromTo(alertCard, { y: 6, opacity: 0 }, { y: 0, opacity: 1, duration: 0.3, ease: "power2.out" });
+  }
+  function hideAreaMismatchAlert() {
+    $("#photo-area-alert").hidden = true;
+    areaMismatchFile = null;
+    areaMismatchSuggestion = null;
+  }
   async function uploadImage(file) {
     if (!file) return;
     if (!scanModeChosen) {
@@ -2687,6 +2720,7 @@
     $("#photo-continue").disabled = true;
     dropzone.classList.remove("is-scanning");
     hidePhotoQualityAlert();
+    hideAreaMismatchAlert();
     if (!file.type.startsWith("image/")) {
       $("#quality-check").className = "quality-check show fail";
       $("#quality-status-mark").dataset.status = "fail";
@@ -2757,6 +2791,19 @@
           });
           throw qualityError;
         }
+        if (response.status === 422 && result && result.error === "area_mismatch") {
+          // The photo shows a different body area than the chosen scan.
+          const areaError = new Error(detail || "This photo doesn’t look like the area you chose to scan.");
+          areaError.areaMismatch = true;
+          areaError.title = typeof result.title === "string" ? result.title : "";
+          areaError.suggestedMode = typeof result.suggested_mode === "string" ? result.suggested_mode : null;
+          console.info("[Skinwise area check]", {
+            selected: result.selected_mode,
+            detected: result.detected_area,
+            confidence: result.area_confidence,
+          });
+          throw areaError;
+        }
         throw new Error(detail || (response.status >= 500
           ? "The analysis service is unavailable right now. Please try again in a moment."
           : "The prediction service could not analyze this image."));
@@ -2795,6 +2842,11 @@
         // The card replaces the one-line status so the message is not shown twice.
         qc.className = "quality-check";
         showPhotoQualityAlert(error.reason, message);
+        return;
+      }
+      if (error && error.areaMismatch) {
+        qc.className = "quality-check";
+        showAreaMismatchAlert(file, error.title, message, error.suggestedMode);
         return;
       }
       qc.className = "quality-check show fail";
@@ -2911,6 +2963,16 @@
     openWebcam();
   });
   $("#photo-quality-browse").addEventListener("click", () => $("#scan-file-input").click());
+  $("#photo-area-browse").addEventListener("click", () => $("#scan-file-input").click());
+  $("#photo-area-switch").addEventListener("click", () => {
+    const file = areaMismatchFile;
+    const nextMode = areaMismatchSuggestion;
+    if (!file || !nextMode) return;
+    // Keep the same photo and run it through the scan it matches.
+    scanMode = nextMode;
+    scanModeChosen = true;
+    uploadImage(file);
+  });
   $("#webcam-cancel").addEventListener("click", closePhotoBooth);
   // Escape key: let our handler stop the camera instead of the browser just hiding the dialog.
   photoBooth.addEventListener("cancel", (event) => {

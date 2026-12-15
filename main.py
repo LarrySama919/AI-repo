@@ -23,6 +23,8 @@ from database import (
     check_database,
 )
 from admin_api import app as admin_api_app, require_admin
+import area_check
+from area_check import AreaCheckResult
 from image_quality import QualityReport, assess_image_quality
 from ingredient_catalog import all_ingredient_tags, ingredient_tag_payload, search_terms_for, tag_for
 from user_api import optional_user, record_analysis, router as user_router, store_scan_image
@@ -31,13 +33,14 @@ logger = logging.getLogger(__name__)
 
 # Show every photo quality score in the server console (uvicorn only prints
 # WARNING and above from app loggers by default) so thresholds can be tuned.
-_quality_logger = logging.getLogger("image_quality")
-if not _quality_logger.handlers and not logging.getLogger().handlers:
-    _quality_handler = logging.StreamHandler()
-    _quality_handler.setFormatter(logging.Formatter("%(levelname)s:     %(message)s"))
-    _quality_logger.addHandler(_quality_handler)
-    _quality_logger.setLevel(logging.INFO)
-    _quality_logger.propagate = False
+for _logger_name in ("image_quality", "area_check"):
+    _quality_logger = logging.getLogger(_logger_name)
+    if not _quality_logger.handlers and not logging.getLogger().handlers:
+        _quality_handler = logging.StreamHandler()
+        _quality_handler.setFormatter(logging.Formatter("%(levelname)s:     %(message)s"))
+        _quality_logger.addHandler(_quality_handler)
+        _quality_logger.setLevel(logging.INFO)
+        _quality_logger.propagate = False
 
 
 class ProductReviewCreate(BaseModel):
@@ -74,7 +77,11 @@ async def lifespan(app: FastAPI):
         logger.warning(
             "TiDB is unavailable at startup. Check .env, the CA file, and TiDB network access."
         )
+    # Load the photo area check in the background so startup is not delayed;
+    # the first scan waits for it if it is still loading.
+    area_check_warmup = asyncio.create_task(asyncio.to_thread(area_check.load_model))
     yield
+    area_check_warmup.cancel()
 
 
 app = FastAPI(title="Skinwise AI API", version="1.0", lifespan=lifespan)
@@ -217,6 +224,7 @@ def read_root():
         "cosmetic_model_loaded": cosmetic_model is not None,
         "hair_model_loaded": hair_model is not None,
         "nail_model_loaded": nail_model is not None,
+        "area_check_loaded": area_check._model is not None,
     }
 
 
@@ -330,6 +338,36 @@ def _check_photo_quality(image: Image.Image) -> None:
     report = assess_image_quality(image)
     if not report.passed:
         raise PhotoQualityRejected(report)
+
+
+class PhotoAreaMismatch(HTTPException):
+    """422 for a photo that shows a different body area than the chosen scan."""
+
+    def __init__(self, result: AreaCheckResult):
+        super().__init__(status_code=422, detail=result.message)
+        self.result = result
+
+
+@app.exception_handler(PhotoAreaMismatch)
+async def photo_area_mismatch_handler(_request: Request, exc: PhotoAreaMismatch):
+    payload = exc.result.as_dict()
+    if payload["suggested_mode"] == "nail" and nail_model is None:
+        payload["suggested_mode"] = None
+    return JSONResponse(
+        status_code=422,
+        content={"detail": exc.detail, "error": "area_mismatch", **payload},
+    )
+
+
+async def _check_photo_area(image: Image.Image, mode: str) -> None:
+    """Reject a photo of a different body area than the chosen scan.
+
+    Runs after the quality gate and before any scan model or database write.
+    Skipped when the CLIP model is unavailable.
+    """
+    result = await run_in_threadpool(area_check.check_area, image, mode)
+    if result is not None and result.is_mismatch:
+        raise PhotoAreaMismatch(result)
 
 
 _INGREDIENT_GUIDANCE = {
@@ -469,8 +507,9 @@ async def analyze_skin(
             if source.width * source.height > 20_000_000:
                 raise HTTPException(status_code=413, detail="Image dimensions are too large.")
             image = ImageOps.exif_transpose(source).convert("RGB")
-            _check_photo_quality(image)
-            image = image.resize((128, 128), Image.Resampling.BILINEAR)
+        _check_photo_quality(image)
+        await _check_photo_area(image, mode)
+        image = image.resize((128, 128), Image.Resampling.BILINEAR)
         input_tensor = np.expand_dims(np.asarray(image, dtype=np.float32) / 255.0, axis=0)
         disease_result, cosmetic_result = await run_in_threadpool(
             lambda: (
@@ -579,7 +618,8 @@ async def predict_skin(
                 raise HTTPException(status_code=413, detail="Image dimensions are too large.")
             image = ImageOps.exif_transpose(source).convert("RGB")
         _check_photo_quality(image)
-        
+        await _check_photo_area(image, mode)
+
         # Resize to match training configuration (128x128)
         image = image.resize((128, 128))
         image_array = np.array(image, dtype=np.float32)
