@@ -59,8 +59,9 @@ values private and restart the API after changing `.env`.
 
 The API exposes `POST /api/auth/register` with JSON `{ "full_name": "...",
 "email": "...", "password": "..." }` and `POST /api/auth/login` with
-`{ "email": "...", "password": "..." }`. Passwords must be 12–128
-characters. After valid credentials, the API emails a one-time code; submit it
+`{ "email": "...", "password": "..." }`. New passwords (register, reset and
+change) must be 8–128 characters and include a lowercase letter, an uppercase
+letter, a number and a special character. After valid credentials, the API emails a one-time code; submit it
 to `POST /api/auth/verify` to complete registration or sign-in. Passwords are
 stored as scrypt hashes, and database access uses parameterized SQL and
 verified TLS. New accounts use the database defaults

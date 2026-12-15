@@ -1,6 +1,17 @@
 const authForm = document.querySelector("#auth-form");
 
 if (authForm) {
+  const PASSWORD_MIN = 8;
+  // Same rules as the API (auth_api.password_problems): 8+ characters with a
+  // lowercase letter, an uppercase letter, a number and a special character.
+  const PASSWORD_RULES = [
+    [/[a-z]/, "a lowercase letter"],
+    [/[A-Z]/, "an uppercase letter"],
+    [/[0-9]/, "a number"],
+    [/[^A-Za-z0-9\s]/, "a special character"],
+  ];
+  const PASSWORD_HINT = `Use ${PASSWORD_MIN}+ characters with upper and lowercase letters, a number and a special character`;
+
   const params = new URLSearchParams(window.location.search);
   const initialParamCount = [...params.keys()].length;
   let isSignUp = params.get("mode") === "signup";
@@ -190,7 +201,7 @@ if (authForm) {
     confirmPassword.required = signup;
     password.autocomplete = signup ? "new-password" : "current-password";
     password.placeholder = signup ? "Create a password" : "Enter your password";
-    password.minLength = signup ? 12 : 8;
+    password.minLength = signup ? PASSWORD_MIN : 1;
     password.maxLength = 128;
     rememberRow.hidden = signup;
     signupStrength.hidden = !signup;
@@ -264,15 +275,24 @@ if (authForm) {
     input.addEventListener("blur", () => { hint.hidden = true; });
   });
 
+  function passwordMissing(value) {
+    const missing = [...value].length < PASSWORD_MIN ? [`at least ${PASSWORD_MIN} characters`] : [];
+    return missing.concat(PASSWORD_RULES.filter(([pattern]) => !pattern.test(value)).map(([, label]) => label));
+  }
+
+  function listItems(items) {
+    return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+  }
+
+  function passwordError(value) {
+    const missing = passwordMissing(value);
+    return missing.length ? `Your password needs ${listItems(missing)}.` : "";
+  }
+
   function scorePassword(value) {
-    const length = [...value].length;
-    if (!length) return 0;
-    if (length < 12) return 1;
-    let score = 1;
-    if (/[a-z]/.test(value) && /[A-Z]/.test(value)) score++;
-    if (/\d/.test(value)) score++;
-    if (/[^A-Za-z0-9]/.test(value) || length >= 16) score++;
-    return score;
+    if (!value) return 0;
+    const met = PASSWORD_RULES.length + 1 - passwordMissing(value).length;
+    return met === PASSWORD_RULES.length + 1 ? 4 : Math.min(3, Math.max(1, met - 1));
   }
 
   function updateStrength(input, meter) {
@@ -280,10 +300,11 @@ if (authForm) {
     const length = [...input.value].length;
     const score = scorePassword(input.value);
     meter.dataset.score = String(score);
-    let label = "Use at least 12 characters";
-    if (length && length < 12) label = `${12 - length} more character${12 - length === 1 ? "" : "s"} needed`;
-    else if (length > 128) label = "Use 128 characters or fewer";
-    else if (length) label = ["", "Long enough. Add numbers or symbols to make it stronger", "Fair. Mix in capitals, numbers or symbols", "Good password", "Strong password"][score];
+    const missing = passwordMissing(input.value);
+    let label = PASSWORD_HINT;
+    if (length > 128) label = "Use 128 characters or fewer";
+    else if (length && missing.length) label = `Add ${listItems(missing)}`;
+    else if (length) label = "Strong password";
     const text = meter.querySelector(".strength-text");
     if (text.textContent !== label) text.textContent = label;
   }
@@ -582,7 +603,7 @@ if (authForm) {
     transition(() => {
       setView("newpass");
       setTitle("Choose a new password");
-      intro.textContent = "Code verified. Use 12 to 128 characters for your new password.";
+      intro.textContent = `Code verified. ${PASSWORD_HINT}.`;
       showRecoveryStatus(newPasswordStatus, "");
       newPassword.removeAttribute("aria-invalid");
       newPasswordConfirm.removeAttribute("aria-invalid");
@@ -627,6 +648,15 @@ if (authForm) {
   // ---------- Sign in / create account ----------
   authForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    const weakPassword = isSignUp && passwordError(password.value);
+    if (weakPassword) {
+      showMessage(weakPassword, "error");
+      password.setAttribute("aria-invalid", "true");
+      shake(password.parentElement);
+      signalError();
+      password.focus();
+      return;
+    }
     if (isSignUp && password.value !== confirmPassword.value) {
       showMessage("Those passwords do not match.", "error");
       confirmPassword.setAttribute("aria-invalid", "true");
@@ -894,9 +924,10 @@ if (authForm) {
   newPasswordForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!verifiedReset || savePassword.disabled) return;
-    const passwordLength = [...newPassword.value].length;
-    if (passwordLength < 12 || passwordLength > 128) {
-      showInputError(newPasswordStatus, "Enter a new password with 12 to 128 characters.", newPassword);
+    const weakPassword = [...newPassword.value].length > 128
+      ? "Use 128 characters or fewer." : passwordError(newPassword.value);
+    if (weakPassword) {
+      showInputError(newPasswordStatus, weakPassword, newPassword);
       return;
     }
     if (!newPasswordConfirm.value) {

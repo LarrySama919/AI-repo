@@ -2083,12 +2083,15 @@
 
   async function loadProducts({ showPageSkeleton = true } = {}) {
     const finishLoading = showPageSkeleton ? beginPageLoading("#view-products") : () => {};
+    // Request categories alongside products rather than after them.
+    const categoriesRequest = loadProductCategories();
+    categoriesRequest.catch(() => {});
     try {
       const response = await adminApi("/api/admin/products");
       const data = await response.json();
       renderReviewProductFilter(data.products);
       try {
-        productCategoryItems = await loadProductCategories();
+        productCategoryItems = await categoriesRequest;
       } catch (error) {
         productCategoryItems = [];
         notify(error.message || "Saved categories could not be loaded.");
