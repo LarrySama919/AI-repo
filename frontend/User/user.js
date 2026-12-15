@@ -1106,6 +1106,10 @@
 
   $$("[data-dashboard-back]").forEach((button) => {
     button.addEventListener("click", () => {
+      if (currentView === "scan" && scanModeChosen && $("#step-upload").classList.contains("is-active")) {
+        $("#scan-change-mode").click();
+        return;
+      }
       const previous = viewHistory.pop() || "overview";
       switchView(previous, { fromBack: true });
     });
