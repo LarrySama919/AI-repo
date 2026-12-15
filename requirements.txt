@@ -8,6 +8,12 @@ opencv-python-headless>=4.10,<6
 PyMySQL>=1.1.2,<2
 python-dotenv>=1.0,<2
 
+# Photo area check (area_check.py): CLIP ViT-B/16 in ONNX form, downloaded
+# once from Hugging Face (about 600 MB) and cached.
+onnxruntime>=1.23,<2
+tokenizers>=0.21,<1
+huggingface_hub>=0.30
+
 # TensorFlow stable supports Python 3.10–3.13. Python 3.14 currently requires
 # the matching preview wheel already used by this workspace's .venv.
 tensorflow>=2.21,<2.22; python_version < "3.14"
