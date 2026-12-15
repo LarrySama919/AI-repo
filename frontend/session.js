@@ -98,5 +98,5 @@ window.skinwiseSession = (() => {
       window.alert("Sign-out could not be confirmed. Please try again.");
     }
   }
-  return { open, logout };
+  return { open, logout, authHeaders: () => ({ ...headers }), end };
 })();

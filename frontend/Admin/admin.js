@@ -400,6 +400,7 @@
       account_suspended: "Account is suspended",
       locked_invalid_credentials: "Too many incorrect email or password attempts",
       locked_invalid_otp: "Too many incorrect verification codes",
+      invalid_current_password: "Current password was incorrect when changing password",
     };
     return reasons[reason] || String(reason || "Sign-in was unsuccessful").replaceAll("_", " ");
   }
