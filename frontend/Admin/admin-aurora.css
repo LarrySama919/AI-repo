@@ -1524,3 +1524,46 @@ html[data-theme="dark"] body > dialog.detail-dialog .btn-primary:focus-visible {
 #app[data-profile-role="admin"][data-theme="dark"] #product-details-dialog :is(.product-details-facts dt, .product-details-image .product-card-placeholder) {
   color: #d6e0d9 !important;
 }
+
+/* Profile settings layout. User/dashboard.css pins every .settings-card to
+   grid column 1 (the user page is single-column), which left the admin
+   grid's right column empty. Let admin cards flow into both columns:
+   Profile and Security span the full width, Notifications and Privacy
+   sit side by side. */
+#app[data-profile-role="admin"] .admin-settings-grid > .settings-card {
+  grid-column: auto;
+}
+#app[data-profile-role="admin"] .admin-settings-grid > :is(.admin-profile-card, .admin-security-card) {
+  grid-column: 1 / -1;
+}
+@media (min-width: 851px) {
+  #app[data-profile-role="admin"] .admin-settings-grid > .admin-security-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 24px;
+  }
+  #app[data-profile-role="admin"] .admin-security-card > .card-head { grid-column: 1; grid-row: 1; }
+  #app[data-profile-role="admin"] .admin-security-card > .cpw-entry { grid-column: 1; grid-row: 2; margin-bottom: 0; }
+  #app[data-profile-role="admin"] .admin-security-card > .action-row { grid-column: 2; grid-row: 1 / span 2; margin: 0; }
+}
+
+/* Product review cards: keep the Moderate/Restore button in the same spot
+   whatever the review length. Cards in a grid row share one height, so the
+   text takes the free space and the action row sits on the bottom edge. */
+#app[data-profile-role="admin"] #product-review-list > .review-entry {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+#app[data-profile-role="admin"] #product-review-list > .review-entry > p {
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+#app[data-profile-role="admin"] #product-review-list > .review-entry > .action-row {
+  justify-content: flex-end;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--line, rgba(36, 57, 50, .12));
+}

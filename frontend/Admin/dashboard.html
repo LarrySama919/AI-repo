@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <script src="../session.js?v=20261213-scan-cache1"></script>
+  <script src="../session.js?v=20261215-cpw1"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#F7F6F0" />
@@ -18,15 +18,17 @@
   <link rel="stylesheet" href="ui-extras.css?v=20261210-notification-dark1" />
   <link rel="stylesheet" href="../shared/doctors.css?v=20261126-card-badge-layout" />
   <link rel="stylesheet" href="admin-pro.css?v=20261214-review-moderate1" />
-  <link rel="stylesheet" href="admin-aurora.css?v=20261215-product-details-dark2" />
+  <link rel="stylesheet" href="admin-aurora.css?v=20261215-review-actions1" />
   <link rel="stylesheet" href="admin-scan-results.css?v=20261210-scan-tab-contrast1" />
   <link rel="stylesheet" href="admin-skeletons.css?v=20261209-1" />
   <script>window.CURRENT_USER_ROLE = "Admin";</script>
   <script src="../shared/doctors-data.js?v=20261203-admin-doctor-directory-v6" defer></script>
   <script src="admin-skeletons.js?v=20261209-1" defer></script>
-  <script src="admin.js?v=20261214-review-report-status1" defer></script>
+  <script src="admin.js?v=20261215-cpw1" defer></script>
   <script src="admin-scan-results.js?v=20261210-5" defer></script>
   <script src="ui-extras.js?v=20261215-notice-icon1" defer></script>
+  <link rel="stylesheet" href="../shared/change-password.css?v=20261215-cpw2" />
+  <script src="../shared/change-password.js?v=20261215-cpw2" defer></script>
   <script src="../shared/pro-shell.js?v=20261210-admin-theme-reveal1" defer></script>
   <script src="admin-aurora.js?v=20261208-aurora-v1" defer></script>
   <!-- <script src="datasets.js" defer></script> -->
@@ -477,6 +479,14 @@
               <p class="admin-settings-note">Name and email are saved to your admin account. The profile photo is stored in this browser only.</p>
               <div class="action-row"><button class="btn-primary btn-flow" type="submit">Save changes</button><button class="btn-ghost" type="button" data-profile-reset>Discard changes</button></div>
             </form>
+            <article class="card settings-card admin-security-card">
+              <div class="card-head"><h3>Security</h3></div>
+              <div class="cpw-entry">
+                <span class="cpw-entry-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg></span>
+                <p class="admin-settings-note">Change the password for this admin account. Other devices will be signed out.</p>
+              </div>
+              <div class="action-row"><button class="btn-primary btn-flow" type="button" data-change-password>Change password</button></div>
+            </article>
             <article class="card settings-card">
               <div class="card-head"><h3>Notifications</h3></div>
               <label class="switch-row"><span>Product review reports</span><input type="checkbox" data-admin-notification="reviewReports" checked /><i></i></label>

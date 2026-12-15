@@ -27,6 +27,10 @@ class Cursor:
     def lastrowid(self):
         return self.cur.lastrowid
 
+    @property
+    def rowcount(self):
+        return self.cur.rowcount
+
     def fetchone(self):
         row = self.cur.fetchone()
         return dict(row) if row else None
@@ -316,3 +320,57 @@ class AuthTests(unittest.TestCase):
             first_frame = wordmark.convert("RGB").tobytes()
             wordmark.seek(wordmark.n_frames - 1)
             self.assertEqual(first_frame, wordmark.convert("RGB").tobytes())
+
+    def sign_in(self):
+        self.clock += timedelta(minutes=1)
+        return "Bearer " + self.verify(auth.login(self.req))["access_token"]
+
+    def change_password(self, bearer, current="my test password", new="a fresh password", confirm=None):
+        return auth.change_password(auth.ChangePasswordInput(current_password=current, new_password=new,
+            confirm_password=new if confirm is None else confirm), bearer)
+
+    def test_change_password_keeps_this_session_and_signs_out_others(self):
+        other = self.sign_in()
+        this = self.sign_in()
+        self.assertEqual(self.change_password(this), {"changed": True, "other_sessions_signed_out": 1})
+        self.assert_password("a fresh password")
+        self.assertEqual(auth.current_session(this)["user"]["email"], "test@example.com")
+        with self.assertRaises(HTTPException) as signed_out:
+            auth.current_session(other)
+        self.assertEqual(signed_out.exception.status_code, 401)
+
+    def test_change_password_rejects_wrong_current_mismatch_and_reuse(self):
+        bearer = self.sign_in()
+        for kwargs, status in (
+            ({"current": "wrong password"}, 400),
+            ({"confirm": "something else here"}, 422),
+            ({"new": "my test password"}, 422),
+        ):
+            with self.subTest(**kwargs):
+                with self.assertRaises(HTTPException) as error:
+                    self.change_password(bearer, **kwargs)
+                self.assertEqual(error.exception.status_code, status)
+        self.assert_password("my test password")
+        reason = self.db.execute("SELECT failure_reason FROM login_logs ORDER BY log_id DESC LIMIT 1").fetchone()[0]
+        self.assertEqual(reason, "invalid_current_password")
+
+    def test_change_password_limits_wrong_current_passwords(self):
+        bearer = self.sign_in()
+        for _ in range(auth.CHANGE_PASSWORD_ATTEMPTS):
+            with self.assertRaises(HTTPException):
+                self.change_password(bearer, current="wrong password")
+        with self.assertRaises(HTTPException) as limited:
+            self.change_password(bearer)
+        self.assertEqual(limited.exception.status_code, 429)
+        # Failed change attempts must not lock normal sign-in.
+        self.clock += timedelta(minutes=1)
+        self.assertIn("challenge", auth.login(self.req))
+        self.clock += auth.WINDOW + timedelta(minutes=1)
+        self.assertTrue(self.change_password(bearer)["changed"])
+
+    def test_change_password_requires_a_live_session(self):
+        bearer = self.sign_in()
+        auth.logout(bearer)
+        with self.assertRaises(HTTPException) as error:
+            self.change_password(bearer)
+        self.assertEqual(error.exception.status_code, 401)

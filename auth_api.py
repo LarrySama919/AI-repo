@@ -59,6 +59,15 @@ class ResetPasswordInput(BaseModel):
     confirm_password: str = Field(max_length=128)
 
 
+class ChangePasswordInput(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=12, max_length=128)
+    confirm_password: str = Field(max_length=128)
+
+
+CHANGE_PASSWORD_ATTEMPTS = 5
+
+
 def now():
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
@@ -397,6 +406,46 @@ def current_session(authorization: str = Header(default="")):
         cur.execute("UPDATE user_sessions SET last_active_at=%s, expires_at=%s WHERE token_hash=%s",
                     (active_at, expiry, key))
         return {"expires_at": iso(expiry) if expiry is not None else None, "user": user}
+
+
+@router.post("/change-password")
+def change_password(req: ChangePasswordInput, authorization: str = Header(default="")):
+    """Change the signed-in account's password after confirming the current one.
+
+    Other sessions are signed out; the session making the change stays signed in.
+    Wrong current passwords are logged and limited to five per 15 minutes.
+    """
+    key = session_hash(authorization)
+    if req.new_password != req.confirm_password:
+        raise HTTPException(422, "The new passwords do not match.")
+    if req.new_password == req.current_password:
+        raise HTTPException(422, "Choose a new password that is different from your current one.")
+    with transaction() as (db, cur):
+        cur.execute("SELECT u.user_id, u.password_hash FROM user_sessions s "
+                    "JOIN users u ON u.user_id=s.user_id WHERE s.token_hash=%s AND s.revoked_at IS NULL "
+                    "AND (s.expires_at IS NULL OR s.expires_at>%s) AND u.account_status='active' FOR UPDATE",
+                    (key, now()))
+        user = cur.fetchone()
+        if not user:
+            raise HTTPException(401, "Please sign in again.")
+        uid = user["user_id"]
+        cur.execute("""SELECT COUNT(*) AS failures FROM login_logs WHERE user_id=%s
+            AND failure_reason='invalid_current_password'
+            AND created_at > UTC_TIMESTAMP() - INTERVAL 15 MINUTE""", (uid,))
+        if cur.fetchone()["failures"] >= CHANGE_PASSWORD_ATTEMPTS:
+            raise HTTPException(429, "Too many incorrect attempts. Try again in 15 minutes.")
+        if not verify_password(req.current_password, user["password_hash"]):
+            log(cur, uid, "invalid_current_password")
+            db.commit()
+            raise HTTPException(400, "Your current password is incorrect.")
+        changed_at = now()
+        cur.execute("UPDATE users SET password_hash=%s WHERE user_id=%s", (hash_password(req.new_password), uid))
+        cur.execute("UPDATE user_sessions SET revoked_at=%s WHERE user_id=%s AND token_hash<>%s "
+                    "AND revoked_at IS NULL", (changed_at, uid, key))
+        signed_out = cur.rowcount if isinstance(cur.rowcount, int) and cur.rowcount > 0 else 0
+        cur.execute("UPDATE otps SET is_used=1 WHERE user_id=%s AND action_type='reset_password' AND is_used=0",
+                    (uid,))
+    return {"changed": True, "other_sessions_signed_out": signed_out}
 
 
 @router.post("/logout")
