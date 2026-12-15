@@ -2912,7 +2912,6 @@
   });
   $("#photo-quality-browse").addEventListener("click", () => $("#scan-file-input").click());
   $("#webcam-cancel").addEventListener("click", closePhotoBooth);
-  $("#photo-booth-close").addEventListener("click", closePhotoBooth);
   // Escape key: let our handler stop the camera instead of the browser just hiding the dialog.
   photoBooth.addEventListener("cancel", (event) => {
     event.preventDefault();
