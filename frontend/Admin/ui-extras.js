@@ -296,7 +296,7 @@
       overviewCounts = counts || {};
       const overviewNotices = [];
       if (overviewCounts.reviewReports) overviewNotices.push({
-        id: "review-reports", preference: "reviewReports", icon: "star",
+        id: "review-reports", preference: "reviewReports", icon: "review-flag",
         title: `${overviewCounts.reviewReports} product review reports pending`,
         meta: "Product reviews · from database", go: "reviews", unread: true
       });

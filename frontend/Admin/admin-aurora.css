@@ -1307,3 +1307,220 @@
   .aw-exit-scene .aw-light { opacity: 1; }
   .aw-exit-scene .aw-knob { opacity: 0; }
 }
+
+/* ==========================================================================
+   Theme contrast guard
+   Keeps text readable on filled controls in both themes. admin.css forces
+   `color: var(--ink)` on every span/button in dark mode, which turned text
+   inside filled buttons, the current page number and avatars light-on-light.
+   ========================================================================== */
+
+/* Text inside filled buttons follows the button's own on-brand color. */
+#app[data-profile-role="admin"] :is(.btn-primary, .btn-flow:not(.btn-ghost):not(.is-secondary)) :is(span, strong, small, em, b) {
+  color: inherit !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+
+/* Current page number: dark ink on the light brand fill in dark mode. */
+#app[data-profile-role="admin"][data-theme="dark"] .admin-pagination button[aria-current="page"],
+#app[data-profile-role="admin"][data-theme="dark"] .admin-pagination-number[aria-current="page"],
+#app[data-profile-role="admin"][data-theme="dark"] #dermatologist-management-section .doctor-page-button[aria-current="page"] {
+  color: var(--aw-on-brand) !important;
+  -webkit-text-fill-color: var(--aw-on-brand) !important;
+}
+
+/* Notification count badge: deeper fill so the white number passes 4.5:1. */
+#app[data-profile-role="admin"] .icon-btn .badge {
+  background: linear-gradient(135deg, #b35f45, #8f4630) !important;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+}
+
+/* Initials avatars: the light-to-dark green gradient was too pale under light text in dark mode. */
+#app[data-profile-role="admin"][data-theme="dark"] .avatar {
+  background: linear-gradient(135deg, #3f7a5e, #2a5141) !important;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+}
+#app[data-profile-role="admin"][data-theme="dark"] .avatar * {
+  color: inherit !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+
+/* Status pills (light mode): darker text on the tinted fill. */
+#app[data-profile-role="admin"]:not([data-theme="dark"]) .pill-warn { color: #8f4630 !important; }
+#app[data-profile-role="admin"]:not([data-theme="dark"]) .pill-soft { color: #4f5b54 !important; }
+#app[data-profile-role="admin"]:not([data-theme="dark"]) .review-stars { color: #a8612a; }
+
+/* Dermatologist heading accent matches the other page headings. */
+#app[data-profile-role="admin"] #dermatologist-management-section h1 em {
+  background: linear-gradient(105deg, var(--green) 8%, var(--orange) 100%) !important;
+  background-clip: text !important;
+  -webkit-background-clip: text !important;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+}
+#app[data-profile-role="admin"]:not([data-theme="dark"]) #dermatologist-management-section .text-secondary {
+  color: var(--aw-soft) !important;
+}
+
+/* Dermatologist directory (shared/doctors.css has light-only glass values). */
+#app[data-profile-role="admin"][data-theme="dark"] #dermatologist-management-section :is(.glass-card, .doctor-listing-panel, .doctor-metric) {
+  border-color: var(--aw-edge) !important;
+  background: var(--aw-card-bg) !important;
+  box-shadow: var(--aw-shadow-1) !important;
+}
+#app[data-profile-role="admin"][data-theme="dark"] #dermatologist-management-section .doctor-profile-card {
+  border-color: var(--aw-edge) !important;
+  background: linear-gradient(145deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, .03)) !important;
+}
+#app[data-profile-role="admin"][data-theme="dark"] #dermatologist-management-section .doctor-profile-card:hover {
+  border-color: var(--aw-edge-strong) !important;
+}
+#app[data-profile-role="admin"][data-theme="dark"] #dermatologist-management-section .doctor-avatar {
+  background: rgba(163, 217, 185, .16) !important;
+}
+#app[data-profile-role="admin"][data-theme="dark"] #dermatologist-management-section :is(.doctor-card-license, .doctor-card-actions) {
+  border-color: var(--aw-edge) !important;
+}
+#app[data-profile-role="admin"][data-theme="dark"] #dermatologist-management-section :is(.doctor-status-badge, .doctor-condition-badge) {
+  border-color: var(--aw-edge-strong) !important;
+  background: rgba(163, 217, 185, .12) !important;
+  color: var(--ink) !important;
+}
+#app[data-profile-role="admin"][data-theme="dark"] #dermatologist-management-section .doctor-empty-state {
+  color: var(--ink-soft) !important;
+}
+#app[data-profile-role="admin"][data-theme="dark"] #dermatologist-management-section .doctor-card-actions .btn-outline-primary {
+  border-color: var(--green) !important;
+  background: transparent !important;
+  color: var(--green) !important;
+}
+#app[data-profile-role="admin"][data-theme="dark"] #dermatologist-management-section .doctor-card-actions .btn-outline-primary:hover {
+  background: var(--green) !important;
+  color: var(--aw-on-brand) !important;
+  -webkit-text-fill-color: var(--aw-on-brand) !important;
+}
+#app[data-profile-role="admin"][data-theme="dark"] #dermatologist-management-section .doctor-modal :is(.form-control, .form-select, .doctor-condition-options) {
+  border-color: var(--aw-edge-strong) !important;
+  background-color: rgba(255, 255, 255, .06) !important;
+  color: var(--ink) !important;
+}
+#app[data-profile-role="admin"][data-theme="dark"] #dermatologist-management-section .doctor-form-error {
+  color: #f0a68c !important;
+}
+#app[data-profile-role="admin"]:not([data-theme="dark"]) #dermatologist-management-section :is(.doctor-status-badge, .doctor-condition-badge) {
+  color: #2a6548 !important;
+}
+
+/* Dialogs mounted on <body> (outside #app) don't get the admin theme rules,
+   so their primary button fell back to `background: var(--ink)`, which is
+   near-white in dark mode under white text. */
+html[data-theme] body > dialog.detail-dialog .eyebrow {
+  color: #56655c;
+}
+html[data-theme="dark"] body > dialog.detail-dialog .eyebrow {
+  color: #c0cfc5;
+}
+html[data-theme] body > dialog.detail-dialog .btn-primary {
+  border-color: transparent;
+  background: linear-gradient(115deg, #1b5b40, #2e8154 70%, #3f8f63);
+  color: #fff;
+}
+html[data-theme="dark"] body > dialog.detail-dialog .btn-primary {
+  background: linear-gradient(145deg, #b4e0c6, #7fae96);
+  color: #10231a;
+}
+html[data-theme] body > dialog.detail-dialog .btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+html[data-theme] body > dialog.detail-dialog .btn-primary:focus-visible {
+  outline: 2px solid #2e8154;
+  outline-offset: 2px;
+}
+html[data-theme="dark"] body > dialog.detail-dialog .btn-primary:focus-visible {
+  outline-color: #a3d9b9;
+}
+
+/* Bootstrap's grey secondary button in the doctor form: use the admin ghost look. */
+#app[data-profile-role="admin"] #dermatologist-management-section .doctor-modal .btn-secondary {
+  border: 1px solid var(--line, rgba(36, 57, 50, .16)) !important;
+  background: transparent !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+#app[data-profile-role="admin"] #dermatologist-management-section .doctor-modal .btn-secondary:hover {
+  background: rgba(127, 174, 138, .14) !important;
+}
+
+/* Product details dialog in dark mode. admin-pro.css pins this dialog to the
+   light palette (cream background and dark ink variables), so it stayed light
+   when the rest of the admin switched to dark. Re-point its variables and
+   surfaces to the dark dialog palette used by the other admin dialogs. */
+#app[data-profile-role="admin"][data-theme="dark"] #product-details-dialog {
+  --border: #5c7366;
+  --line: #5c7366;
+  --ink: #f3f1e8;
+  --ink-soft: #c0cfc5;
+  --text: #f3f1e8;
+  --text-soft: #c0cfc5;
+  --surface-glass: rgba(255, 255, 255, .06);
+  --green: #a3d9b9;
+  --orange: #ebaa8c;
+  border: 1px solid var(--border) !important;
+  background: #405548 !important;
+  color: var(--ink) !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .08) !important;
+}
+#app[data-profile-role="admin"][data-theme="dark"] #product-details-dialog::backdrop {
+  background: rgba(8, 16, 12, .6);
+}
+#app[data-profile-role="admin"][data-theme="dark"] #product-details-dialog .product-details-scroll {
+  scrollbar-color: #5c7366 transparent;
+}
+#app[data-profile-role="admin"][data-theme="dark"] #product-details-dialog .eyebrow {
+  color: var(--ink-soft) !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+#app[data-profile-role="admin"][data-theme="dark"] #product-details-dialog .product-details-image {
+  border-color: var(--border);
+  background: linear-gradient(145deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, .03));
+}
+#app[data-profile-role="admin"][data-theme="dark"] #product-details-dialog .product-details-image .product-card-placeholder {
+  color: var(--ink-soft) !important;
+}
+#app[data-profile-role="admin"][data-theme="dark"] #product-details-dialog .product-details-facts > div {
+  border-color: var(--border);
+  background: #4a6052;
+}
+#app[data-profile-role="admin"][data-theme="dark"] #product-details-dialog :is(.product-details-facts dt, .product-details-summary .muted, .product-details-description p) {
+  color: var(--ink-soft) !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+#app[data-profile-role="admin"][data-theme="dark"] #product-details-dialog :is(h2, h3, .product-details-facts dd, .product-details-description strong) {
+  color: var(--ink) !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+#app[data-profile-role="admin"][data-theme="dark"] #product-details-dialog :is(.product-details-description, .product-details-actions) {
+  border-color: var(--border);
+}
+#app[data-profile-role="admin"][data-theme="dark"] #product-details-dialog .product-details-actions {
+  background: #3a4e42;
+}
+#app[data-profile-role="admin"][data-theme="dark"] #product-details-dialog .dialog-close {
+  border-color: var(--border) !important;
+  background: #4a6052 !important;
+  color: var(--ink) !important;
+}
+#app[data-profile-role="admin"][data-theme="dark"] #product-details-dialog .btn-ghost {
+  border-color: var(--border) !important;
+  background: #4a6052 !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+#app[data-profile-role="admin"][data-theme="dark"] #product-details-dialog .btn-ghost:hover {
+  border-color: var(--green) !important;
+}
+#app[data-profile-role="admin"][data-theme="dark"] #product-details-dialog :is(.product-details-facts dt, .product-details-image .product-card-placeholder) {
+  color: #d6e0d9 !important;
+}
