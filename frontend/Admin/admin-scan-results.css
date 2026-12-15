@@ -19,6 +19,16 @@
   color: var(--ink); font-size: 11px; text-align: center;
 }
 .sr-tab[aria-selected="true"] .sr-tab-count { background: rgba(255, 255, 255, .22); color: inherit; }
+.sr-tab[aria-busy="true"]::after {
+  width: 12px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  content: "";
+  animation: sr-tab-spin .7s linear infinite;
+}
+@keyframes sr-tab-spin { to { transform: rotate(360deg); } }
 .app[data-profile-role="admin"][data-theme="dark"] #view-scan-results .sr-tab[aria-selected="true"],
 .app[data-profile-role="admin"][data-theme="dark"] #view-scan-results .sr-tab[aria-selected="true"] .sr-tab-count {
   color: #23392e !important;
@@ -76,7 +86,23 @@
   color: var(--ink-soft); font-size: 10px;
 }
 #view-scan-results .sr-photo img { width: 100%; height: 100%; object-fit: cover; border: 0; border-radius: 0; }
-#view-scan-results .sr-photo.is-loading { animation: sr-pulse 1.2s ease-in-out infinite; }
+#view-scan-results .sr-photo.is-loading {
+  position: relative;
+  border-color: var(--line);
+  background: linear-gradient(110deg, var(--card) 25%, var(--card-inner, var(--line)) 45%, var(--card) 65%);
+  background-size: 220% 100%;
+  animation: sr-photo-shimmer 1.2s ease-in-out infinite;
+  cursor: wait;
+}
+#view-scan-results .sr-photo.is-loading::after {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--line);
+  border-top-color: var(--green);
+  border-radius: 50%;
+  content: "";
+  animation: sr-photo-spin .8s linear infinite;
+}
 #view-scan-results .sr-photo:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 .sr-photo-locked {
   display: grid; place-items: center; width: 64px; height: 64px;
@@ -86,5 +112,10 @@
 .sr-photo-locked-lg { width: 120px; height: 120px; margin-top: 10px; }
 .sr-photo-locked-lg .ico { width: 34px; height: 34px; }
 .sr-photo-none { color: var(--ink-soft); font-size: 12px; }
-@keyframes sr-pulse { 50% { opacity: .5; } }
-@media (prefers-reduced-motion: reduce) { #view-scan-results .sr-photo.is-loading { animation: none; } }
+@keyframes sr-photo-shimmer { to { background-position: -220% 0; } }
+@keyframes sr-photo-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .sr-tab[aria-busy="true"]::after,
+  #view-scan-results .sr-photo.is-loading { animation: none; }
+  #view-scan-results .sr-photo.is-loading::after { animation: none; }
+}

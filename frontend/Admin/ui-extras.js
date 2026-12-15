@@ -233,8 +233,12 @@
     let notificationRequestActive = false;
     let notificationsLoaded = false;
     const preferenceStorageKey = "skinwise-admin-notification-preferences";
-    const defaultPreferences = { reviewReports: true, supportReports: true, issues: true };
+    const dismissedStorageKey = "skinwise-admin-dismissed-notifications";
+    const defaultPreferences = { reviewReports: true, supportReports: true };
     let notificationPreferences = { ...defaultPreferences };
+    let dismissedNoticeIds = new Set();
+    let clearedNoticeIds = [];
+    let clearedNoticeTimer = null;
     try {
       const savedPreferences = window.localStorage.getItem(preferenceStorageKey);
       if (savedPreferences) {
@@ -250,28 +254,81 @@
     } catch {
       notify("Notification preferences could not be loaded; defaults are being used.");
     }
+    try {
+      const savedDismissedIds = JSON.parse(window.localStorage.getItem(dismissedStorageKey) || "[]");
+      if (Array.isArray(savedDismissedIds)) {
+        dismissedNoticeIds = new Set(savedDismissedIds.filter((id) => typeof id === "string").slice(-100));
+      }
+    } catch {
+      notify("Dismissed notifications could not be loaded in this browser.");
+    }
     const actions = $(".topbar-actions");
-    actions.insertAdjacentHTML("afterbegin", `
-      <div class="account notif">
-        <button class="icon-btn" type="button" id="sw-bell" aria-label="Notifications">${icon("bell")}<b class="badge" id="sw-badge"></b></button>
-        <div class="menu notif-menu" role="dialog" aria-label="Notifications">
-          <div class="menu-head menu-head-row"><strong>Notifications</strong><button type="button" class="link-btn" id="sw-read-all">Mark all read</button></div>
-          <div id="sw-notices"></div>
-        </div>
-      </div>`);
+    const notificationMarkup = `
+      <div class="account notif notification-wrap">
+        <button class="icon-btn notification-trigger" type="button" id="sw-bell" aria-label="Notifications" aria-controls="sw-notification-panel">
+          ${icon("bell")}<b class="notification-count badge" id="sw-badge" hidden></b>
+        </button>
+        <section class="notification-panel admin-notification-panel" id="sw-notification-panel" role="dialog" aria-label="Notifications">
+          <div class="notification-panel-head">
+            <div class="notification-panel-title">
+              <strong>The bell says...</strong>
+              <small>Here’s what’s new for you.</small>
+            </div>
+            <div class="notification-head-actions">
+              <button type="button" class="notification-mark-read" id="sw-read-all">Mark all read</button>
+              <button type="button" class="notification-clear-all" id="sw-clear-all" aria-label="Clear all notifications">
+                ${icon("trash")}<span>Clear all</span>
+              </button>
+            </div>
+          </div>
+          <div class="notification-list" id="sw-notices"></div>
+        </section>
+      </div>`;
+    const themeToggle = actions.querySelector(".theme-toggle");
+    if (themeToggle) themeToggle.insertAdjacentHTML("afterend", notificationMarkup);
+    else actions.insertAdjacentHTML("afterbegin", notificationMarkup);
     const renderNotices = () => {
-      const visibleNotices = notices.filter((notice) => notificationPreferences[notice.preference]);
+      const visibleNotices = notices.filter((notice) =>
+        notificationPreferences[notice.preference] && !dismissedNoticeIds.has(notice.id)
+      );
       const noticeMarkup = visibleNotices.length ? visibleNotices.map((n) => `
-        <button type="button" class="notice${n.unread ? " is-unread" : ""}" data-go="${esc(n.go)}" data-notice="${esc(n.id)}">
-          <span class="notice-icon">${icon(n.icon)}</span><span><strong>${esc(n.title)}</strong><small>${esc(n.meta)}</small></span>
-        </button>`).join("") : `<div class="notification-empty"><strong>No notifications to show</strong><small>There is nothing needing your attention right now.</small></div>`;
+        <div class="user-notification-row" data-notification-row="${esc(n.id)}">
+          <button type="button" class="user-notification${n.unread ? " is-unread" : ""}" data-go="${esc(n.go)}" data-notice="${esc(n.id)}">
+            <span class="user-notification-icon">${icon(n.icon)}</span>
+            <span class="user-notification-copy">
+              <strong>${esc(n.title)}</strong>
+              <small class="user-notification-message">${esc(n.description || n.message || "")}</small>
+              <small class="user-notification-meta">${esc(n.meta || "Admin notification")}</small>
+            </span>
+          </button>
+          <button type="button" class="user-notification-dismiss" data-notice-dismiss="${esc(n.id)}" aria-label="Clear notification: ${esc(n.title)}" title="Clear">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+        </div>`).join("") : clearedNoticeIds.length ? `
+          <div class="notification-empty is-cleared">
+            <p>Cleared ${clearedNoticeIds.length} notification${clearedNoticeIds.length === 1 ? "" : "s"}.</p>
+            <button type="button" class="notification-undo" data-notice-undo>Undo</button>
+          </div>` : `<div class="notification-empty"><strong>No notifications to show</strong><small>There is nothing needing your attention right now.</small></div>`;
       $("#sw-notices").innerHTML = `${noticeMarkup}${notificationError
-        ? `<small class="notification-error">${esc(notificationError)}</small>` : ""}`;
+        ? `<small class="admin-notification-error" role="status">${esc(notificationError)}</small>` : ""}`;
       const unread = visibleNotices.filter((n) => n.unread).length;
       const badge = $("#sw-badge");
+      const trigger = $("#sw-bell");
       badge.textContent = unread ? String(unread) : "";
       badge.hidden = !unread;
+      trigger.classList.toggle("has-unread", unread > 0);
+      trigger.setAttribute("aria-label", unread ? `Notifications, ${unread} unread` : "Notifications");
       $("#sw-read-all").disabled = !unread;
+      $("#sw-clear-all").disabled = !visibleNotices.length;
+    };
+    const persistDismissedNoticeIds = (ids) => {
+      try {
+        window.localStorage.setItem(dismissedStorageKey, JSON.stringify([...ids].slice(-100)));
+        return true;
+      } catch {
+        notify("Dismissed notifications could not be saved in this browser.");
+        return false;
+      }
     };
     document.querySelectorAll("[data-admin-notification]").forEach((input) => {
       const preference = input.dataset.adminNotification;
@@ -296,19 +353,15 @@
       overviewCounts = counts || {};
       const overviewNotices = [];
       if (overviewCounts.reviewReports) overviewNotices.push({
-        id: "review-reports", preference: "reviewReports", icon: "review-flag",
+        id: `review-reports-${overviewCounts.reviewReports}`, preference: "reviewReports", icon: "review-flag",
         title: `${overviewCounts.reviewReports} product review reports pending`,
+        description: "Review reported product feedback that needs attention.",
         meta: "Product reviews · from database", go: "reviews", unread: true
       });
-      // Only while the AI analysis pages are shown (they are commented out in dashboard.html).
-      if (overviewCounts.issues && document.querySelector("#view-detection-errors")) overviewNotices.push({
-        id: "analysis-issues", preference: "issues", icon: "alert",
-        title: `${overviewCounts.issues} analysis issues need review`,
-        meta: "AI analysis · from database", go: "detection-errors", unread: true
-      });
       if (overviewCounts.supportReports && !supportNotifications.length) overviewNotices.push({
-        id: "support-reports", preference: "supportReports", icon: "flag",
+        id: `support-reports-${overviewCounts.supportReports}`, preference: "supportReports", icon: "flag",
         title: `${overviewCounts.supportReports} support reports need attention`,
+        description: "Open user reports to review requests for help.",
         meta: "User reports · from database", go: "user-reports", unread: true
       });
       notices = [...supportNotifications, ...overviewNotices];
@@ -326,16 +379,20 @@
         const data = await response.json();
         if (!Array.isArray(data.notifications)) throw new Error("The notification response was invalid.");
         const previousUnread = new Set(supportNotifications.filter((item) => item.unread).map((item) => item.id));
-        supportNotifications = data.notifications.map((item) => ({
-          id: `support-${item.notification_id}`,
-          notificationId: item.notification_id,
-          preference: "supportReports",
-          icon: "flag",
-          title: item.title,
-          meta: item.message,
-          go: "user-reports",
-          unread: !Boolean(item.is_read),
-        }));
+        supportNotifications = data.notifications.map((item) => {
+          const createdAt = item.created_at ? new Date(item.created_at) : null;
+          return {
+            id: `support-${item.notification_id}`,
+            notificationId: item.notification_id,
+            preference: "supportReports",
+            icon: "flag",
+            title: item.title,
+            description: item.message,
+            meta: `User report · ${createdAt && !Number.isNaN(createdAt.getTime()) ? createdAt.toLocaleString() : "Recently"}`,
+            go: "user-reports",
+            unread: !Boolean(item.is_read),
+          };
+        });
         notificationError = "";
         setNotices(overviewCounts);
         const newUnread = supportNotifications.filter((item) => item.unread && !previousUnread.has(item.id));
@@ -365,7 +422,39 @@
 
     const bellWrap = $(".notif");
     registerMenu(bellWrap, $("#sw-bell"));
+    $("#sw-bell").setAttribute("aria-haspopup", "dialog");
     $("#sw-notices").addEventListener("click", async (event) => {
+      if (event.target.closest("[data-notice-undo]")) {
+        const nextDismissedIds = new Set(dismissedNoticeIds);
+        clearedNoticeIds.forEach((id) => nextDismissedIds.delete(id));
+        if (!persistDismissedNoticeIds(nextDismissedIds)) return;
+        dismissedNoticeIds = nextDismissedIds;
+        clearedNoticeIds = [];
+        clearTimeout(clearedNoticeTimer);
+        renderNotices();
+        $("#sw-clear-all").focus({ preventScroll: true });
+        return;
+      }
+      const dismissButton = event.target.closest("[data-notice-dismiss]");
+      if (dismissButton) {
+        const row = dismissButton.closest("[data-notification-row]");
+        if (!row || row.classList.contains("is-leaving")) return;
+        const notice = notices.find((n) => n.id === dismissButton.dataset.noticeDismiss);
+        if (!notice) return;
+        const nextRow = row.nextElementSibling || row.previousElementSibling;
+        const nextNoticeId = nextRow?.dataset.notificationRow;
+        const nextDismissedIds = new Set(dismissedNoticeIds);
+        nextDismissedIds.add(notice.id);
+        if (!persistDismissedNoticeIds(nextDismissedIds)) return;
+        dismissedNoticeIds = nextDismissedIds;
+        clearedNoticeIds = [];
+        clearTimeout(clearedNoticeTimer);
+        renderNotices();
+        const nextItem = [...$("#sw-notices").querySelectorAll("[data-notice]")]
+          .find((candidate) => candidate.dataset.notice === nextNoticeId);
+        (nextItem || $("#sw-bell")).focus({ preventScroll: true });
+        return;
+      }
       const item = event.target.closest("[data-notice]");
       if (!item) return;
       const notice = notices.find((n) => n.id === item.dataset.notice);
@@ -385,6 +474,27 @@
       renderNotices();
       closeMenus();
     });
+    $("#sw-clear-all").addEventListener("click", () => {
+      const clearButton = $("#sw-clear-all");
+      const visibleIds = notices
+        .filter((notice) => notificationPreferences[notice.preference] && !dismissedNoticeIds.has(notice.id))
+        .map((notice) => notice.id);
+      if (!visibleIds.length) return;
+      const nextDismissedIds = new Set(dismissedNoticeIds);
+      visibleIds.forEach((id) => nextDismissedIds.add(id));
+      if (!persistDismissedNoticeIds(nextDismissedIds)) return;
+      dismissedNoticeIds = nextDismissedIds;
+      clearedNoticeIds = visibleIds;
+      clearButton.classList.add("is-sweeping");
+      renderNotices();
+      $("#sw-notices [data-notice-undo]")?.focus({ preventScroll: true });
+      window.setTimeout(() => clearButton.classList.remove("is-sweeping"), 520);
+      clearTimeout(clearedNoticeTimer);
+      clearedNoticeTimer = window.setTimeout(() => {
+        clearedNoticeIds = [];
+        renderNotices();
+      }, 8000);
+    });
     $("#sw-read-all").addEventListener("click", async () => {
       if (supportNotifications.some((notice) => notice.unread)) {
         try {
@@ -397,6 +507,11 @@
       notices.forEach((notice) => { notice.unread = false; });
       supportNotifications.forEach((notice) => { notice.unread = false; });
       renderNotices();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !bellWrap.classList.contains("open")) return;
+      closeMenus();
+      $("#sw-bell").focus();
     });
   }
 
@@ -535,8 +650,7 @@
       if (!number) return;
       const value = number.textContent.trim();
       if (!value || /loading/i.test(value)) return;
-      const numeric = Number(value.replace(/[,%s]/g, "").replace(/,/g, ""));
-      const noData = value === "—" || value === "-" || numeric === 0;
+      const noData = value === "—" || value === "-";
       let hint = card.querySelector(".glass-no-data");
       if (!noData) {
         if (hint) hint.hidden = true;
@@ -704,7 +818,7 @@
         return;
       }
       if (attentionItems.some((item) => /loading/i.test(item.textContent))) return;
-      renderDonut(attentionList, attentionItems, ["Reviews", "AI issues", "Support"]);
+      renderDonut(attentionList, attentionItems, ["Reviews", "Support"]);
     }
 
     const connectionStatus = overview.querySelector(".date-stamp b");

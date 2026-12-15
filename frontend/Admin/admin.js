@@ -38,6 +38,8 @@
   let toastTimer;
   let reviewPage = 1;
   let reviewTotalPages = 1;
+  let reviewRequestId = 0;
+  let reviewSearchTimer;
   const reviewPageSize = 10;
   let scanPage = 1;
   const scanPageSize = 10;
@@ -511,6 +513,30 @@
     return [...document.querySelectorAll("#view-users tbody tr")]
       .find((row) => row.dataset.userId === String(userId)) || null;
   }
+
+  function updateUserStatusInView(userId, status) {
+    const row = findUserRow(userId);
+    if (!row) return null;
+    row.dataset.status = status;
+    row.cells[4].replaceChildren();
+    addPill(row.cells[4], statusLabel(status), statusTone(status));
+
+    const actionCell = row.cells[5];
+    actionCell.replaceChildren();
+    const name = row.cells[0].querySelector("strong")?.textContent || "Unknown account";
+    userStatusActions(status).forEach(([label, action]) => {
+      addAction(actionCell, label, action, { userId, user: name });
+    });
+
+    const cardGrid = document.querySelector("#user-management-grid");
+    const card = [...cardGrid.querySelectorAll(".management-profile-card")]
+      .find((entry) => entry.dataset.userId === String(userId));
+    if (card) card.replaceWith(createManagementCard(row));
+    applyManagementFilters("#view-users");
+    return row;
+  }
+
+  const pendingUserStatusUpdates = new Set();
 
   function createManagementCard(row) {
     const identity = row.cells[0];
@@ -1953,7 +1979,6 @@
     const attentionItems = document.querySelectorAll("#view-overview .attention-list li:not(.glass-empty-state)");
     const attention = [
       [`${data.pending_review_reports} review reports`, "User-submitted reports awaiting review"],
-      [`${data.open_issues} analysis issues`, "Failed scans or image-quality checks not yet reviewed"],
       [`${data.pending_reports} support reports`, "Pending or in-progress support cases"],
     ];
     attentionItems.forEach((item, index) => {
@@ -2056,8 +2081,8 @@
     }
   }
 
-  async function loadProducts() {
-    const finishLoading = beginPageLoading("#view-products");
+  async function loadProducts({ showPageSkeleton = true } = {}) {
+    const finishLoading = showPageSkeleton ? beginPageLoading("#view-products") : () => {};
     try {
       const response = await adminApi("/api/admin/products");
       const data = await response.json();
@@ -2138,6 +2163,7 @@
       const pending = data.reports.filter((report) => report.status === "pending").length;
       document.querySelector("#review-report-total").textContent =
         `${pending} pending · ${data.reports.length} total`;
+      document.querySelector("#product-report-tab-count").textContent = String(data.reports.length);
     }, "#review-report-rows");
   }
 
@@ -2354,6 +2380,7 @@
         renderTable(errorSelector, [], () => null, "", message);
         if (errorSelector === "#review-report-rows") {
           document.querySelector("#review-report-total").textContent = "Unavailable";
+          document.querySelector("#product-report-tab-count").textContent = "—";
         }
       } else if (target) {
         target.textContent = error.message || "Data could not be loaded.";
@@ -2566,6 +2593,7 @@
     if (!reviews.length) {
       const hasReviewFilters = document.querySelector("#review-date-from").value
         || document.querySelector("#review-date-to").value
+        || document.querySelector("#review-product-search").value.trim()
         || document.querySelector("#review-product-filter").value
         || document.querySelector("#review-visibility").value !== "public";
       const emptyMessage = hasReviewFilters
@@ -2625,6 +2653,42 @@
       entry.append(head, copy, actions);
       list.append(entry);
     });
+  }
+
+  function setupReviewViewTabs() {
+    const tabs = [...document.querySelectorAll(".review-view-tab")];
+    if (!tabs.length) return;
+
+    const activate = (tab) => {
+      tabs.forEach((item) => {
+        const selected = item === tab;
+        item.setAttribute("aria-selected", String(selected));
+        item.tabIndex = selected ? 0 : -1;
+        document.getElementById(item.getAttribute("aria-controls")).hidden = !selected;
+      });
+    };
+
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => activate(tab));
+      tab.addEventListener("keydown", (event) => {
+        const index = tabs.indexOf(tab);
+        const nextIndex = event.key === "ArrowRight" || event.key === "ArrowDown"
+          ? (index + 1) % tabs.length
+          : event.key === "ArrowLeft" || event.key === "ArrowUp"
+            ? (index + tabs.length - 1) % tabs.length
+            : event.key === "Home"
+              ? 0
+              : event.key === "End"
+                ? tabs.length - 1
+                : -1;
+        if (nextIndex < 0) return;
+        event.preventDefault();
+        activate(tabs[nextIndex]);
+        tabs[nextIndex].focus();
+      });
+    });
+
+    activate(tabs.find((tab) => tab.getAttribute("aria-selected") === "true") || tabs[0]);
   }
 
   function setupReviewReportQueue() {
@@ -2716,8 +2780,13 @@
     });
   }
 
-  async function loadProductReviews() {
-    const finishLoading = beginPageLoading("#view-reviews");
+  function cancelReviewSearch() {
+    window.clearTimeout(reviewSearchTimer);
+  }
+
+  async function loadProductReviews({ showPageSkeleton = true } = {}) {
+    const requestId = ++reviewRequestId;
+    const finishLoading = showPageSkeleton ? beginPageLoading("#view-reviews") : () => {};
     const message = document.querySelector("#review-report-message");
     try {
       const params = new URLSearchParams({
@@ -2727,19 +2796,22 @@
       const dateFrom = document.querySelector("#review-date-from").value;
       const dateTo = document.querySelector("#review-date-to").value;
       const productId = document.querySelector("#review-product-filter").value;
+      const productName = document.querySelector("#review-product-search").value.trim();
       if (dateFrom) params.set("date_from", dateFrom);
       if (dateTo) params.set("date_to", dateTo);
       if (productId) params.set("product_id", productId);
+      if (productName) params.set("product_name", productName);
       params.set("status", document.querySelector("#review-visibility").value);
       message.textContent = "Loading reviews…";
       message.classList.remove("is-error");
 
       const response = await adminApi(`/api/admin/product-reviews?${params}`);
       const result = await response.json();
+      if (requestId !== reviewRequestId) return;
       const totalPages = Math.max(1, Number(result.total_pages) || 1);
       if (reviewPage > totalPages) {
         reviewPage = totalPages;
-        return loadProductReviews();
+        return loadProductReviews({ showPageSkeleton });
       }
       reviewTotalPages = totalPages;
       reviewPage = Math.max(1, Number(result.page) || reviewPage);
@@ -2747,9 +2819,11 @@
       const displayedTotal = Number(result.total);
       document.querySelector("#review-total").textContent =
         `${displayedTotal} ${displayedTotal === 1 ? "review" : "reviews"}`;
+      document.querySelector("#product-review-tab-count").textContent = String(displayedTotal);
       renderReviewPagination(result.total, reviewPage, reviewTotalPages);
       message.textContent = "";
     } catch (error) {
+      if (requestId !== reviewRequestId) return;
       message.textContent = error.message || "Product reviews could not be loaded.";
       message.classList.add("is-error");
     } finally {
@@ -2758,6 +2832,7 @@
   }
 
   document.querySelector("#review-apply-filters").addEventListener("click", () => {
+    cancelReviewSearch();
     const dateFrom = document.querySelector("#review-date-from").value;
     const dateTo = document.querySelector("#review-date-to").value;
     if (dateFrom && dateTo && dateFrom > dateTo) {
@@ -2770,16 +2845,34 @@
     loadProductReviews();
   });
   document.querySelector("#review-product-filter").addEventListener("change", () => {
+    cancelReviewSearch();
     reviewPage = 1;
     loadProductReviews();
   });
+  document.querySelector("#review-product-search").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      cancelReviewSearch();
+      document.querySelector("#review-apply-filters").click();
+    }
+  });
+  document.querySelector("#review-product-search").addEventListener("input", () => {
+    cancelReviewSearch();
+    reviewSearchTimer = window.setTimeout(() => {
+      reviewPage = 1;
+      loadProductReviews({ showPageSkeleton: false });
+    }, 200);
+  });
   document.querySelector("#review-visibility").addEventListener("change", () => {
+    cancelReviewSearch();
     reviewPage = 1;
     loadProductReviews();
   });
   document.querySelector("#review-clear-filters").addEventListener("click", () => {
+    cancelReviewSearch();
     document.querySelector("#review-date-from").value = "";
     document.querySelector("#review-date-to").value = "";
+    document.querySelector("#review-product-search").value = "";
     document.querySelector("#review-product-filter").value = "";
     document.querySelector("#review-visibility").value = "public";
     reviewPage = 1;
@@ -2833,7 +2926,6 @@
   let profilePhotoReader = null;
   const profilePhotoInput = profileForm.elements.namedItem("photo");
   const removeProfilePhotoButton = document.querySelector("[data-profile-remove-photo]");
-  const profilePhotoStorageInput = document.querySelector("#profile-photo-storage");
   let storeProfilePhotoOnDevice = true;
 
   function normalizeProfile(savedProfile) {
@@ -2895,7 +2987,6 @@
       element.querySelector("[data-profile-initials]").textContent = initials;
     });
     profilePhotoData = profile.photo;
-    profilePhotoStorageInput.checked = storeProfilePhotoOnDevice;
     renderProfilePhoto(profilePhotoData);
   }
 
@@ -2907,25 +2998,6 @@
     notify("Saved profile could not be loaded. The default profile is shown.");
   }
   renderProfile(currentProfile);
-
-  profilePhotoStorageInput.addEventListener("change", () => {
-    const previous = storeProfilePhotoOnDevice;
-    storeProfilePhotoOnDevice = profilePhotoStorageInput.checked;
-    try {
-      window.localStorage.setItem(profilePhotoPreferenceKey, String(storeProfilePhotoOnDevice));
-      if (!storeProfilePhotoOnDevice) {
-        window.localStorage.removeItem(profileStorageKey);
-      }
-    } catch {
-      storeProfilePhotoOnDevice = previous;
-      profilePhotoStorageInput.checked = previous;
-      notify("The profile photo privacy preference could not be saved in this browser.");
-      return;
-    }
-    notify(storeProfilePhotoOnDevice
-      ? "The profile photo will be remembered here when you save your profile."
-      : "The saved profile photo was removed from this browser.");
-  });
 
   profilePhotoInput.addEventListener("change", () => {
     if (profilePhotoReader) {
@@ -3575,7 +3647,7 @@
       }
       closeAnimatedDialog(productDialog);
       if (productDetailsDialog.open) productDetailsDialog.close();
-      await loadProducts();
+      await loadProducts({ showPageSkeleton: false });
       await loadOverview();
       notify(wasNewProduct ? "Product saved to the database." : "Product updated in the database.");
     } catch (error) {
@@ -3651,6 +3723,8 @@
     const button = event.target.closest("[data-action]");
     if (!button) return;
     const action = button.dataset.action;
+    const actionUserId = button.dataset.userId || button.closest("tr")?.dataset.userId;
+    if (["suspend", "ban", "reactivate"].includes(action) && pendingUserStatusUpdates.has(actionUserId)) return;
     const row = button.closest("tr, .review-entry")
       || (button.dataset.userId ? findUserRow(button.dataset.userId) : null)
       || findProductRow(button.dataset.productId);
@@ -3693,7 +3767,7 @@
           selectedProductArea = null;
         }
         cardPages.products = 1;
-        await Promise.all([loadProducts(), loadOverview()]);
+        await Promise.all([loadProducts({ showPageSkeleton: false }), loadOverview()]);
         notify(`${categoryName} deleted. ${result.archived_products || 0} ${result.archived_products === 1 ? "product was" : "products were"} archived.`);
       } catch (error) {
         notify(error.message || "The product category could not be deleted.", {
@@ -3730,14 +3804,23 @@
     }
     if (["suspend", "ban", "reactivate"].includes(action)) {
       const nextStatus = { suspend: "suspended", ban: "banned", reactivate: "active" }[action];
+      const userId = row?.dataset.userId || button.dataset.userId;
+      if (!userId || pendingUserStatusUpdates.has(userId)) return;
+      const previousStatus = row?.dataset.status;
+      if (!previousStatus) return;
+      pendingUserStatusUpdates.add(userId);
+      updateUserStatusInView(userId, nextStatus);
       try {
-        await adminJson(`/api/admin/users/${encodeURIComponent(row.dataset.userId)}`, "PATCH", {
+        await adminJson(`/api/admin/users/${encodeURIComponent(userId)}`, "PATCH", {
           account_status: nextStatus,
         });
-        await Promise.all([loadUsers(), loadOverview()]);
         notify(`${name} ${{ suspended: "suspended", banned: "banned", active: "reactivated" }[nextStatus]}.`);
+        void loadOverview();
       } catch (error) {
+        updateUserStatusInView(userId, previousStatus);
         notify(error.message || "The account status could not be changed.");
+      } finally {
+        pendingUserStatusUpdates.delete(userId);
       }
       return;
     }
@@ -3799,7 +3882,7 @@
           is_active: action === "restore-product",
         });
         if (productDetailsDialog.open) productDetailsDialog.close();
-        await Promise.all([loadProducts(), loadOverview()]);
+        await Promise.all([loadProducts({ showPageSkeleton: false }), loadOverview()]);
         notify(action === "delete" ? "Product removed from active listings." : "Product restored to active listings.");
       } catch (error) {
         notify(error.message || "The product status could not be changed.");
@@ -3962,6 +4045,7 @@
     || [...document.querySelectorAll("[data-dashboard-view]")].some((item) => item.dataset.dashboardView === initialView);
   if (initialView && hasInitialView) openView(initialView);
   else animateCounters(document.querySelector(".view.is-active"));
+  setupReviewViewTabs();
   setupReviewReportQueue();
   loadAdminData();
   loadProductReviews();
