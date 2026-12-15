@@ -63,9 +63,9 @@ html.xs-arrive:not(.xs-live)::before {
 .xs.is-arrive .xs-pet-original { animation: xs-original-handoff .5s steps(1, end) .8s forwards; }
 @keyframes xs-frame0-handoff { 0%, 18% { opacity: 1; } 18.1%, 100% { opacity: 0; } }
 @keyframes xs-original-handoff { 0%, 18% { opacity: 0; } 18.1%, 100% { opacity: 1; } }
-.xs-pet::after { /* launch trail */
-  content: ""; position: absolute; left: 50%; top: 92%; width: 46px; height: 60vh; translate: -50% 0; transform: scaleY(0); transform-origin: 50% 0;
-  background: linear-gradient(var(--a), color-mix(in srgb, var(--a2) 50%, transparent) 30%, transparent); filter: blur(10px); opacity: .85; border-radius: 40px;
+.xs-pet::after { /* launch trail: leaves the rocket's nozzle (left side of the art), so it points down once the pet turns nose-up */
+  content: ""; position: absolute; right: 84%; top: 63%; width: 60vh; height: 46px; translate: 0 -50%; transform: scaleX(0); transform-origin: 100% 50%;
+  background: linear-gradient(to left, var(--a), color-mix(in srgb, var(--a2) 50%, transparent) 30%, transparent); filter: blur(10px); opacity: .85; border-radius: 40px;
 }
 .xs-beam {
   position: absolute; left: -22%; right: -22%; top: 0; height: 3px; border-radius: 3px; opacity: 0;
@@ -145,7 +145,7 @@ html.xs-arrive:not(.xs-live)::before {
   28% { transform: translateY(16px) scale(1.32, .66) rotate(-80deg); }
   100% { transform: translateY(-120vh) scale(.62, 1.5) rotate(-80deg); }
 }
-@keyframes xs-trail { 0% { transform: scaleY(0); } 40% { transform: scaleY(1); opacity: .9; } 100% { transform: scaleY(1.2); opacity: 0; } }
+@keyframes xs-trail { 0% { transform: scaleX(0); } 40% { transform: scaleX(1); opacity: .9; } 100% { transform: scaleX(1.2); opacity: 0; } }
 @keyframes xs-burst { to { transform: scale(3.2) rotate(70deg); opacity: 0; filter: blur(3px); } }
 @keyframes xs-scatter { to { transform: translate(var(--dx), var(--dy)) rotate(var(--r)) scale(.6); opacity: 0; filter: blur(10px); } }
 @keyframes xs-out { to { opacity: 0; transform: translateY(14px); } }
