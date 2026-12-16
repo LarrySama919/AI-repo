@@ -332,7 +332,7 @@ class ProductCategorySync(BaseModel):
 class UserUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    account_status: Literal["active", "suspended", "banned"] | None = None
+    account_status: Literal["active", "banned"] | None = None
 
 
 class ReportUpdate(BaseModel):
@@ -1440,6 +1440,13 @@ def admin_update_user(
                     f"UPDATE users SET {assignments} WHERE user_id = %s",
                     [*changes.values(), user_id],
                 )
+                if changes.get("account_status") == "banned":
+                    # Sign the user out everywhere; they stay out until an admin unbans them.
+                    cursor.execute(
+                        "UPDATE user_sessions SET revoked_at = UTC_TIMESTAMP() "
+                        "WHERE user_id = %s AND revoked_at IS NULL",
+                        (user_id,),
+                    )
                 write_audit_log(cursor, admin["user_id"], "user_updated", "user", user_id, changes)
             connection.commit()
         return {"user_id": user_id}

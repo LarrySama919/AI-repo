@@ -502,11 +502,10 @@
     return row;
   }
 
-  // Active: Suspend + Ban. Suspended: Reactivate + Ban. Banned: Unban.
+  // Active: Ban. Banned (or a legacy suspended account): Unban.
   function userStatusActions(status) {
-    if (status === "banned") return [["Unban", "reactivate"]];
-    if (status === "suspended") return [["Reactivate", "reactivate"], ["Ban", "ban"]];
-    return [["Suspend", "suspend"], ["Ban", "ban"]];
+    if (status === "active") return [["Ban", "ban"]];
+    return [["Unban", "reactivate"]];
   }
 
   function findUserRow(userId) {
@@ -593,7 +592,6 @@
       const button = document.createElement("button");
       button.type = "button";
       button.className = `management-profile-action ${className}`;
-      if (action === "suspend") button.classList.add("btn-flow");
       if (action === "ban") button.classList.add("btn-flow", "btn-flow-danger", "is-ban");
       button.dataset.action = action;
       button.dataset.userId = row.dataset.userId;
@@ -763,6 +761,7 @@
     view.querySelectorAll("tbody tr[data-user-id]").forEach((row) => {
       const matchesFilter = filter === "all"
         || row.dataset.status === filter
+        || (filter === "banned" && row.dataset.status === "suspended")
         || row.textContent.toLowerCase().includes(filter.replaceAll("_", " "));
       const matchesSearch = !query || row.textContent.toLowerCase().includes(query);
       row.hidden = !matchesFilter || !matchesSearch;
@@ -1957,8 +1956,8 @@
     setStats("users", [
       numberFormat.format(users.total_users),
       numberFormat.format(users.active_users),
-      numberFormat.format(users.suspended_users),
-    ], ["Total users", "Active", "Suspended"]);
+      numberFormat.format(Number(users.banned_users || 0) + Number(users.suspended_users || 0)),
+    ], ["Total users", "Active", "Banned"]);
     setStats("ai-overview", [
       numberFormat.format(scans.scans_this_month),
       numberFormat.format(data.open_issues),
@@ -3533,11 +3532,6 @@
     "Administrative actions recorded in the database.";
   setUsageReportsDescription("Scan submissions from the database · last 7 days.");
   if (aiAnalysisEnabled) document.querySelector("#view-ai-overview .date-stamp").firstChild.textContent = "ADMIN DATA SOURCE ";
-  const userSuspendedOption = document.querySelector('#view-users .table-filter option[value="banned"]');
-  if (userSuspendedOption) {
-    userSuspendedOption.value = "suspended";
-    userSuspendedOption.textContent = "Suspended";
-  }
   const productFilter = document.querySelector("#view-products .table-filter");
   productFilter.replaceChildren();
   [["all", "All products"], ["active", "Active"], ["archived", "Inactive"]].forEach(([value, label]) => {
@@ -3727,7 +3721,7 @@
     if (!button) return;
     const action = button.dataset.action;
     const actionUserId = button.dataset.userId || button.closest("tr")?.dataset.userId;
-    if (["suspend", "ban", "reactivate"].includes(action) && pendingUserStatusUpdates.has(actionUserId)) return;
+    if (["ban", "reactivate"].includes(action) && pendingUserStatusUpdates.has(actionUserId)) return;
     const row = button.closest("tr, .review-entry")
       || (button.dataset.userId ? findUserRow(button.dataset.userId) : null)
       || findProductRow(button.dataset.productId);
@@ -3800,13 +3794,12 @@
       startAIResolution(button);
       return;
     }
-    if (["suspend", "ban", "delete", "hide", "hide-review"].includes(action)) {
-      const prompt = action === "suspend" ? `Suspend ${name}? They can't sign in until you reactivate the account.`
-        : action === "ban" ? `Ban ${name}? They can't sign in, and the account stays blocked until an admin unbans it.` : action === "delete" ? "Remove this product from active listings? You can restore it later." : action === "hide-review" ? "Hide this review from public listings?" : "Hide this review?";
+    if (["ban", "delete", "hide", "hide-review"].includes(action)) {
+      const prompt = action === "ban" ? `Ban ${name}? They can't sign in, and the account stays blocked until an admin unbans it.` : action === "delete" ? "Remove this product from active listings? You can restore it later." : action === "hide-review" ? "Hide this review from public listings?" : "Hide this review?";
       if (!window.confirm(prompt)) return;
     }
-    if (["suspend", "ban", "reactivate"].includes(action)) {
-      const nextStatus = { suspend: "suspended", ban: "banned", reactivate: "active" }[action];
+    if (["ban", "reactivate"].includes(action)) {
+      const nextStatus = { ban: "banned", reactivate: "active" }[action];
       const userId = row?.dataset.userId || button.dataset.userId;
       if (!userId || pendingUserStatusUpdates.has(userId)) return;
       const previousStatus = row?.dataset.status;
@@ -3817,7 +3810,7 @@
         await adminJson(`/api/admin/users/${encodeURIComponent(userId)}`, "PATCH", {
           account_status: nextStatus,
         });
-        notify(`${name} ${{ suspended: "suspended", banned: "banned", active: "reactivated" }[nextStatus]}.`);
+        notify(`${name} ${{ banned: "banned", active: "unbanned" }[nextStatus]}.`);
         void loadOverview();
       } catch (error) {
         updateUserStatusInView(userId, previousStatus);

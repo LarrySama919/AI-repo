@@ -108,7 +108,6 @@
 
   /* ---------- Confirm before risky actions ---------- */
   const COPY = {
-    suspend: (name) => ({ title: `Suspend ${name}?`, copy: "They will not be able to sign in until you reactivate the account.", ok: "Suspend user" }),
     ban: (name) => ({ title: `Ban ${name}?`, copy: "They will not be able to sign in, and the account stays blocked until an admin unbans it. Use this for serious or repeated rule violations.", ok: "Ban user" }),
     delete: (name) => {
       return {

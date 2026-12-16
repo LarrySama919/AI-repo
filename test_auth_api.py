@@ -91,6 +91,25 @@ class AuthTests(unittest.TestCase):
             self.verify(challenge)
         self.assertEqual(self.db.execute("SELECT result FROM login_logs").fetchone()[0], "success")
 
+    def test_banned_user_cannot_sign_in_until_unbanned(self):
+        session = self.verify(auth.login(self.req))
+        self.db.execute("UPDATE users SET account_status='banned'")
+        with self.assertRaises(HTTPException) as raised:
+            auth.login(self.req)
+        self.assertEqual(raised.exception.status_code, 403)
+        self.assertIn("banned", raised.exception.detail)
+        with self.assertRaises(HTTPException):
+            auth.current_session("Bearer " + session["access_token"])
+        self.db.execute("UPDATE users SET account_status='active'")
+        self.clock += auth.MINUTE * 2
+        self.assertIn("access_token", self.verify(auth.login(self.req)))
+
+    def test_ban_between_password_and_code_blocks_sign_in(self):
+        challenge = auth.login(self.req)
+        self.db.execute("UPDATE users SET account_status='banned'")
+        with self.assertRaises(HTTPException):
+            self.verify(challenge)
+
     def test_failed_login_without_account_records_failure_without_email(self):
         unknown = auth.LoginInput(email=" Missing@Example.com ", password="wrong password")
         with self.assertRaises(HTTPException):
