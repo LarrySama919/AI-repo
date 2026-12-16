@@ -73,7 +73,7 @@ class UserScanApiTests(unittest.TestCase):
         CREATE TABLE user_sessions(user_id, token_hash BLOB, expires_at timestamp, revoked_at timestamp);
         CREATE TABLE support_reports(
             report_id INTEGER PRIMARY KEY AUTOINCREMENT, reporter_id, category, subject, description,
-            status DEFAULT 'pending', created_at timestamp DEFAULT CURRENT_TIMESTAMP
+            status DEFAULT 'pending', created_at timestamp DEFAULT CURRENT_TIMESTAMP, updated_at timestamp
         );
         CREATE TABLE notifications(
             notification_id INTEGER PRIMARY KEY AUTOINCREMENT, user_id, type, title, message,
@@ -87,8 +87,6 @@ class UserScanApiTests(unittest.TestCase):
         CREATE TABLE analysis_results(result_id INTEGER PRIMARY KEY, analysis_id, concern_id,
             confidence, uncertainty_score, is_uncertain, created_at timestamp);
         CREATE TABLE skin_images(image_id INTEGER PRIMARY KEY, analysis_id, image_path, image_type, quality_passed);
-        CREATE TABLE support_reports(report_id INTEGER PRIMARY KEY, reporter_id, category, subject, description,
-            status, created_at timestamp, updated_at timestamp);
         INSERT INTO skin_concerns VALUES
             (3, 'blackheads', 'Blackheads', 'skincare', NULL),
             (7, 'redness', 'Redness', 'skincare', NULL),
@@ -370,6 +368,42 @@ class UserScanApiTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as limited:
             user_api.create_report(report, bearer("first"))
         self.assertEqual(limited.exception.status_code, 429)
+
+    def test_delete_all_scans_removes_only_the_callers_scans_and_photos(self):
+        from fastapi import BackgroundTasks
+        self.db.execute("CREATE TABLE recommendation_requests(request_id INTEGER PRIMARY KEY, user_id, analysis_id)")
+        parent = self.run_scan()
+        user_api.save_scan(parent, self.details(), bearer("first"))
+        user_api.set_scan_tracked(parent, user_api.ScanTrackUpdate(tracked=True), bearer("first"))
+        child = self.run_scan()
+        user_api.save_scan(child, self.details(follow_up_of=parent), bearer("first"))
+        other = self.run_scan(user_id=2)
+        user_api.save_scan(other, self.details(), bearer("second"))
+        url = "https://res.cloudinary.com/demo/image/authenticated/v1/skinwise/scans/analysis-1.png"
+        self.db.execute("UPDATE skin_analyses SET image_url = ? WHERE analysis_id = ?", (url, parent))
+        self.db.execute("INSERT INTO skin_images(analysis_id, image_path) VALUES (?, ?)", (parent, url))
+        self.db.execute("INSERT INTO recommendation_requests(user_id, analysis_id) VALUES (1, ?)", (parent,))
+        self.db.commit()
+
+        tasks = BackgroundTasks()
+        result = user_api.delete_all_scans(tasks, bearer("first"))
+
+        self.assertEqual(result, {"deleted": 2})
+        self.assertEqual(user_api.list_scans(bearer("first"))["scans"], [])
+        self.assertEqual([s["id"] for s in user_api.list_scans(bearer("second"))["scans"]], [str(other)])
+        for table in ("analysis_results", "skin_images"):
+            self.assertEqual(self.db.execute(
+                f"SELECT COUNT(*) FROM {table} WHERE analysis_id IN (?, ?)", (parent, child)).fetchone()[0], 0)
+        self.assertIsNone(self.db.execute("SELECT analysis_id FROM recommendation_requests").fetchone()[0])
+        self.assertEqual([(t.func, t.args) for t in tasks.tasks], [(user_api.delete_scan_images, ([url],))])
+
+        settings = {"CLOUDINARY_CLOUD_NAME": "demo", "CLOUDINARY_API_KEY": "key",
+                    "CLOUDINARY_API_SECRET": "secret"}
+        with patch.dict(os.environ, settings), patch("urllib.request.urlopen") as urlopen:
+            user_api.delete_scan_images([url])
+        request = urlopen.call_args.args[0]
+        self.assertTrue(request.full_url.endswith("/image/destroy"))
+        self.assertIn("public_id=skinwise%2Fscans%2Fanalysis-1", request.data.decode())
 
     def test_scan_photo_is_served_only_to_its_owner(self):
         import io

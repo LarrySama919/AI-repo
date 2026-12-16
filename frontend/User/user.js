@@ -622,10 +622,25 @@
     toast("Profile saved ✓");
   });
 
-  $("[data-settings-delete-data]")?.addEventListener("click", () => {
-    if (!window.confirm("Delete saved scans, notifications, and settings from this device? This cannot be undone.")) return;
+  $("[data-settings-delete-data]")?.addEventListener("click", async (event) => {
+    if (!window.confirm("Delete all your saved scans and their photos from your account, plus notifications and settings on this device? This cannot be undone.")) return;
+    const button = event.currentTarget;
+    button.disabled = true;
     try {
-      localStorage.removeItem("skinwise.scans");
+      // Scans are stored on the server, so clearing this browser alone leaves them in History.
+      const response = await fetch("/api/me/scans", { method: "DELETE", headers: authHeaders() });
+      if (response.status === 401) return window.skinwiseSession.logout();
+      if (!response.ok) throw new Error();
+    } catch {
+      toast("Your saved scans could not be deleted. Nothing was removed. Please try again.");
+      return;
+    } finally {
+      button.disabled = false;
+    }
+    scansCache = [];
+    scansLoaded = true;
+    writeScansSnapshot();
+    try {
       localStorage.removeItem(notificationStorageKey);
       localStorage.removeItem(settingsStorageKey);
       localStorage.removeItem("skinwise.theme");
@@ -933,12 +948,29 @@
   });
 
   /* ---------------- animated counters ---------------- */
+  // Each counter keeps its tween so a later value can stop it; otherwise a
+  // count-up that started before the data arrived keeps writing its old target.
+  function stopCounter(el) {
+    if (el && el._countTween) {
+      el._countTween.kill();
+      el._countTween = null;
+    }
+  }
+
+  function setCount(el, value, suffix = "") {
+    if (!el) return;
+    stopCounter(el);
+    el.dataset.count = value;
+    el.textContent = value + suffix;
+  }
+
   function runCounters(scope) {
     $$(".count", scope).forEach((el) => {
+      stopCounter(el);
       const target = +el.dataset.count;
       const suffix = el.dataset.suffix || "";
       const obj = { v: 0 };
-      gsap.to(obj, {
+      el._countTween = gsap.to(obj, {
         v: target,
         duration: 1.4,
         ease: "power2.out",
@@ -3510,22 +3542,21 @@
     /* at-a-glance strip */
     const pulseTotal = $("#pulse-total");
     if (pulseTotal) {
-      pulseTotal.dataset.count = scans.length;
-      pulseTotal.textContent = scans.length;
+      setCount(pulseTotal, scans.length);
       const newest = scans[0];
       const pulseLatest = $("#pulse-latest");
       const pulseLast = $("#pulse-last");
       if (newest) {
         const score = Math.round(Math.min(100, Math.max(0, Number(newest.confidence) || 0)));
         pulseLatest.classList.add("count");
-        pulseLatest.dataset.count = score;
         pulseLatest.dataset.suffix = "%";
-        pulseLatest.textContent = score + "%";
+        setCount(pulseLatest, score, "%");
         const when = new Date(newest.createdAt);
         pulseLast.textContent = Number.isNaN(when.getTime())
           ? "Unknown"
           : when.toLocaleDateString(undefined, { month: "short", day: "numeric" });
       } else {
+        stopCounter(pulseLatest);
         pulseLatest.classList.remove("count");
         pulseLatest.textContent = "—";
         pulseLast.textContent = "Not yet";
@@ -3551,9 +3582,7 @@
     const sweepTo = total ? 1 : 0;
     donut.dataset.mix = String(sweepTo);
     donut.style.setProperty("--mix", String(sweepTo));
-    const totalEl = $("#mix-total");
-    totalEl.dataset.count = total;
-    totalEl.textContent = total;
+    setCount($("#mix-total"), total);
     $("#mix-legend").innerHTML = [
       { c: "var(--green)", name: "Skin care & cosmetic", n: care },
       { c: "var(--orange)", name: "Skin condition & risk", n: condition },
