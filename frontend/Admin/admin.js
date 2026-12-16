@@ -757,13 +757,16 @@
   function applyManagementFilters(viewSelector) {
     const view = document.querySelector(viewSelector);
     const filter = view.querySelector(".table-filter")?.value.toLowerCase() || "all";
-    const query = document.querySelector("#global-search")?.value.trim().toLowerCase() || "";
+    const query = (view.querySelector("#user-search")?.value
+      || document.querySelector("#global-search")?.value || "").trim().toLowerCase();
     view.querySelectorAll("tbody tr[data-user-id]").forEach((row) => {
       const matchesFilter = filter === "all"
         || row.dataset.status === filter
         || (filter === "banned" && row.dataset.status === "suspended")
         || row.textContent.toLowerCase().includes(filter.replaceAll("_", " "));
-      const matchesSearch = !query || row.textContent.toLowerCase().includes(query);
+      const identity = row.cells[0];
+      const searchText = `${identity?.querySelector("strong")?.textContent || ""} ${identity?.querySelector("small")?.textContent || ""}`.toLowerCase();
+      const matchesSearch = !query || searchText.includes(query);
       row.hidden = !matchesFilter || !matchesSearch;
     });
     syncManagementCards(viewSelector);
@@ -3234,6 +3237,8 @@
     if (globalSearch) globalSearch.value = "";
     document.querySelectorAll(`#view-${name} tbody tr`).forEach((row) => row.hidden = false);
     if (view.id === "view-users") {
+      const userSearch = document.querySelector("#user-search");
+      if (userSearch) userSearch.value = "";
       cardPages.users = 1;
       applyManagementFilters("#view-users");
     } else if (view.id === "view-products") {
@@ -3293,6 +3298,10 @@
     setSidebarCollapsed(!app.classList.contains("collapsed"));
   });
   document.querySelector("#menu-toggle").addEventListener("click", () => sidebar.classList.toggle("open"));
+  document.querySelector("#user-search")?.addEventListener("input", () => {
+    cardPages.users = 1;
+    applyManagementFilters("#view-users");
+  });
   document.querySelector("#global-search")?.addEventListener("input", (event) => {
     const query = event.target.value.trim().toLowerCase();
     const activeView = document.querySelector(".view.is-active");
