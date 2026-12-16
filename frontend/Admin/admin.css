@@ -1671,3 +1671,20 @@ html:has(.app[data-profile-role="admin"][data-theme="light"]) .app[data-profile-
 .ingredient-tag-pick-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .ingredient-tag-pick { padding: 5px 10px; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; opacity: .8; }
 .ingredient-tag-pick:hover, .ingredient-tag-pick:focus-visible { opacity: 1; }
+
+/* User management search */
+.user-toolbar-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.user-search { position: relative; display: flex; align-items: center; margin: 0; }
+.user-search .ico { position: absolute; left: 11px; width: 15px; height: 15px; color: var(--muted, #7a857f); pointer-events: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.user-search .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.app[data-profile-role="admin"] .user-search input {
+  width: 240px; padding: 9px 12px 9px 33px; border: 1px solid var(--line) !important; border-radius: 11px;
+  background: var(--card) !important; color: var(--ink) !important; font: 600 11px var(--body);
+  transition: border-color .2s ease, box-shadow .2s ease;
+}
+.user-search input:focus-visible { outline: 0; border-color: var(--green) !important; box-shadow: 0 0 0 3px rgba(50,79,67,.12); }
+@media (max-width: 760px) {
+  .user-toolbar-controls { width: 100%; justify-content: flex-start; }
+  .user-search { flex: 1 1 200px; }
+  .app[data-profile-role="admin"] .user-search input { width: 100%; }
+}
