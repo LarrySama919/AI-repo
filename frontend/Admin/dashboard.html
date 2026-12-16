@@ -140,10 +140,10 @@
         </section>
 
         <section class="view" id="view-users" data-title="User management">
-          <div class="view-head"><div><div class="eyebrow"><span class="eyebrow-dot"></span> Management / user database</div><h1>User <em>management.</em></h1><p class="lede">Suspend, ban or reactivate user accounts.</p></div><button class="btn-ghost btn-flow btn-flow-soft" data-action="export">Export list</button></div>
-          <div class="bento admin-stats compact-stats user-summary-stats"><article class="card stat"><strong class="stat-num">Loading</strong><p>Total users</p></article><article class="card stat"><strong class="stat-num">Loading</strong><p>Active</p></article><article class="card stat"><strong class="stat-num">Loading</strong><p>Suspended</p></article></div>
+          <div class="view-head"><div><div class="eyebrow"><span class="eyebrow-dot"></span> Management / user database</div><h1>User <em>management.</em></h1><p class="lede">Ban or unban user accounts.</p></div><button class="btn-ghost btn-flow btn-flow-soft" data-action="export">Export list</button></div>
+          <div class="bento admin-stats compact-stats user-summary-stats"><article class="card stat"><strong class="stat-num">Loading</strong><p>Total users</p></article><article class="card stat"><strong class="stat-num">Loading</strong><p>Active</p></article><article class="card stat"><strong class="stat-num">Loading</strong><p>Banned</p></article></div>
           <article class="card table-card management-catalog-card">
-            <div class="table-toolbar"><div><h3>All users</h3><p class="muted">Select an account to inspect or update access.</p></div><select class="table-filter" aria-label="Filter users"><option value="all">All users</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="banned">Banned</option></select></div>
+            <div class="table-toolbar"><div><h3>All users</h3><p class="muted">Select an account to inspect or update access.</p></div><select class="table-filter" aria-label="Filter users"><option value="all">All users</option><option value="banned">Banned</option></select></div>
             <div class="management-card-grid" id="user-management-grid" role="list" aria-label="User accounts"></div>
             <nav class="card-pagination admin-pagination" id="user-management-pagination" aria-label="User account pages"></nav>
             <div class="table-wrap management-data-source" hidden aria-hidden="true"><table class="data-table"><thead><tr><th>User</th><th>Joined</th><th>Scans</th><th>Status</th><th>Actions</th></tr></thead><tbody></tbody></table></div>

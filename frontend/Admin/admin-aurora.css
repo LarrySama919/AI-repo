@@ -545,7 +545,7 @@
   box-shadow: 0 16px 28px -10px color-mix(in srgb, var(--aw-brand) 85%, transparent), inset 0 1px 0 rgba(255, 255, 255, .34) !important;
 }
 #app .btn-primary:active { transform: translateY(0) scale(.97); }
-/* Ban: same button shape, brick red so it reads as the stronger action next to Suspend. */
+/* Ban: same button shape, brick red so it reads as a blocking action. */
 #app .btn-flow.is-ban {
   background: linear-gradient(145deg, #b5483a, #7d2a21) !important;
   box-shadow: 0 10px 22px -10px rgba(125, 42, 33, .75), inset 0 1px 0 rgba(255, 255, 255, .25) !important;

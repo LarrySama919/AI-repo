@@ -514,9 +514,19 @@ class AdminApiTests(unittest.TestCase):
     def test_admin_can_ban_a_user(self):
         result, cursor, audit = self._patch_user("banned")
         self.assertEqual(result, {"user_id": 9})
-        self.assertEqual(cursor.execute.call_args_list[-1].args,
-                         ("UPDATE users SET account_status = %s WHERE user_id = %s", ["banned", 9]))
+        statements = [call.args for call in cursor.execute.call_args_list]
+        self.assertIn(("UPDATE users SET account_status = %s WHERE user_id = %s", ["banned", 9]), statements)
+        self.assertTrue(any(sql.startswith("UPDATE user_sessions SET revoked_at") and params == (9,)
+                            for sql, params in statements))
         self.assertEqual(audit.call_args.args[-1], {"account_status": "banned"})
+
+    def test_unban_does_not_touch_sessions(self):
+        _, cursor, _ = self._patch_user("active")
+        self.assertFalse(any("user_sessions" in call.args[0] for call in cursor.execute.call_args_list))
+
+    def test_suspend_is_no_longer_an_admin_action(self):
+        with self.assertRaises(ValidationError):
+            admin_api.UserUpdate(account_status="suspended")
 
     def test_ban_before_migration_explains_the_missing_database_update(self):
         def execute(sql, params=None):

@@ -279,8 +279,11 @@ def login(req: LoginInput):
         if not user or not verify_password(req.password, user["password_hash"]):
             fail_login(db, cur, uid, "invalid_credentials", failures)
         if user["account_status"] != "active":
-            log(cur, uid, "account_banned" if user["account_status"] == "banned" else "account_suspended")
+            banned = user["account_status"] == "banned"
+            log(cur, uid, "account_banned" if banned else "account_suspended")
             db.commit()
+            if banned:
+                raise HTTPException(403, "This account has been banned. Contact support if you think this is a mistake.")
             raise HTTPException(401, "Invalid email or password.")
         return issue(cur, user, "login")
 
