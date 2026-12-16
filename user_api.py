@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from datetime import datetime, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Header, HTTPException, Response
+from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from auth_api import session_hash
@@ -252,6 +252,38 @@ def store_scan_image(analysis_id: int, image_bytes: bytes, content_type: str) ->
         logger.exception("Scan image upload failed for analysis %s.", analysis_id)
 
 
+def delete_scan_images(image_urls: list[str]) -> None:
+    """Remove private scan photos from Cloudinary after their rows are deleted.
+
+    Runs as a background task; a photo that cannot be removed is logged and left.
+    """
+    settings = _cloudinary_settings()
+    if not settings:
+        return
+    cloud_name, api_key, api_secret = settings
+    for image_url in image_urls:
+        match = _AUTHENTICATED_URL.search(urllib.parse.urlsplit(image_url).path)
+        if not match:
+            continue
+        params = {
+            "public_id": urllib.parse.unquote(match["public_id"]),
+            "timestamp": str(int(time.time())),
+            "type": "authenticated",
+        }
+        params["signature"] = _cloudinary_signature(params, api_secret)
+        params["api_key"] = api_key
+        try:
+            request = urllib.request.Request(
+                f"https://api.cloudinary.com/v1_1/{urllib.parse.quote(cloud_name)}/image/destroy",
+                data=urllib.parse.urlencode(params).encode("ascii"),
+                method="POST",
+            )
+            with urllib.request.urlopen(request, timeout=20) as response:
+                response.read()
+        except Exception:
+            logger.exception("Scan photo %s could not be deleted from storage.", params["public_id"])
+
+
 # ---------------- history API ----------------
 
 class ScanDetails(BaseModel):
@@ -449,6 +481,40 @@ def list_scans(authorization: str = Header(default="")):
         logger.exception("Scan history could not be loaded.")
         raise HTTPException(status_code=503, detail="Your scan history is temporarily unavailable.") from None
     return {"scans": [_scan_entry(row) for row in rows]}
+
+
+@router.delete("/scans")
+def delete_all_scans(background_tasks: BackgroundTasks, authorization: str = Header(default="")):
+    """Delete every analysis this user ran, with its results and stored photos."""
+    user = require_user(authorization)
+    user_id = user["user_id"]
+    own = "SELECT analysis_id FROM skin_analyses WHERE user_id = %s"
+    try:
+        with database_connection() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT image_url FROM skin_analyses WHERE user_id = %s AND image_url IS NOT NULL "
+                "UNION SELECT image_path FROM skin_images WHERE analysis_id IN (" + own + ")",
+                (user_id, user_id),
+            )
+            image_urls = sorted({row["image_url"] for row in cursor.fetchall() if row["image_url"]})
+            cursor.execute("SELECT COUNT(*) AS n FROM skin_analyses WHERE user_id = %s", (user_id,))
+            deleted = cursor.fetchone()["n"]
+            # Child rows first: analysis_results and recommendation_requests use ON DELETE RESTRICT.
+            cursor.execute("UPDATE skin_analyses SET parent_analysis_id = NULL WHERE user_id = %s", (user_id,))
+            cursor.execute("DELETE FROM analysis_results WHERE analysis_id IN (" + own + ")", (user_id,))
+            cursor.execute("DELETE FROM skin_images WHERE analysis_id IN (" + own + ")", (user_id,))
+            cursor.execute(
+                "UPDATE recommendation_requests SET analysis_id = NULL WHERE analysis_id IN (" + own + ")",
+                (user_id,),
+            )
+            cursor.execute("DELETE FROM skin_analyses WHERE user_id = %s", (user_id,))
+            connection.commit()
+    except Exception:
+        logger.exception("Scans for user %s could not be deleted.", user_id)
+        raise HTTPException(status_code=503, detail="Your saved scans could not be deleted. Please try again.") from None
+    if image_urls:
+        background_tasks.add_task(delete_scan_images, image_urls)
+    return {"deleted": deleted}
 
 
 SCAN_PHOTO_MAX_SIDE = 720
